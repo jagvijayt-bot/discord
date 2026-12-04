@@ -3,10 +3,14 @@ const assert = require('node:assert/strict');
 const vm = require('node:vm');
 const fs = require('node:fs');
 const source = fs.readFileSync('crates/platform/src/login-handoff.js', 'utf8').replace('__SEREIN_LOGIN_CAPABILITY__', 'SYNTHETIC_CAPABILITY:');
-function setup(origin = 'https://discord.com') {
+function setup(origin = 'https://discord.com', storedToken = null) {
   const messages = [];
   class XHR { open() {} setRequestHeader() {} }
-  const context = { location: {origin, href: origin + '/login'}, XMLHttpRequest: XHR, Headers, Request, URL, Date, WeakMap };
+  const context = {
+    location: {origin, href: origin + '/login'}, XMLHttpRequest: XHR, Headers, Request, URL, Date, WeakMap,
+    localStorage: {getItem: key => key === 'token' ? storedToken : null},
+    setInterval: () => 0, clearInterval: () => {},
+  };
   context.window = context; context.top = context;
   context.ipc = {postMessage: value => messages.push(value)};
   context.fetch = () => Promise.resolve();
@@ -36,7 +40,12 @@ function setup(origin = 'https://discord.com') {
   context.fetch('https://discord.com/api/v10/users/@me', {headers:{authorization:'SYNTHETIC_FETCH_MARKER'}});
   assert.equal(messages.length, 0);
 }
-console.log('Authentication handoff: origin, byte cap, one-shot and fetch/XHR checks passed (synthetic only).');
+{
+  // Discord keeps the session in localStorage after login; the handoff must read it.
+  const {messages} = setup('https://discord.com', 'SYNTHETIC_STORED_MARKER');
+  assert.deepEqual(messages, ['SYNTHETIC_CAPABILITY:SYNTHETIC_STORED_MARKER']);
+}
+console.log('Authentication handoff: origin, byte cap, one-shot, fetch/XHR and localStorage checks passed (synthetic only).');
 
 
 // WebKit6 does not identify the sender frame in its script-message callback.
@@ -53,6 +62,7 @@ function linuxSetup({ origin = 'https://discord.com', frame = false } = {}) {
   const context = {
     location: { origin, href: origin + '/login' }, XMLHttpRequest: XHR,
     Headers, Request, URL, WeakMap, Date: { now: () => now },
+    localStorage: { getItem: () => null }, setInterval: () => 0, clearInterval: () => {},
     webkit: { messageHandlers: { sereinLogin: { postMessage: value => messages.push(value) } } },
     fetch: () => Promise.resolve(),
   };

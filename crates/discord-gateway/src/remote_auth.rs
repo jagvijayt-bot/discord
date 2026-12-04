@@ -61,6 +61,12 @@ pub enum Stop {
 	Failed(&'static str),
 }
 
+/// A ticket the phone approved, with the fingerprint that QR session was bound to.
+pub struct Approved {
+	pub ticket: Zeroizing<String>,
+	pub fingerprint: String,
+}
+
 /// One QR sign-in attempt and the key its answers are encrypted to.
 pub struct RemoteAuth {
 	key: Rsa<Private>,
@@ -76,7 +82,7 @@ impl RemoteAuth {
 	pub async fn approve(
 		&self,
 		mut progress: impl FnMut(Progress) + Send,
-	) -> Result<Zeroizing<String>, Stop> {
+	) -> Result<Approved, Stop> {
 		const LOST: Stop = Stop::Failed("QR sign-in lost its connection.");
 		const INVALID: Stop =
 			Stop::Failed("Discord sent a QR sign-in message Serein does not understand.");
@@ -106,6 +112,9 @@ impl RemoteAuth {
 		let mut deadline = Instant::now() + MAX_SESSION;
 		let mut heartbeat: Option<(Duration, Instant)> = None;
 		let mut acknowledged = true;
+		// The session fingerprint announced in `pending_remote_init`. The ticket exchange
+		// must present this value, not the login page's `/experiments` fingerprint.
+		let mut fingerprint = String::new();
 		// Each step is taken once and in order; anything else ends the session.
 		let mut phase = Phase::Connected;
 		loop {
@@ -188,6 +197,7 @@ impl RemoteAuth {
 							"Discord's QR code did not match this sign-in's key.",
 						));
 					}
+					fingerprint = expected.clone();
 					progress(Progress::Code(format!("https://discord.com/ra/{expected}")));
 					phase = Phase::Shown;
 				}
@@ -208,7 +218,10 @@ impl RemoteAuth {
 						return Err(INVALID);
 					}
 					let _ = timeout(Duration::from_secs(2), socket.close(None)).await;
-					return Ok(ticket);
+					return Ok(Approved {
+						ticket,
+						fingerprint,
+					});
 				}
 				("cancel", _) => return Err(Stop::Cancelled),
 				// A step out of order is not followed.

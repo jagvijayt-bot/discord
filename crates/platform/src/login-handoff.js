@@ -17,6 +17,29 @@
     delivered = true;
     window.ipc.postMessage(capability + value);
   };
+  // Discord stores the session in localStorage after login instead of sending it as an
+  // Authorization header from the page. Read it on every document (the login navigation
+  // replaces the document) and deliver the first valid value.
+  const fromStorage = () => {
+    try {
+      let token = localStorage.getItem("token");
+      if (!token) return;
+      // Some builds store the value JSON-encoded.
+      try {
+        const parsed = JSON.parse(token);
+        if (typeof parsed === "string") token = parsed;
+      } catch (_) {}
+      deliver(token);
+    } catch (_) {}
+  };
+  fromStorage();
+  const poll = setInterval(() => {
+    if (delivered) {
+      clearInterval(poll);
+      return;
+    }
+    fromStorage();
+  }, 500);
   const destinations = new WeakMap();
   const open = XMLHttpRequest.prototype.open;
   const setHeader = XMLHttpRequest.prototype.setRequestHeader;

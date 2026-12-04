@@ -717,18 +717,24 @@ impl Desktop {
 		ui.add_space(16.0);
 		self.sign_in_more(ui, &ctx);
 	}
-	/// Discord's hosted login page in a temporary webview, for a sign-in the native form
-	/// cannot finish (a security key, or a step this client does not know).
-	fn open_web_login(&mut self, ctx: &egui::Context) {
+	/// Discord's hosted login page in a temporary webview. This is the primary sign-in path:
+	/// the native form and QR stay available, but Discord's own page handles security keys,
+	/// passkeys and any challenge the native flow does not know.
+	pub(super) fn open_web_login(&mut self, ctx: &egui::Context) {
 		if let Some(store) = &mut self.store {
 			store.cancel_load();
 		}
 		self.native.close();
 		self.credential_status = "";
 		let wake = ctx.clone();
+		let before = self.window.inner_size();
 		match platform::LoginView::open(self.window.clone(), move || wake.request_repaint()) {
 			Ok(login) => {
 				self.login = Some(login);
+				// Wry's child view can make the host window collapse to its minimum on
+				// macOS 26. Put the window back where it was; the webview resizes to it
+				// on the next frame.
+				let _ = self.window.request_inner_size(before);
 				self.state.auth = AuthState::Authenticating;
 				self.state.status = "Waiting for Discord login";
 			}

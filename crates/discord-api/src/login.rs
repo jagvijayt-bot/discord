@@ -301,12 +301,18 @@ impl LoginApi {
 		path: &str,
 		body: &impl serde::Serialize,
 		solved: Option<&Solved>,
+		// A QR ticket exchange must present the fingerprint of its own QR session; every
+		// other login request uses the login page's `/experiments` fingerprint.
+		session_fingerprint: Option<&str>,
 	) -> Result<Answer, LoginError> {
 		if solved.is_some_and(Solved::expired) {
 			return Err(LoginError::CaptchaRejected);
 		}
 		let client = self.client().await?;
-		let fingerprint = self.prepare(&client).await;
+		let fingerprint = match session_fingerprint {
+			Some(value) => HeaderValue::from_str(value).ok(),
+			None => self.prepare(&client).await,
+		};
 		let body = Zeroizing::new(serde_json::to_vec(body).map_err(|_| LoginError::Protocol)?);
 		let mut request = self
 			.request(&client, Method::POST, path, fingerprint.as_ref())
@@ -384,6 +390,7 @@ impl LoginApi {
 					gift_code_sku_id: None,
 				},
 				solved,
+				None,
 			)
 			.await?;
 		if let Some(challenge) = captcha(&answer) {
@@ -426,6 +433,7 @@ impl LoginApi {
 					gift_code_sku_id: None,
 				},
 				None,
+				None,
 			)
 			.await?;
 		match granted(&answer)? {
@@ -449,6 +457,7 @@ impl LoginApi {
 					ticket: &challenge.ticket,
 				},
 				None,
+				None,
 			)
 			.await?;
 		rejected(&answer)
@@ -457,6 +466,8 @@ impl LoginApi {
 	pub async fn remote_auth(
 		&self,
 		ticket: &str,
+		// The QR session's fingerprint, not the login page's `/experiments` value.
+		fingerprint: &str,
 		solved: Option<&Solved>,
 	) -> Result<Exchange, LoginError> {
 		#[derive(serde::Serialize)]
@@ -468,7 +479,12 @@ impl LoginApi {
 			encrypted_token: String,
 		}
 		let answer = self
-			.post("/users/@me/remote-auth/login", &Form { ticket }, solved)
+			.post(
+				"/users/@me/remote-auth/login",
+				&Form { ticket },
+				solved,
+				Some(fingerprint),
+			)
 			.await?;
 		if let Some(challenge) = captcha(&answer) {
 			return if solved.is_some() {

@@ -648,10 +648,10 @@ impl QrWorker {
 				let _ = events.try_send(Event::Qr(epoch, QrEvent::Progress(progress)));
 				ctx.request_repaint();
 			};
-			let ticket = auth.approve(progress).await?;
-			Ok::<_, Stop>((auth, ticket))
+			let approved = auth.approve(progress).await?;
+			Ok::<_, Stop>((auth, approved))
 		};
-		let (auth, ticket) = match unless_asked(&mut self.control, approval).await {
+		let (auth, approved) = match unless_asked(&mut self.control, approval).await {
 			Ok(Ok(approved)) => approved,
 			Ok(Err(stop)) => return Ended::Stopped(stop),
 			Err(request) => return Ended::Control(request),
@@ -662,7 +662,11 @@ impl QrWorker {
 		let mut solved = None;
 		loop {
 			// "Not me" still stops it here: the answer of a stopped code is never used.
-			let exchange = self.api.remote_auth(&ticket, solved.as_ref());
+			let exchange = self.api.remote_auth(
+				&approved.ticket,
+				&approved.fingerprint,
+				solved.as_ref(),
+			);
 			let answer = match unless_asked(&mut self.control, exchange).await {
 				Ok(answer) => answer,
 				Err(request) => return Ended::Control(request),
@@ -821,6 +825,31 @@ impl Desktop {
 		let heading = self.native_login_heading(returning);
 		// A scanned code is the attempt in progress; the fields wait behind it.
 		let scanned = matches!(self.native.qr, Qr::Scanned { .. });
+		// Discord's own page is the most reliable sign-in path (and the one that handles
+		// security keys and passkeys). Keep the native form and QR below it as fallbacks.
+		if !self.fixture_only && !scanned {
+			let open = ui::design::button(
+				ui,
+				&ui::i18n::translate("native-login-web-open"),
+				ui::design::ButtonKind::Primary,
+			);
+			if open.clicked() {
+				self.open_web_login(ui.ctx());
+				return;
+			}
+			ui.add_space(6.0);
+			ui.add(
+				egui::Label::new(
+					egui::RichText::new(ui::i18n::translate("native-login-web-detail"))
+						.size(12.0)
+						.color(ui::design::palette(ui).muted),
+				)
+				.wrap(),
+			);
+			ui.add_space(20.0);
+			or_divider(ui);
+			ui.add_space(20.0);
+		}
 		if self.native.captcha.is_some() {
 			form_heading(ui, heading);
 			self.native_login_captcha(ui);
