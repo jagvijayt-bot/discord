@@ -1005,7 +1005,7 @@ fn presence_dot(
 		center,
 		radius,
 		status.wire(),
-		false,
+		None,
 		(background, 0.0),
 	);
 }

@@ -1397,9 +1397,28 @@ fn presence_badge_metrics(rect: Rect) -> (f32, f32, egui::Pos2) {
 	};
 	(radius, ring, rect.right_bottom() - Vec2::splat(inset))
 }
-/// Like Discord, the phone shows only for someone online from a phone.
-fn shows_phone(status: &str, clients: model::ClientPlatforms) -> bool {
-	clients.mobile && status == "online"
+/// One platform glyph replaces the status disc. Mobile outranks desktop, which outranks web,
+/// so someone active on several clients still gets one legible glyph at a 32 px avatar.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PlatformBadge {
+	Desktop,
+	Mobile,
+	Web,
+}
+/// Like Discord, a platform shows only while its owner reads as online, idle or do not disturb.
+fn visible_platform(status: &str, clients: model::ClientPlatforms) -> Option<PlatformBadge> {
+	if !matches!(status, "online" | "idle" | "dnd") {
+		return None;
+	}
+	if clients.mobile {
+		Some(PlatformBadge::Mobile)
+	} else if clients.desktop {
+		Some(PlatformBadge::Desktop)
+	} else if clients.web {
+		Some(PlatformBadge::Web)
+	} else {
+		None
+	}
 }
 /// The phone stands taller than the status disc, centred a little above it.
 fn phone_body(center: egui::Pos2, radius: f32) -> Rect {
@@ -1408,14 +1427,43 @@ fn phone_body(center: egui::Pos2, radius: f32) -> Rect {
 		vec2(radius * 1.8, radius * 3.0),
 	)
 }
-fn presence_badge_rect(rect: Rect, mobile: bool) -> Rect {
+/// A monitor body with a short neck and foot, inside the phone's corner footprint.
+fn monitor_body(center: egui::Pos2, radius: f32) -> Rect {
+	Rect::from_center_size(
+		center - vec2(0.0, radius * 0.4),
+		vec2(radius * 2.4, radius * 1.7),
+	)
+}
+fn monitor_neck(center: egui::Pos2, radius: f32) -> Rect {
+	let body = monitor_body(center, radius);
+	Rect::from_center_size(
+		pos2(center.x, body.bottom() + radius * 0.18),
+		vec2(radius * 0.32, radius * 0.36),
+	)
+}
+fn monitor_base(center: egui::Pos2, radius: f32) -> Rect {
+	let body = monitor_body(center, radius);
+	Rect::from_center_size(
+		pos2(center.x, body.bottom() + radius * 0.46),
+		vec2(radius * 1.15, radius * 0.2),
+	)
+}
+/// Painted bounds of a platform silhouette, clear of its surface ring.
+fn platform_bounds(center: egui::Pos2, radius: f32, platform: PlatformBadge) -> Rect {
+	match platform {
+		PlatformBadge::Mobile => phone_body(center, radius),
+		PlatformBadge::Desktop => monitor_body(center, radius)
+			.union(monitor_neck(center, radius))
+			.union(monitor_base(center, radius)),
+		PlatformBadge::Web => Rect::from_center_size(center, Vec2::splat(radius * 2.0)),
+	}
+}
+fn presence_badge_rect(rect: Rect, platform: Option<PlatformBadge>) -> Rect {
 	let (radius, ring, center) = presence_badge_metrics(rect);
 	let disc = Rect::from_center_size(center, Vec2::splat((radius + ring) * 2.0));
-	if mobile {
-		disc.union(phone_body(center, radius).expand(ring))
-	} else {
-		disc
-	}
+	platform.map_or(disc, |platform| {
+		disc.union(platform_bounds(center, radius, platform).expand(ring))
+	})
 }
 fn pointer_on_presence(
 	status: Option<&str>,
@@ -1425,7 +1473,7 @@ fn pointer_on_presence(
 ) -> bool {
 	status.is_some_and(|status| {
 		pointer.is_some_and(|pos| {
-			presence_badge_rect(avatar, shows_phone(status, clients)).contains(pos)
+			presence_badge_rect(avatar, visible_platform(status, clients)).contains(pos)
 		})
 	})
 }
@@ -1446,16 +1494,16 @@ pub(crate) fn presence_badge(
 	ring: Color32,
 ) {
 	let (radius, ring_width, center) = presence_badge_metrics(rect);
-	let mobile = shows_phone(status, clients);
+	let platform = visible_platform(status, clients);
 	paint_status(
 		ui.painter(),
 		center,
 		radius,
 		status,
-		mobile,
+		platform,
 		(ring, ring_width),
 	);
-	ui.allocate_rect(presence_badge_rect(rect, mobile), egui::Sense::hover())
+	ui.allocate_rect(presence_badge_rect(rect, platform), egui::Sense::hover())
 		.on_hover_text(presence_label(status));
 }
 
@@ -1514,33 +1562,74 @@ pub(crate) fn typing_badge(ui: &mut egui::Ui, rect: Rect, status: Option<&str>, 
 
 /// Discord's status glyphs, each set in a surface-coloured `ring` around a `radius` disc: a
 /// green disc online, a yellow crescent idle, a red disc with a bar for Do Not Disturb, a
-/// grey ring offline or invisible, and a green phone for someone online from a phone.
+/// grey ring offline or invisible. A visible `platform` replaces the dot with its device:
+/// Discord's phone, a monitor silhouette for desktop, or a globe for web, in the status colour.
 pub(crate) fn paint_status(
 	painter: &egui::Painter,
 	center: egui::Pos2,
 	radius: f32,
 	status: &str,
-	mobile: bool,
+	platform: Option<PlatformBadge>,
 	(ring, ring_width): (Color32, f32),
 ) {
 	let color = presence_color(status);
-	if mobile {
-		// Discord's phone: a 3:5 rounded body, a large screen and a round home button.
-		let body = phone_body(center, radius);
-		let (width, height) = (body.width(), body.height());
-		let corner = width * 0.2;
-		painter.rect_filled(body.expand(ring_width), corner + ring_width, ring);
-		painter.rect_filled(body, corner, color);
-		let screen = Rect::from_min_max(
-			body.min + vec2(width * 0.15, height * 0.15),
-			pos2(body.max.x - width * 0.15, body.min.y + height * 0.575),
-		);
-		painter.rect_filled(screen, 0.0, ring);
-		painter.circle_filled(
-			pos2(body.center().x, body.min.y + height * 0.825),
-			height * 0.085,
-			ring,
-		);
+	if let Some(platform) = platform {
+		match platform {
+			PlatformBadge::Mobile => {
+				// Discord's phone: a 3:5 rounded body, a large screen and a round home button.
+				let body = phone_body(center, radius);
+				let (width, height) = (body.width(), body.height());
+				let corner = width * 0.2;
+				painter.rect_filled(body.expand(ring_width), corner + ring_width, ring);
+				painter.rect_filled(body, corner, color);
+				let screen = Rect::from_min_max(
+					body.min + vec2(width * 0.15, height * 0.15),
+					pos2(body.max.x - width * 0.15, body.min.y + height * 0.575),
+				);
+				painter.rect_filled(screen, 0.0, ring);
+				painter.circle_filled(
+					pos2(body.center().x, body.min.y + height * 0.825),
+					height * 0.085,
+					ring,
+				);
+			}
+			PlatformBadge::Desktop => {
+				// A monitor: surface-coloured frame around a screen, with a neck and foot.
+				let body = monitor_body(center, radius);
+				let neck = monitor_neck(center, radius);
+				let base = monitor_base(center, radius);
+				let corner = body.width() * 0.14;
+				let narrow = radius * 0.08;
+				painter.rect_filled(neck.expand(ring_width), narrow + ring_width, ring);
+				painter.rect_filled(base.expand(ring_width), narrow + ring_width, ring);
+				painter.rect_filled(body.expand(ring_width), corner + ring_width, ring);
+				painter.rect_filled(neck, narrow, color);
+				painter.rect_filled(base, narrow, color);
+				painter.rect_filled(body, corner, color);
+				let screen = body.shrink2(vec2(body.width() * 0.11, body.height() * 0.12));
+				painter.rect_filled(screen, (corner * 0.4).max(0.5), ring);
+			}
+			PlatformBadge::Web => {
+				// A status-coloured globe: an outline, an equator and one meridian.
+				painter.circle_filled(center, radius + ring_width, ring);
+				painter.circle_filled(center, radius, color);
+				let pen = Stroke::new((radius * 0.14).max(1.0), ring);
+				let globe = radius * 0.78;
+				painter.circle_stroke(center, globe, pen);
+				painter.line_segment(
+					[
+						pos2(center.x - globe * 0.95, center.y),
+						pos2(center.x + globe * 0.95, center.y),
+					],
+					pen,
+				);
+				painter.add(egui::Shape::ellipse_stroke(
+					center,
+					vec2(globe * 0.55, globe),
+					pen,
+				));
+			}
+		}
 		return;
 	}
 	painter.circle_filled(center, radius + ring_width, ring);
@@ -6447,6 +6536,118 @@ mod tests {
 		};
 		assert_eq!(shown_status(&state, Id(7), None), None);
 		assert_eq!(shown_status(&state, Id(7), Some("idle")), Some("idle"));
+	}
+
+	#[test]
+	fn platform_badges_require_a_visible_status_and_the_matching_client() {
+		let all = model::ClientPlatforms {
+			desktop: true,
+			mobile: true,
+			web: true,
+			vr: true,
+		};
+		for status in ["online", "idle", "dnd"] {
+			assert_eq!(visible_platform(status, all), Some(PlatformBadge::Mobile));
+			assert_eq!(
+				visible_platform(
+					status,
+					model::ClientPlatforms {
+						desktop: true,
+						web: true,
+						..Default::default()
+					}
+				),
+				Some(PlatformBadge::Desktop)
+			);
+			assert_eq!(
+				visible_platform(
+					status,
+					model::ClientPlatforms {
+						web: true,
+						..Default::default()
+					}
+				),
+				Some(PlatformBadge::Web)
+			);
+			assert_eq!(
+				visible_platform(status, model::ClientPlatforms::default()),
+				None
+			);
+			assert_eq!(
+				visible_platform(
+					status,
+					model::ClientPlatforms {
+						vr: true,
+						..Default::default()
+					}
+				),
+				None
+			);
+		}
+		for status in ["offline", "invisible", ""] {
+			assert_eq!(visible_platform(status, all), None, "{status:?}");
+		}
+	}
+
+	#[test]
+	fn platform_glyphs_stay_compact_and_keep_their_hover_area() {
+		let clients = |platform| match platform {
+			PlatformBadge::Mobile => model::ClientPlatforms {
+				mobile: true,
+				..Default::default()
+			},
+			PlatformBadge::Desktop => model::ClientPlatforms {
+				desktop: true,
+				..Default::default()
+			},
+			PlatformBadge::Web => model::ClientPlatforms {
+				web: true,
+				..Default::default()
+			},
+		};
+		for size in [24.0, 32.0, 40.0, AVATAR] {
+			let avatar = Rect::from_min_size(Pos2::ZERO, Vec2::splat(size));
+			let (radius, ring, center) = presence_badge_metrics(avatar);
+			for platform in [
+				PlatformBadge::Mobile,
+				PlatformBadge::Desktop,
+				PlatformBadge::Web,
+			] {
+				let glyph = platform_bounds(center, radius, platform);
+				let badge = presence_badge_rect(avatar, Some(platform));
+				assert!(
+					badge.contains_rect(glyph),
+					"{platform:?} at {size}px: {badge:?} misses {glyph:?}"
+				);
+				assert!(
+					glyph.width() >= radius * 1.5 && glyph.height() >= radius * 1.5,
+					"{platform:?} at {size}px is too small: {glyph:?}"
+				);
+				assert!(
+					badge.left() >= avatar.left(),
+					"{platform:?} at {size}px runs left of the avatar: {badge:?}"
+				);
+				assert!(
+					badge.right() <= avatar.right() + ring + 1.0,
+					"{platform:?} at {size}px reaches the text column: {badge:?}"
+				);
+			}
+			// A phone rises above the disc's square hit area, so its own space must be hoverable.
+			let phone = platform_bounds(center, radius, PlatformBadge::Mobile);
+			let above = pos2(center.x, phone.top() + 0.5);
+			assert!(pointer_on_presence(
+				Some("online"),
+				clients(PlatformBadge::Mobile),
+				avatar,
+				Some(above)
+			));
+			assert!(!pointer_on_presence(
+				Some("online"),
+				model::ClientPlatforms::default(),
+				avatar,
+				Some(above)
+			));
+		}
 	}
 
 	#[test]

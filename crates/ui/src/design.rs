@@ -2045,7 +2045,7 @@ pub fn disclosure(ui: &mut egui::Ui, label: &str, open: bool) -> egui::Response 
 pub fn presence_dot(ui: &egui::Ui, rect: egui::Rect, status: &str, ring: Color32) {
 	let radius = (rect.width() * 0.16).clamp(4.0, 8.0);
 	let center = rect.right_bottom() - egui::vec2(radius + 0.5, radius + 0.5);
-	crate::profiles::paint_status(ui.painter(), center, radius, status, false, (ring, 2.0));
+	crate::profiles::paint_status(ui.painter(), center, radius, status, None, (ring, 2.0));
 }
 
 /// Role mentions paint the role color at this alpha. The text sits on that tint
