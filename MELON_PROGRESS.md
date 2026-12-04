@@ -8,37 +8,45 @@ Status values are deliberately strict: `Verified` means the real app was exercis
 | Upstream import | Verified | git baseline `d7e2ce9`; source builds |
 | Debug build | Verified | `target/debug/serein` links and launches |
 | Demo mode | Verified | `--demo` window rendered; GPU adapter Apple M1 (Metal) |
-| Web login page | Verified | WKWebView loaded `https://discord.com/login`; user screenshot shows Discord's page and MFA dialog |
-| Web login host window | Verified | window stays 1120×760 instead of collapsing to 124×154 |
-| Web login handoff | Not verified | waiting for a completed Discord MFA step |
-| MFA in webview | Blocked (Discord UI) | passkey/security-key path returns "An error occurred"; authenticator path not yet confirmed |
-| Native email/password | Existing, unverified live | native form present; MFA and captcha code paths exist |
-| QR sign-in | Blocked (Discord) | ticket exchange returns `400` captcha, then `404` code `20042`; external clients report the same |
+| Melon identity | Applied | bundle `shop.melondev.melondiscord`, display name `Melon Discord`, data dir `melon-discord*`, Keychain service, single-instance id |
+| Melon bundle | Verified | `dist/Melon Discord.app`, signed with `ddkfi`, `LSDisplayName=Melon Discord`, 1120×760 window |
+| App icon / tray mark | Applied | `MelonDiscord.icns`; `melon-tray.png` menu-bar template; colour mark in sign-in/loading |
+| Web login page | Verified | WKWebView loaded `https://discord.com/login`; Discord page rendered |
+| Web login handoff | Verified | `token received` logged; temp account reached the app |
+| Login across restart | In progress | stable `ddkfi` signature; Keychain service `shop.melondev.melondiscord`; agent verifying no Mac-password prompt |
+| Window sizing | In progress | current app at 1120×760; webview collapse fix being hardened |
+| Native email/password | Existing, unverified live | native form, MFA and captcha paths exist |
+| QR sign-in | Blocked (Discord) | ticket exchange `400` captcha then `404` code `20042`; external clients report the same |
 | Multiple accounts | Existing (serial) | account roster and switching exist; one active gateway at a time |
 | Theme engine | Existing | 18-token palette, presets, theme packages, style metrics |
-| Theme editor / CSS import | Missing | gap analysis §3 |
 | Extension runtime | Existing | sandboxed Wasm, capabilities, catalog, permissions |
-| Plugin manager | Partial | catalog/install/consent exist; search/categories/health/dependency checks missing |
-| Vencord/Equicord parity | Inventory complete | 375 plugins inventoried; 20 existing equivalents |
-| Voice/video | Existing, unverified on this build | code paths and docs present |
+| Vencord/Equicord inventory | Verified (static) | 377 entries; 33 existing equivalents, 13 partial, 2 implemented |
+| CharacterCounter | Implemented | composer count with threshold colours; UI suite passes |
+| ReplyTimestamp | Implemented | `[HH:MM]` / date on reply previews; focused UI test passes |
+| Platform indicators | Existing (partial) | mobile, desktop and web glyphs in presence badge; VR/multi-icon missing |
+| Voice/video | Existing, unverified live | code paths and docs present; call timer exists |
 | Spotify | Presence only | playback controls need a verified token scope |
-| Notifications | Existing, unverified | native notification path and settings exist |
-| Performance dashboard | Missing | gap analysis §9 |
-| Safe mode / recovery | Missing | gap analysis §10 |
-| Melon branding | Not applied | audit and icon candidates ready |
-| Packaging | Not started | upstream `cargo xtask package` unchanged |
-| Full test suite | Not run | only focused builds and live UI observations so far |
+| Notifications | Existing, branded | native notification path title now Melon Discord |
+| Build script | Verified (sandbox) | `scripts/build-melon.sh` builds, assembles, signs, verifies |
+| Packaging | Partial | local `.app` works; DMG/ZIP/notarization not produced |
+| Full test suite | Not run | focused UI/auth tests only |
 
 ## Working tree
 
-Login work is uncommitted until a live sign-in is confirmed:
+Uncommitted agent work is being integrated. Committed checkpoints:
 
-- `apps/desktop/src/main.rs`
-- `apps/desktop/src/native_login.rs`
-- `apps/desktop/src/sign_in.rs`
-- `crates/discord-api/src/login.rs`
-- `crates/discord-gateway/src/remote_auth.rs`
-- `crates/platform/src/lib.rs`
+- `d7e2ce9` upstream import
+- `d409ac1` auth handoff + QR fingerprint
+- `3c26f28` project documentation
+- `da7949a` Melon identity/branding + native parity batch 1
+- `423b808` local build script
+- `fddff4b` completed branding sweep + tray mark
+- `dab2f12` Vencord equivalence audit
 
-New documentation and inventories are untracked. The temporary webview diagnostics and the
-`SEREIN_WEB_LOGIN_TEST` auto-open hook must be removed before the auth commit.
+## Next
+
+1. Finish Keychain persistence and window sizing fixes.
+2. Build once with `scripts/build-melon.sh --open`.
+3. Verify one login survives a restart.
+4. Continue the remaining native Vencord gaps (PermissionsViewer, ServerInfo, ShowMeYourName, MessageLogger edit history, MemberCount).
+5. Theme editor, performance dashboard, safe mode, release packaging.
