@@ -4739,7 +4739,7 @@ app-menu-bring-all-to-front = Przenieś wszystkie okna na wierzch
 # Context: macos_menu_bar
 app-menu-help = Pomoc
 # Context: macos_menu_bar
-app-menu-github = Melon Discord w serwisie GitHub
+app-menu-github = Serein w serwisie GitHub
 # Context: macos_menu_bar
 app-menu-report-issue = Zgłoś problem…
 

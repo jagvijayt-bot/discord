@@ -4948,7 +4948,7 @@ app-menu-bring-all-to-front = Převést vše do popředí
 # Context: macos_menu_bar
 app-menu-help = Nápověda
 # Context: macos_menu_bar
-app-menu-github = Melon Discord na GitHubu
+app-menu-github = Serein na GitHubu
 # Context: macos_menu_bar
 app-menu-report-issue = Nahlásit problém…
 

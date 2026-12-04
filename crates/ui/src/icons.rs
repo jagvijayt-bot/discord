@@ -1,8 +1,13 @@
-//! Phosphor Icons (MIT), Simple Icons brand marks (CC0) and the Serein mark rasterized once
-//! into one bundled atlas and tinted at draw time.
+//! Phosphor Icons (MIT), Simple Icons brand marks (CC0) and the Melon Discord mark, bundled
+//! with the tinted glyph atlas.
 //!
 //! `assets/icons/atlas.png` holds white glyphs on transparency in fixed 64px cells;
 //! `index.tsv` maps upstream icon names to cells. See `assets/icons/README.md` for provenance.
+//!
+//! The full-colour Melon mark is not part of the tinted atlas: [`paint_brand`] loads
+//! `assets/brand/melon-icon-rounded-1024.png` as a separate RGBA texture so its greens, rind
+//! and face survive. `Icon::Serein` still names the legacy `serein-mark` atlas cell until the
+//! atlas is regenerated from mono Melon art.
 use crate::design;
 use egui::emath::GuiRounding;
 use egui::{Color32, ColorImage, Rect, Response, Sense, TextureHandle, Vec2};
@@ -105,6 +110,8 @@ pub enum Icon {
 	Copy,
 	Verified,
 	Calendar,
+	/// Legacy single-colour brand cell: the upstream `serein-mark` silhouette, kept for tinted
+	/// contexts until the atlas is regenerated. Use [`paint_brand`] for the colour Melon mark.
 	Serein,
 	File,
 	FileImage,

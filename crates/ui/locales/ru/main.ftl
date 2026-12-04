@@ -4967,7 +4967,7 @@ app-menu-bring-all-to-front = Все окна — на передний план
 # Context: macos_menu_bar
 app-menu-help = Справка
 # Context: macos_menu_bar
-app-menu-github = Melon Discord на GitHub
+app-menu-github = Serein на GitHub
 # Context: macos_menu_bar
 app-menu-report-issue = Сообщить о проблеме…
 

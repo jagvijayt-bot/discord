@@ -9,7 +9,7 @@ nix run .#serein
 nix develop        # cargo, rustc and the native build inputs
 ```
 
-Linux installs `result/bin/serein`, a `cz.viceverse.serein.desktop` entry and icons.
+Linux installs `result/bin/serein`, a `shop.melondev.melondiscord.desktop` entry and icons.
 macOS installs `result/Applications/Serein.app` with `result/bin/serein` linking to
 the bundle executable. Both include the notices, font/asset licenses and the
 corresponding MPL-2.0 hpke-rs source under `result/share/doc/serein` (inside the

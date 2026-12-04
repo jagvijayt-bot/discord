@@ -5003,7 +5003,7 @@ app-menu-bring-all-to-front = Bring All to Front
 # Context: macos_menu_bar
 app-menu-help = Help
 # Context: macos_menu_bar
-app-menu-github = Melon Discord on GitHub
+app-menu-github = Serein on GitHub
 # Context: macos_menu_bar
 app-menu-report-issue = Report an Issue…
 

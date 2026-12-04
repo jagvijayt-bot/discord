@@ -26,7 +26,7 @@
           size: config.invisible ? "invisible" : (window.innerWidth < 330 ? "compact" : "normal"),
           callback: value => {
             if (typeof value !== "string" || value.length < 1 || value.length > 8192 || !/^[\x21-\x7e]+$/.test(value)) return fail();
-            status.textContent = "Verified. Returning to Serein…";
+            status.textContent = "Verified. Returning to Melon Discord…";
             send("verified", value);
           },
           "expired-callback": () => send("expired"),

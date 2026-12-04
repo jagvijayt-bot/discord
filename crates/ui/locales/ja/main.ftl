@@ -4723,7 +4723,7 @@ app-menu-bring-all-to-front = すべてを手前に移動
 # Context: macos_menu_bar
 app-menu-help = ヘルプ
 # Context: macos_menu_bar
-app-menu-github = GitHubのMelon Discord
+app-menu-github = GitHubのSerein
 # Context: macos_menu_bar
 app-menu-report-issue = 問題を報告…
 

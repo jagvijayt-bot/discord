@@ -4927,7 +4927,7 @@ app-menu-bring-all-to-front = Tümünü Öne Getir
 # Context: macos_menu_bar
 app-menu-help = Yardım
 # Context: macos_menu_bar
-app-menu-github = GitHub'da Melon Discord
+app-menu-github = GitHub'da Serein
 # Context: macos_menu_bar
 app-menu-report-issue = Sorun Bildir…
 

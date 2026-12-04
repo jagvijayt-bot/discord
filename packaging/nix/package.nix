@@ -170,7 +170,7 @@ in
                 docs="$out/share/doc/serein"
             ''
             + lib.optionalString isDarwin ''
-                app="$out/Applications/Serein.app/Contents"
+                app="$out/Applications/Melon Discord.app/Contents"
                 docs="$app/Resources"
             ''
             + ''
@@ -187,8 +187,8 @@ in
             ''
             + lib.optionalString isLinux ''
                 install -Dm444 packaging/linux/serein.desktop \
-                  $out/share/applications/cz.viceverse.serein.desktop
-                substituteInPlace $out/share/applications/cz.viceverse.serein.desktop \
+                  $out/share/applications/shop.melondev.melondiscord.desktop
+                substituteInPlace $out/share/applications/shop.melondev.melondiscord.desktop \
                   --replace-fail "Exec=serein" "Exec=$out/bin/serein"
                 mkdir -p $out/share/icons
                 cp -R packaging/linux/hicolor $out/share/icons/

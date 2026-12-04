@@ -64,7 +64,7 @@ impl Status {
 			Self::Unavailable => {
 				#[cfg(target_os = "macos")]
 				{
-					"System notifications unavailable. Run the packaged Serein.app and check System Settings > Notifications."
+					"System notifications unavailable. Run the packaged Melon Discord.app and check System Settings > Notifications."
 				}
 				#[cfg(target_os = "windows")]
 				{
@@ -466,7 +466,7 @@ fn windows_setting_status(
 fn windows_shortcut_exists() -> bool {
 	std::env::var_os("APPDATA").is_some_and(|root| {
 		std::path::PathBuf::from(root)
-			.join("Microsoft/Windows/Start Menu/Programs/Serein.lnk")
+			.join("Microsoft/Windows/Start Menu/Programs/Melon Discord.lnk")
 			.is_file()
 	})
 }

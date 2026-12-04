@@ -4991,7 +4991,7 @@ app-menu-bring-all-to-front = Đưa tất cả lên phía trước
 # Context: macos_menu_bar
 app-menu-help = Trợ giúp
 # Context: macos_menu_bar
-app-menu-github = Melon Discord trên GitHub
+app-menu-github = Serein trên GitHub
 # Context: macos_menu_bar
 app-menu-report-issue = Báo cáo sự cố…
 

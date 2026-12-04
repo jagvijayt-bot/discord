@@ -52,7 +52,7 @@ def check_shortcut(shortcut, executable):
         try:
             assert ctypes.c_ushort.from_buffer(value).value == 31
             app_id = ctypes.c_void_p.from_buffer(value, 8).value
-            assert ctypes.wstring_at(app_id) == "cz.viceverse.serein"
+            assert ctypes.wstring_at(app_id) == "shop.melondev.melondiscord"
         finally:
             ole.PropVariantClear(value)
     finally:
@@ -77,7 +77,7 @@ def main():
     compiler = shutil.which("makensis") or r"C:\Program Files (x86)\NSIS\makensis.exe"
     programs = ctypes.create_unicode_buffer(1024)
     ctypes.OleDLL("shell32").SHGetFolderPathW(None, 2, None, 0, programs)
-    shortcut = Path(programs.value) / "Serein.lnk"
+    shortcut = Path(programs.value) / "Melon Discord.lnk"
     uninstall_key = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Serein"
     assert not shortcut.exists(), "Refusing to overwrite an existing Serein shortcut"
     try:

@@ -59,7 +59,7 @@ impl Tray {
 		let worker_events = events.clone();
 		runtime.spawn(async move {
 			let Ok(icon) = image::load_from_memory_with_format(
-				include_bytes!("../../../../assets/brand/serein-tray.png"),
+				include_bytes!("../../../../assets/brand/melon-tray.png"),
 				image::ImageFormat::Png,
 			) else {
 				worker_events.push(Event::Unavailable);
@@ -267,7 +267,7 @@ fn write_symbolic_icon(icon_name: &str) -> Option<String> {
 	let base = std::env::var_os("XDG_RUNTIME_DIR")
 		.map(std::path::PathBuf::from)
 		.filter(|path| path.is_absolute())?;
-	let directory = base.join("serein-tray-icons");
+	let directory = base.join("melon-tray-icons");
 	std::fs::DirBuilder::new()
 		.recursive(true)
 		.mode(0o700)
@@ -307,7 +307,7 @@ impl ksni::Tray for Item {
 		"serein".into()
 	}
 	fn title(&self) -> String {
-		"Serein".into()
+		"Melon Discord".into()
 	}
 	fn icon_name(&self) -> String {
 		// Empty when no host theme icon exists. The pixmap then carries the mark.

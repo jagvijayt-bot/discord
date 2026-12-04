@@ -114,9 +114,9 @@ impl MenuState {
 		if !rows.is_empty() {
 			rows.push(Row::Separator);
 		}
-		rows.push(action("Show Serein", Event::Show));
+		rows.push(action("Show Melon Discord", Event::Show));
 		#[cfg(target_os = "linux")]
-		rows.push(action("Minimize Serein", Event::Minimize));
+		rows.push(action("Minimize Melon Discord", Event::Minimize));
 		rows.push(Row::Separator);
 		rows.push(Row::Action {
 			label: "Mute",
@@ -138,8 +138,8 @@ impl MenuState {
 			enabled: self.call.is_some(),
 		});
 		rows.push(Row::Separator);
-		rows.push(action("Restart Serein", Event::Restart));
-		rows.push(action("Quit Serein", Event::Quit));
+		rows.push(action("Restart Melon Discord", Event::Restart));
+		rows.push(action("Quit Melon Discord", Event::Quit));
 		rows
 	}
 }
@@ -357,7 +357,7 @@ mod native {
 				},
 				..Default::default()
 			};
-			for (slot, unit) in data.szTip.iter_mut().zip("Serein".encode_utf16()) {
+			for (slot, unit) in data.szTip.iter_mut().zip("Melon Discord".encode_utf16()) {
 				*slot = unit;
 			}
 			let tray = Self {
@@ -451,10 +451,10 @@ mod native {
 
 	fn voice_state_tip(state: super::VoiceState) -> &'static str {
 		match state {
-			super::VoiceState::Unmuted => "Serein",
-			super::VoiceState::Speaking => "Serein (Speaking)",
-			super::VoiceState::Muted => "Serein (Muted)",
-			super::VoiceState::Deafened => "Serein (Deafened)",
+			super::VoiceState::Unmuted => "Melon Discord",
+			super::VoiceState::Speaking => "Melon Discord (Speaking)",
+			super::VoiceState::Muted => "Melon Discord (Muted)",
+			super::VoiceState::Deafened => "Melon Discord (Deafened)",
 		}
 	}
 

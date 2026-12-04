@@ -4954,7 +4954,7 @@ app-menu-bring-all-to-front = 前置全部窗口
 # Context: macos_menu_bar
 app-menu-help = 帮助
 # Context: macos_menu_bar
-app-menu-github = GitHub 上的 Melon Discord
+app-menu-github = GitHub 上的 Serein
 # Context: macos_menu_bar
 app-menu-report-issue = 报告问题…
 

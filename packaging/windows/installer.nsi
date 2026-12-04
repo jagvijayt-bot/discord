@@ -17,7 +17,7 @@ SetCompressor /SOLID lzma
 !define PRODUCT_PUBLISHER "Serein contributors"
 !define PRODUCT_WEB_SITE "https://github.com/ViceVerse-cz/Serein"
 !define APP_EXE "serein.exe"
-!define APP_ID "cz.viceverse.serein"
+!define APP_ID "shop.melondev.melondiscord"
 
 !ifndef VERSION
   !define VERSION "0.1.0"

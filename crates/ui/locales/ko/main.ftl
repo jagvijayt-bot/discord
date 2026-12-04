@@ -4870,7 +4870,7 @@ app-menu-bring-all-to-front = 모두 앞으로 가져오기
 # Context: macos_menu_bar
 app-menu-help = 도움말
 # Context: macos_menu_bar
-app-menu-github = GitHub의 Melon Discord
+app-menu-github = GitHub의 Serein
 # Context: macos_menu_bar
 app-menu-report-issue = 문제 신고…
 
