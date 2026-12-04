@@ -246,9 +246,9 @@
       ],
       "default_enabled": null,
       "internal": false,
-      "serein_equivalent": "Built-in interface tweak: always-expanded roles",
+      "serein_equivalent": "InterfaceTweak::ExpandedRoles shows every role instead of a +N chip (crates/ui/src/profiles.rs, extensions/sdk/src/interface_tweaks.rs).",
       "status": "Existing equivalent",
-      "limitation": null
+      "limitation": "Plugin-requested tweak."
     },
     {
       "id": "always-trust",
@@ -690,9 +690,9 @@
       ],
       "default_enabled": null,
       "internal": false,
-      "serein_equivalent": "Native server folders in guild_folders.rs.",
+      "serein_equivalent": "Native server folders in crates/ui/src/guild_folders.rs.",
       "status": "Existing equivalent",
-      "limitation": "Folder UI already ships; not a Vencord port."
+      "limitation": "Folder UI already ships in the guild rail; not a Vencord port."
     },
     {
       "id": "better-forwards",
@@ -740,9 +740,9 @@
       "options": [],
       "default_enabled": null,
       "internal": false,
-      "serein_equivalent": null,
-      "status": "Not started",
-      "limitation": null
+      "serein_equivalent": "GIF picker tiles use the GIF title or a Send GIF label for accessible text (crates/ui/src/emoji_picker.rs).",
+      "status": "Partially compatible",
+      "limitation": "Accessible label uses the title, not tags or the URL filename."
     },
     {
       "id": "better-gif-picker",
@@ -764,9 +764,9 @@
       "options": [],
       "default_enabled": null,
       "internal": false,
-      "serein_equivalent": null,
-      "status": "Not started",
-      "limitation": null
+      "serein_equivalent": "InterfaceTweak::GifFavoritesFirst opens the GIF tab on saved GIFs (crates/ui/src/emoji_picker.rs, extensions/sdk/src/interface_tweaks.rs).",
+      "status": "Existing equivalent",
+      "limitation": "Plugin-requested tweak; the default GIF tab opens Home."
     },
     {
       "id": "better-image-editor",
@@ -1009,9 +1009,9 @@
       ],
       "default_enabled": null,
       "internal": false,
-      "serein_equivalent": null,
-      "status": "Not started",
-      "limitation": null
+      "serein_equivalent": "Native settings modal with sidebar sections and page search in crates/ui/src/settings.rs; Serein owns the settings surface.",
+      "status": "Existing equivalent",
+      "limitation": "Native settings window; Discord web fade and cog-menu patches do not apply."
     },
     {
       "id": "better-time-mention",
@@ -1265,9 +1265,9 @@
       ],
       "default_enabled": null,
       "internal": false,
-      "serein_equivalent": "Native call elapsed label in crates/ui/src/voice.rs.",
+      "serein_equivalent": "Native call elapsed label in crates/ui/src/voice.rs (elapsed_label).",
       "status": "Existing equivalent",
-      "limitation": "Shows duration while waiting/connected."
+      "limitation": "Shows duration while waiting or connected."
     },
     {
       "id": "channel-badges",
@@ -1580,9 +1580,9 @@
       ],
       "default_enabled": null,
       "internal": false,
-      "serein_equivalent": null,
-      "status": "Unsupported",
-      "limitation": "Recreates Discord's client-theme experiment through web-client patches and CSS variables."
+      "serein_equivalent": "Native theme editor sets accent and section colours in crates/ui/src/theme_editor.rs; themes apply through the native palette.",
+      "status": "Existing equivalent",
+      "limitation": "Native theme schema, not Discord CSS variables or the old client-theme experiment."
     },
     {
       "id": "clip-upload",
@@ -2981,9 +2981,9 @@
       ],
       "default_enabled": null,
       "internal": false,
-      "serein_equivalent": null,
-      "status": "Not started",
-      "limitation": null
+      "serein_equivalent": "Emoji picker home ranks frequently used emoji first (crates/ui/src/emoji_picker.rs); `:` autocomplete remains name-ranked (crates/ui/src/mentions.rs).",
+      "status": "Partially compatible",
+      "limitation": "Frequently used section only; autocomplete does not put favourites first."
     },
     {
       "id": "favorite-anything",
@@ -3175,9 +3175,9 @@
       ],
       "default_enabled": null,
       "internal": false,
-      "serein_equivalent": null,
-      "status": "Unsupported",
-      "limitation": "Patches Discord's image CDN/React rendering path; Serein owns its media pipeline."
+      "serein_equivalent": "The viewer requests up to a 4096 edge and inline media use display-sized renditions (crates/ui/src/avatars/media.rs).",
+      "status": "Partially compatible",
+      "limitation": "Viewer is high resolution; chat images stay display-sized and there is no original-in-chat option."
     },
     {
       "id": "fix-spotify-embeds",
@@ -4079,9 +4079,9 @@
       ],
       "default_enabled": null,
       "internal": false,
-      "serein_equivalent": null,
-      "status": "Not started",
-      "limitation": null
+      "serein_equivalent": "Attachment cards and the viewer show the filename, and inline images expose it in their accessible label (crates/ui/src/attachments.rs).",
+      "status": "Partially compatible",
+      "limitation": "No filename tooltip for embed or GIF images."
     },
     {
       "id": "image-link",
@@ -4103,9 +4103,9 @@
       "options": [],
       "default_enabled": null,
       "internal": false,
-      "serein_equivalent": null,
-      "status": "Not started",
-      "limitation": null
+      "serein_equivalent": "Reading preference hide_media_links can be turned off so standalone image and GIF links stay visible (crates/model/src/reading_preferences.rs, crates/ui/src/embeds.rs).",
+      "status": "Existing equivalent",
+      "limitation": "Default hides them like Discord; the visible-link behaviour is a setting, not unconditional."
     },
     {
       "id": "image-zoom",
@@ -4135,9 +4135,9 @@
       ],
       "default_enabled": null,
       "internal": false,
-      "serein_equivalent": "Native attachment viewer with wheel zoom, pan and fit.",
+      "serein_equivalent": "Native attachment viewer with wheel zoom, pan and fit in crates/ui/src/attachments.rs.",
       "status": "Existing equivalent",
-      "limitation": "crates/ui/src/attachments.rs zoom/pan path."
+      "limitation": "Attachment viewer only; no Vencord lens options."
     },
     {
       "id": "implicit-relationships",
@@ -4636,9 +4636,9 @@
       ],
       "default_enabled": null,
       "internal": false,
-      "serein_equivalent": null,
-      "status": "Not started",
-      "limitation": null
+      "serein_equivalent": "Member-list group headers show group counts (crates/ui/src/lib.rs) and the server settings preview shows online/member counts (crates/ui/src/server_settings.rs).",
+      "status": "Partially compatible",
+      "limitation": "Online/group counts only; total members, voice activity count and the server tooltip are missing."
     },
     {
       "id": "mention-avatars",
@@ -4910,9 +4910,9 @@
       ],
       "default_enabled": null,
       "internal": false,
-      "serein_equivalent": "Recent local history and deleted-message retention exist; no edit history, search or export.",
+      "serein_equivalent": "Session-retained deleted messages and bounded local history exist in crates/client-core/src/resident.rs and crates/local-store/src/lib.rs.",
       "status": "Partially compatible",
-      "limitation": "Deleted protector and bounded SQLite history; edit revisions are not stored."
+      "limitation": "Deleted-message retention only; no edit revisions, search or export."
     },
     {
       "id": "message-logger-enhanced",
@@ -5463,9 +5463,9 @@
       ],
       "default_enabled": null,
       "internal": false,
-      "serein_equivalent": "Built-in interface tweak: hidden messages from blocked users",
+      "serein_equivalent": "InterfaceTweak::HiddenBlockedMessages removes blocked authors from the timeline (crates/ui/src/timeline.rs).",
       "status": "Existing equivalent",
-      "limitation": null
+      "limitation": "Plugin-requested tweak."
     },
     {
       "id": "no-deep-links",
@@ -5682,9 +5682,9 @@
       ],
       "default_enabled": null,
       "internal": false,
-      "serein_equivalent": null,
-      "status": "Not started",
-      "limitation": null
+      "serein_equivalent": "InterfaceTweak::HiddenRequestCounts hides friend and message request badges and labels (crates/ui/src/categories.rs, crates/ui/src/friends.rs, crates/ui/src/notifications.rs).",
+      "status": "Existing equivalent",
+      "limitation": "Plugin-requested tweak; Serein has no Nitro offer count to hide."
     },
     {
       "id": "no-profile-themes",
@@ -5706,9 +5706,9 @@
       "options": [],
       "default_enabled": null,
       "internal": false,
-      "serein_equivalent": null,
-      "status": "Not started",
-      "limitation": null
+      "serein_equivalent": "InterfaceTweak::PlainProfiles makes profiles use client colours instead of member theme colours (crates/ui/src/profiles.rs).",
+      "status": "Partially compatible",
+      "limitation": "No self exception; your own profile theme is hidden too."
     },
     {
       "id": "no-push-to-talk",
@@ -5757,9 +5757,9 @@
       ],
       "default_enabled": null,
       "internal": false,
-      "serein_equivalent": "Reply composer has a mention switch.",
+      "serein_equivalent": "Reply composer has a mention switch in crates/ui/src/lib.rs (mention_switch).",
       "status": "Existing equivalent",
-      "limitation": "crates/ui/src/lib.rs reply.mention."
+      "limitation": "Per-reply switch; no global default."
     },
     {
       "id": "no-role-headers",
@@ -5873,9 +5873,9 @@
       "options": [],
       "default_enabled": null,
       "internal": false,
-      "serein_equivalent": null,
-      "status": "Not started",
-      "limitation": null
+      "serein_equivalent": "InterfaceTweak::StaticTypingIndicator stops the dots animation (crates/ui/src/typing.rs, extensions/sdk/src/interface_tweaks.rs).",
+      "status": "Existing equivalent",
+      "limitation": "Plugin-requested tweak; no built-in switch."
     },
     {
       "id": "no-unblock-to-jump",
@@ -5965,9 +5965,9 @@
       ],
       "default_enabled": null,
       "internal": false,
-      "serein_equivalent": null,
-      "status": "Not started",
-      "limitation": null
+      "serein_equivalent": "Notification sound volume slider in crates/ui/src/notification_settings.rs, applied to cues in apps/desktop/src/notification_runtime.rs.",
+      "status": "Existing equivalent",
+      "limitation": "Covers notification, ring and PTT cues; separate from voice output volume."
     },
     {
       "id": "one-ping-per-dm",
@@ -5995,9 +5995,9 @@
       ],
       "default_enabled": null,
       "internal": false,
-      "serein_equivalent": "Built-in interface tweak: one alert per direct conversation until read",
+      "serein_equivalent": "InterfaceTweak::OnePingPerDirectMessage alerts once per direct conversation until read (apps/desktop/src/notification_runtime.rs).",
       "status": "Existing equivalent",
-      "limitation": null
+      "limitation": "Plugin-requested tweak."
     },
     {
       "id": "oneko",
@@ -6315,9 +6315,9 @@
       ],
       "default_enabled": null,
       "internal": false,
-      "serein_equivalent": "Native pinned DMs: context menu Pin DM/Unpin, saved on this device, shown in shortcuts.",
+      "serein_equivalent": "Native pinned DMs: context menu Pin DM/Unpin, saved on this device, shown in shortcuts (crates/ui/src/user_menu.rs, crates/ui/src/group_menu.rs, crates/ui/src/categories.rs).",
       "status": "Existing equivalent",
-      "limitation": "Verified in user_menu.rs, group_menu.rs and shortcuts."
+      "limitation": "Pinned rows are device-local; no Vencord port."
     },
     {
       "id": "pin-icon",
@@ -6418,9 +6418,9 @@
       ],
       "default_enabled": null,
       "internal": false,
-      "serein_equivalent": "Presence badge shows a phone when online from a phone; desktop/web/vr glyphs are not shown.",
+      "serein_equivalent": "Presence badges paint mobile, desktop and web glyphs in crates/ui/src/profiles.rs (PlatformBadge); VR is not represented.",
       "status": "Partially compatible",
-      "limitation": "ClientPlatforms data is parsed; only mobile has a badge."
+      "limitation": "One glyph per avatar by priority; no VR, multiple simultaneous icons or message decorations."
     },
     {
       "id": "polish-wording",
@@ -7198,9 +7198,9 @@
       ],
       "default_enabled": null,
       "internal": false,
-      "serein_equivalent": null,
-      "status": "Not started",
-      "limitation": null
+      "serein_equivalent": "Role colours reach names, mentions, typing and the voice roster through crates/ui/src/role_names.rs, crates/ui/src/markdown.rs and crates/ui/src/typing.rs.",
+      "status": "Partially compatible",
+      "limitation": "No reactor/poll name colours or whole-message tint; member-list group headers stay neutral."
     },
     {
       "id": "rpc-editor",
@@ -7410,9 +7410,9 @@
       ],
       "default_enabled": null,
       "internal": false,
-      "serein_equivalent": "@time picker inserts Discord timestamp syntax.",
+      "serein_equivalent": "@time picker inserts Discord timestamp syntax (crates/ui/src/timestamp_picker.rs).",
       "status": "Existing equivalent",
-      "limitation": "crates/ui/src/timestamp_picker.rs."
+      "limitation": "Picker and syntax insertion only; no text-shortcut replacement table."
     },
     {
       "id": "server-info",
@@ -7436,9 +7436,9 @@
       ],
       "default_enabled": null,
       "internal": false,
-      "serein_equivalent": null,
-      "status": "Not started",
-      "limitation": null
+      "serein_equivalent": "Server settings preview shows the icon, name, online/member counts and founding date in crates/ui/src/server_settings.rs.",
+      "status": "Partially compatible",
+      "limitation": "Admin settings preview only; no member-visible Server Info modal with owner, features or channel/role breakdown."
     },
     {
       "id": "server-list-indicators",
@@ -7606,9 +7606,9 @@
       ],
       "default_enabled": null,
       "internal": false,
-      "serein_equivalent": "Profile cards render connections in crates/ui/src/profiles.rs.",
+      "serein_equivalent": "Profile cards render connections in crates/ui/src/profiles.rs (connection_icons).",
       "status": "Existing equivalent",
-      "limitation": "Profile connections already load and render."
+      "limitation": "Profile cards only; the DM sidebar does not list connections."
     },
     {
       "id": "show-hidden-channels",
@@ -7938,9 +7938,9 @@
       ],
       "default_enabled": null,
       "internal": false,
-      "serein_equivalent": null,
-      "status": "Not started",
-      "limitation": null
+      "serein_equivalent": "The composer recognises @silent and the send path sets SUPPRESS_NOTIFICATIONS (crates/model/src/message_options.rs, crates/discord-api/src/lib.rs).",
+      "status": "Partially compatible",
+      "limitation": "Prefix and composer indicator only; no chat-bar toggle button."
     },
     {
       "id": "silent-typing",
@@ -7982,9 +7982,9 @@
       ],
       "default_enabled": null,
       "internal": false,
-      "serein_equivalent": "Built-in behavior: Serein does not emit outgoing typing events",
+      "serein_equivalent": "InterfaceTweak::SilentTyping suppresses outbound typing indicators (crates/ui/src/lib.rs, extensions/sdk/src/interface_tweaks.rs).",
       "status": "Existing equivalent",
-      "limitation": null
+      "limitation": "Typing is sent by default; the silent behavior is a plugin-requested tweak."
     },
     {
       "id": "snowfall",
@@ -8137,9 +8137,9 @@
       ],
       "default_enabled": null,
       "internal": false,
-      "serein_equivalent": "Spotify activity is shown from presence; playback controls need Spotify authorization.",
+      "serein_equivalent": "Linked Spotify activity is read and shown from presence (apps/desktop/src/spotify.rs); playback controls are not implemented.",
       "status": "Partially compatible",
-      "limitation": "apps/desktop/src/spotify.rs presence path only."
+      "limitation": "Activity display only; no play/pause/seek controls."
     },
     {
       "id": "spotify-crack",
@@ -8882,9 +8882,9 @@
       ],
       "default_enabled": null,
       "internal": false,
-      "serein_equivalent": null,
-      "status": "Not started",
-      "limitation": null
+      "serein_equivalent": "Typing names can take their top role colour through InterfaceTweak::TypingRoleColors (crates/ui/src/typing.rs, extensions/sdk/src/interface_tweaks.rs).",
+      "status": "Partially compatible",
+      "limitation": "Role colours only; no avatars or alternative multi-typist formatting."
     },
     {
       "id": "unindent",

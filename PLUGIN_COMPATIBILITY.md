@@ -36,9 +36,11 @@ Counts below exclude the two internal module entries. The `All` column includes 
 
 | Status | Public | All |
 | --- | ---: | ---: |
-| Existing equivalent | 20 | 20 |
-| Not started | 289 | 289 |
-| Unsupported | 31 | 31 |
+| Existing equivalent | 33 | 33 |
+| Partially compatible | 13 | 13 |
+| Implemented | 2 | 2 |
+| Not started | 263 | 263 |
+| Unsupported | 29 | 29 |
 | Excluded | 35 | 37 |
 | **Total** | **375** | **377** |
 
@@ -47,48 +49,64 @@ Counts below exclude the two internal module entries. The `All` column includes 
 Public plugins only. Category is a single best-fit bucket derived from the plugin's
 author tags and purpose; it is not upstream data.
 
-| Category | Total | Existing | Not started | Unsupported | Excluded |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| Accessibility | 8 | 1 | 7 | 0 | 0 |
-| Appearance | 44 | 0 | 35 | 6 | 3 |
-| Chat | 43 | 0 | 38 | 0 | 5 |
-| Developer/Integrations | 16 | 0 | 3 | 12 | 1 |
-| Emojis | 24 | 1 | 21 | 0 | 2 |
-| Media | 37 | 2 | 24 | 3 | 8 |
-| Messages | 36 | 5 | 31 | 0 | 0 |
-| Notifications | 23 | 1 | 20 | 1 | 1 |
-| Privacy | 13 | 4 | 9 | 0 | 0 |
-| Profiles | 18 | 1 | 13 | 0 | 4 |
-| Utilities | 83 | 5 | 63 | 6 | 9 |
-| Voice | 30 | 0 | 25 | 3 | 2 |
+| Category | Total | Existing | Partial | Implemented | Not started | Unsupported | Excluded |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Accessibility | 8 | 1 | 1 | 0 | 6 | 0 | 0 |
+| Appearance | 44 | 4 | 4 | 0 | 28 | 5 | 3 |
+| Chat | 43 | 0 | 0 | 0 | 38 | 0 | 5 |
+| Developer/Integrations | 16 | 0 | 0 | 0 | 3 | 12 | 1 |
+| Emojis | 24 | 2 | 1 | 0 | 19 | 0 | 2 |
+| Media | 37 | 4 | 3 | 0 | 20 | 2 | 8 |
+| Messages | 36 | 5 | 2 | 2 | 27 | 0 | 0 |
+| Notifications | 23 | 4 | 0 | 0 | 17 | 1 | 1 |
+| Privacy | 13 | 4 | 0 | 0 | 9 | 0 | 0 |
+| Profiles | 18 | 2 | 0 | 0 | 12 | 0 | 4 |
+| Utilities | 83 | 6 | 2 | 0 | 60 | 6 | 9 |
+| Voice | 30 | 1 | 0 | 0 | 24 | 3 | 2 |
 
-## Existing equivalents
+## Native equivalents and implementations
 
 `Existing equivalent` means Serein already ships a matching package or documents the
-matching native behavior. It does not mean the Vencord/Equicord plugin was ported.
+matching native behavior. `Implemented` means the native behavior was added and has a UI
+test. Neither means the Vencord/Equicord plugin was ported.
 
 | Plugin | ID | Serein equivalent |
 | --- | --- | --- |
 | AlwaysExpandRoles | `always-expand-roles` | Built-in interface tweak: always-expanded roles |
 | AnonymiseFileNames | `anonymise-file-names` | `extensions/plugins/anonymise-file-names` |
-| WebRichPresence (arRPC) | `ar-rpc` | Built-in Discord IPC and WebSocket RPC servers (README Feature Matrix) |
+| BetterFolders | `better-folders` | Native server folders in `crates/ui/src/guild_folders.rs` |
+| BetterGifPicker | `better-gif-picker` | `InterfaceTweak::GifFavoritesFirst` opens the GIF tab on saved GIFs (`crates/ui/src/emoji_picker.rs`) |
+| BetterSettings | `better-settings` | Native settings modal with sidebar sections and page search (`crates/ui/src/settings.rs`) |
 | BiggerStreamPreview | `bigger-stream-preview` | Built-in interface tweak: larger stream preview |
-| CharacterCounter | `character-counter` | `extensions/plugins/offline-composer-tools`, action `character-count` (manual composer panel) |
+| CallTimer | `call-timer` | Native call elapsed label in `crates/ui/src/voice.rs` |
+| CharacterCounter | `character-counter` | Native composer counter; the `character-count` extension action remains available |
 | ClearURLs | `clear-urls` | `extensions/plugins/clear-urls` |
+| ClientTheme | `client-theme` | Native theme editor with accent and section colours (`crates/ui/src/theme_editor.rs`) |
 | CopyEmojiMarkdown | `copy-emoji-markdown` | `extensions/plugins/copy-emoji-markdown` |
+| CustomCommands | `custom-commands` | `extensions/plugins/text-commands`, tag expansion (arbitrary slash-command registration is not covered) |
 | CustomRPC | `custom-rpc` | `extensions/plugins/custom-rpc` |
+| ImageLink | `image-link` | `hide_media_links` can be turned off so standalone image and GIF links stay visible (`crates/ui/src/embeds.rs`) |
+| ImageZoom | `image-zoom` | Native attachment viewer with wheel zoom, pan and fit (`crates/ui/src/attachments.rs`) |
 | MessageClickActions | `message-click-actions` | Built-in interface tweak: double-click to reply or edit (backspace-click delete is not covered) |
 | NoBlockedMessages | `no-blocked-messages` | Built-in interface tweak: hidden messages from blocked users |
+| NoPendingCount | `no-pending-count` | `InterfaceTweak::HiddenRequestCounts` hides friend and message request badges and labels (`crates/ui/src/categories.rs`, `crates/ui/src/friends.rs`) |
+| NoReplyMention | `no-reply-mention` | Reply composer has a mention switch (`crates/ui/src/lib.rs`) |
 | NoRPC | `no-rpc` | Built-in: Serein runs no Discord RPC server; its game IPC is opt-in |
+| NoTypingAnimation | `no-typing-animation` | `InterfaceTweak::StaticTypingIndicator` stops the dots animation (`crates/ui/src/typing.rs`) |
+| NotificationVolume | `notification-volume` | Notification, ring and PTT sound volume (`crates/ui/src/notification_settings.rs`, `apps/desktop/src/notification_runtime.rs`) |
 | OnePingPerDM | `one-ping-per-dm` | Built-in interface tweak: one alert per direct conversation until read |
+| PinDMs | `pin-dms` | Native pinned DMs: context menu Pin DM/Unpin, saved on this device, shown in shortcuts (`crates/ui/src/user_menu.rs`, `crates/ui/src/group_menu.rs`, `crates/ui/src/categories.rs`) |
 | ReplaceGoogleSearch | `replace-google-search` | `extensions/plugins/external-search-tools`, message search/translate actions (fixed provider allowlist) |
+| ReplyTimestamp | `reply-timestamp` | Replied-message previews show `[HH:MM]` on the same day and the date otherwise |
 | ReverseImageSearch | `reverse-image-search` | `extensions/plugins/reverse-image-search` |
-| SilentTyping | `silent-typing` | Built-in behavior: Serein does not emit outgoing typing events |
+| SendTimestamps | `send-timestamps` | `@time` picker inserts Discord timestamp syntax (`crates/ui/src/timestamp_picker.rs`) |
+| ShowConnections | `show-connections` | Profile cards render connections in `crates/ui/src/profiles.rs` |
+| SilentTyping | `silent-typing` | `InterfaceTweak::SilentTyping` suppresses outbound typing indicators (`crates/ui/src/lib.rs`) |
 | TextReplace | `text-replace` | `extensions/plugins/text-commands`, literal replacement rules and tags (no regex or automatic send hook) |
-| CustomCommands | `custom-commands` | `extensions/plugins/text-commands`, tag expansion (arbitrary slash-command registration is not covered) |
 | Unindent | `unindent` | `extensions/plugins/offline-composer-tools`, action `unindent` (manual composer action) |
 | UnitConverter | `unit-converter` | `extensions/plugins/offline-composer-tools`, action `convert-units` (manual composer action) |
 | ViewRaw | `view-raw` | `extensions/plugins/view-raw-message` |
+| WebRichPresence (arRPC) | `ar-rpc` | Built-in Discord IPC and WebSocket RPC servers (README Feature Matrix) |
 
 ## Highest-value 40
 
@@ -107,23 +125,23 @@ All 375 public entries, including every reason, are in the JSON.
 | 7 | ReverseImageSearch | Media | Existing equivalent | `extensions/plugins/reverse-image-search`: image context menu. |
 | 8 | ReplaceGoogleSearch | Utilities | Existing equivalent | `extensions/plugins/external-search-tools`: configured browser search and translate actions; fixed provider allowlist. |
 | 9 | Unindent | Messages | Existing equivalent | `offline-composer-tools` action `unindent` (manual composer action). |
-| 10 | CharacterCounter | Messages | Existing equivalent | `offline-composer-tools` action `character-count` (manual composer panel). |
+| 10 | CharacterCounter | Messages | Implemented | Native composer counter shows typed length with warning colours; the extension action remains available. |
 | 11 | UnitConverter | Utilities | Existing equivalent | `offline-composer-tools` action `convert-units` (manual composer action). |
 | 12 | MessageClickActions | Messages | Existing equivalent | Built-in tweak: double-click to reply or edit; backspace-click delete is not covered. |
 | 13 | OnePingPerDM | Notifications | Existing equivalent | Built-in tweak: one alert per DM until read. |
 | 14 | NoBlockedMessages | Accessibility | Existing equivalent | Built-in tweak: hidden messages from blocked users. |
 | 15 | BiggerStreamPreview | Media | Existing equivalent | Built-in tweak: larger stream preview. |
-| 16 | SilentTyping | Privacy | Existing equivalent | Built-in: no outgoing typing events are emitted. |
-| 17 | MessageLogger | Messages | Not started | Native timeline store can keep edit/delete revisions; needs bounded per-channel storage and UI. |
-| 18 | BetterFolders | Appearance | Not started | Native server-folder sidebar in egui; no React or DOM patching. |
-| 19 | BetterSettings | Appearance | Not started | Native settings window; Serein already owns the settings surface. |
-| 20 | SpotifyControls | Media | Not started | Native Spotify IPC/Web API controls above the account panel; needs credential and network policy. |
+| 16 | SilentTyping | Privacy | Existing equivalent | `InterfaceTweak::SilentTyping` suppresses outbound typing; typing is sent by default. |
+| 17 | MessageLogger | Messages | Partially compatible | Session-retained deleted messages and bounded local history in `crates/client-core/src/resident.rs`; edit revisions, search and export are missing. |
+| 18 | BetterFolders | Appearance | Existing equivalent | `crates/ui/src/guild_folders.rs`: native server folders in the guild rail. |
+| 19 | BetterSettings | Appearance | Existing equivalent | `crates/ui/src/settings.rs`: native settings modal with sidebar sections and page search. |
+| 20 | SpotifyControls | Media | Partially compatible | `apps/desktop/src/spotify.rs`: linked Spotify activity is shown; playback controls are missing. |
 | 21 | VoiceMessages | Voice | Not started | Native Opus capture, upload, and inline player; playback exists, recording does not. |
-| 22 | ImageZoom | Media | Not started | Extend the existing full-resolution image viewer with wheel zoom and pan. |
+| 22 | ImageZoom | Media | Existing equivalent | `crates/ui/src/attachments.rs`: native viewer with wheel zoom, pan and fit. |
 | 23 | BlurNSFW | Privacy | Not started | Per-channel media blur with hover reveal in the native timeline. |
-| 24 | CallTimer | Voice | Not started | Voice state already has a call start time; render a timer in the voice panel. |
+| 24 | CallTimer | Voice | Existing equivalent | `crates/ui/src/voice.rs`: elapsed call label while waiting or connected. |
 | 25 | TypingIndicator | Notifications | Not started | Typing state exists; add a channel-list indicator. |
-| 26 | PlatformIndicators | Appearance | Not started | Presence payload carries client platform; render native icons. |
+| 26 | PlatformIndicators | Appearance | Partially compatible | `crates/ui/src/profiles.rs`: mobile, desktop and web glyphs; VR, multiple simultaneous icons and message decorations are missing. |
 | 27 | ChannelTabs | Utilities | Not started | Native tab strip over the existing channel and navigation model. |
 | 28 | MessagePeek | Messages | Not started | DM list already holds last-message data; add preview text and timestamp. |
 | 29 | ScheduledMessages | Messages | Not started | Persistent local queue plus the existing send path; needs background wakeup. |
@@ -142,12 +160,16 @@ All 375 public entries, including every reason, are in the JSON.
 ## Status rules
 
 - **Existing equivalent**: a Serein extension package, capability action, interface tweak, or documented native behavior already covers the core behavior. Partial matches say what is missing.
+- **Partially compatible**: a native surface covers part of the behavior; `limitation` names what is missing.
+- **Implemented**: the native behavior was added and is covered by a UI test (`CharacterCounter`, `ReplyTimestamp`).
 - **Not started**: the behavior is feasible in the native client, but no matching Serein package or native surface was found. No work is claimed.
 - **Unsupported**: the mechanism is tied to Discord's web client, DOM/CSS, Electron, React, webpack, devtools, or another surface Serein does not have.
 - **Excluded**: policy or trust boundary, such as paid-entitlement bypass, permission or safety-warning bypass, QR-token harvesting, or a third-party service that would receive user content or account data.
 
-`Unsupported` and `Excluded` rows carry a one-line reason in `limitation`. `Not started`
-and `Existing equivalent` rows carry `null` there.
+`Partially compatible`, `Unsupported` and `Excluded` rows carry a one-line reason in
+`limitation`. Existing and implemented rows may also note uncovered edges. "Verified" in
+this document means the code path exists in this repository; it does not mean the audit ran
+the UI.
 
 ## Extraction notes
 
@@ -173,10 +195,12 @@ and `Existing equivalent` rows carry `null` there.
 
 ## Porting status
 
-No Vencord or Equicord plugin has been ported or added by this inventory. The only rows
-marked `Existing equivalent` are the 20 pre-existing Serein packages, capability actions,
-interface tweaks, or documented native behaviors listed above. Everything marked
-`Not started`, `Unsupported`, or `Excluded` has no matching Serein plugin today.
+No Vencord or Equicord plugin has been ported or added by this inventory. The 33 rows
+marked `Existing equivalent` are pre-existing Serein packages, capability actions,
+interface tweaks, or documented native behaviors. Two further rows (`CharacterCounter`,
+`ReplyTimestamp`) are native implementations added in the first parity batch. `Partially
+compatible` rows document the native surface and the missing part; `Not started`,
+`Unsupported`, and `Excluded` rows have no matching complete Serein feature today.
 
 ## Native parity batch 1 (2026-12-04)
 
@@ -189,6 +213,66 @@ Two genuine gaps were implemented natively and verified with the UI test suite:
 
 Several shortlist entries were already native and the inventory now records them as
 equivalents: pinned DMs, server folders, call timer, attachment zoom/pan, profile
-connections and the reply-mention switch. Platform indicators remain partial (phone only),
-and MessageLogger/SpotifyControls remain partial because edit revisions and playback
-authorization are not implemented.
+connections and the reply-mention switch. Platform indicators remain partial (mobile,
+desktop and web glyphs; no VR or multi-icon decorations), and MessageLogger/SpotifyControls
+remain partial because edit revisions and playback controls are not implemented.
+
+## Native parity audit 2 (2026-12-04)
+
+This audit checked 43 high-value Vencord/Equicord plugins against the real Serein tree.
+`Verified` here means the code path exists in this repository; it does not mean this audit
+ran the UI or created a new test. Counts below refer to the JSON status for the audited
+entries.
+
+### Verified native equivalents
+
+| Plugin | Status | Serein code path |
+| --- | --- | --- |
+| AlwaysExpandRoles | Existing equivalent | `crates/ui/src/profiles.rs` (`InterfaceTweak::ExpandedRoles`, `+N` role chip) |
+| BetterFolders | Existing equivalent | `crates/ui/src/guild_folders.rs` (native server folders) |
+| BetterGifPicker | Existing equivalent | `crates/ui/src/emoji_picker.rs` (`GifFavoritesFirst` opens saved GIFs) |
+| BetterSettings | Existing equivalent | `crates/ui/src/settings.rs` (native modal with sidebar sections and page search) |
+| CallTimer | Existing equivalent | `crates/ui/src/voice.rs` (`elapsed_label`) |
+| ClientTheme | Existing equivalent | `crates/ui/src/theme_editor.rs` (native accent and section colours) |
+| ImageLink | Existing equivalent | `crates/ui/src/embeds.rs`, `crates/model/src/reading_preferences.rs` (`hide_media_links` off) |
+| ImageZoom | Existing equivalent | `crates/ui/src/attachments.rs` (wheel zoom, pan, fit) |
+| NoBlockedMessages | Existing equivalent | `crates/ui/src/timeline.rs` (`InterfaceTweak::HiddenBlockedMessages`) |
+| NoPendingCount | Existing equivalent | `crates/ui/src/categories.rs`, `crates/ui/src/friends.rs`, `crates/ui/src/notifications.rs` (`HiddenRequestCounts`) |
+| NoReplyMention | Existing equivalent | `crates/ui/src/lib.rs` (`mention_switch` in the reply composer) |
+| NoTypingAnimation | Existing equivalent | `crates/ui/src/typing.rs` (`InterfaceTweak::StaticTypingIndicator`) |
+| NotificationVolume | Existing equivalent | `crates/ui/src/notification_settings.rs`, `apps/desktop/src/notification_runtime.rs` |
+| OnePingPerDM | Existing equivalent | `apps/desktop/src/notification_runtime.rs` (`OnePingPerDirectMessage`) |
+| PinDMs | Existing equivalent | `crates/ui/src/user_menu.rs`, `crates/ui/src/group_menu.rs`, `crates/ui/src/categories.rs` |
+| SendTimestamps | Existing equivalent | `crates/ui/src/timestamp_picker.rs` (`@time` picker) |
+| ShowConnections | Existing equivalent | `crates/ui/src/profiles.rs` (`connection_icons`) |
+| SilentTyping | Existing equivalent | `crates/ui/src/lib.rs` (`InterfaceTweak::SilentTyping` suppresses outbound typing) |
+
+### Still missing / partial
+
+| Plugin | Status | Gap / remaining work |
+| --- | --- | --- |
+| BetterGifAltText | Partially compatible | `crates/ui/src/emoji_picker.rs` labels GIFs by title; no tag or filename-derived alt text. |
+| FavoriteEmojiFirst | Partially compatible | `crates/ui/src/emoji_picker.rs` shows a frequent row first, but `:` autocomplete in `crates/ui/src/mentions.rs` stays name-ranked. |
+| FixImagesQuality | Partially compatible | `crates/ui/src/avatars/media.rs` requests up to 4096 for the viewer, but chat images stay display-sized; no original-in-chat option. |
+| GifPaste | Not started | GIF selection sends immediately (`crates/ui/src/lib.rs`); no insert-link-into-composer path. |
+| GifProviderSwitcher | Not started | Klipy is hardcoded (`crates/discord-api/src/lib.rs`, `crates/model/src/gifs.rs`); no Tenor/Giphy selector. |
+| HideAttachments (HideMedia) | Not started | Only a global media-link preference exists; no per-message hide action in `crates/ui/src/timeline.rs`. |
+| ImageFilename | Partially compatible | `crates/ui/src/attachments.rs` shows filenames in cards and the viewer, but not as an embed/GIF hover tooltip. |
+| MemberCount | Partially compatible | `crates/ui/src/lib.rs` shows member-list group counts and `crates/ui/src/server_settings.rs` shows a preview; total, voice count and server tooltip are missing. |
+| MessageLogger | Partially compatible | `crates/client-core/src/resident.rs` and `crates/local-store/src/lib.rs` retain deleted rows and local history; no edit revisions, search or export. |
+| NoMosaic | Not started | `crates/ui/src/embeds.rs` groups related image embeds into a gallery; no ungroup switch. |
+| NoProfileThemes | Partially compatible | `crates/ui/src/profiles.rs` (`PlainProfiles`) hides all profile themes, including your own. |
+| PermissionsViewer | Not started | `crates/ui/src/channel_permissions.rs` and `crates/ui/src/server_roles.rs` edit permissions; no read-only effective-permission viewer. |
+| PlatformIndicators | Partially compatible | `crates/ui/src/profiles.rs` paints mobile, desktop and web glyphs; VR, multiple simultaneous icons and message decorations are missing. |
+| QuickMention | Not started | Shift-clicking a member inserts a mention (`crates/ui/src/lib.rs`), but there is no message-action mention button. |
+| QuickReply | Not started | `EditLastMessage` exists (`crates/model/src/keybinds.rs`); no Ctrl+Up/Down reply/edit navigation. |
+| RevealAllSpoilers | Not started | `crates/ui/src/markdown.rs` and `crates/ui/src/timeline.rs` reveal one spoiler at a time; no bulk reveal. |
+| RoleColorEverywhere | Partially compatible | `crates/ui/src/role_names.rs`, `crates/ui/src/markdown.rs` and `crates/ui/src/typing.rs` cover names, mentions, typing and voice; reactor/poll colours and whole-message tint are missing. |
+| ServerInfo | Partially compatible | `crates/ui/src/server_settings.rs` previews icon, name, counts and founding date; no member-visible modal with owner, features or channel/role breakdown. |
+| ShowMeYourName | Not started | `crates/ui/src/lib.rs` and `crates/ui/src/timeline.rs` use nick else display name; no username+nick modes. |
+| ShowHiddenChannels | Excluded | Reveals channels the account cannot access by bypassing permission checks. |
+| SilentMessageToggle | Partially compatible | `crates/model/src/message_options.rs` and `crates/discord-api/src/lib.rs` handle `@silent` and `SUPPRESS_NOTIFICATIONS`; no chat-bar toggle button. |
+| SpotifyControls | Partially compatible | `apps/desktop/src/spotify.rs` reads and shows linked playback; play/pause/seek controls are missing. |
+| StickerPaste | Not started | Sticker selection sends immediately (`crates/ui/src/lib.rs`); no insert-into-composer path. |
+| ThemeAttributes | Unsupported | Injects CSS data attributes into Discord's web UI; Serein themes use a native schema. |
+| TypingTweaks | Partially compatible | `crates/ui/src/typing.rs` supports role colours through `TypingRoleColors`; avatars and alternative multi-typist formatting are missing. |
