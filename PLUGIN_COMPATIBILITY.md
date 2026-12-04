@@ -177,3 +177,18 @@ No Vencord or Equicord plugin has been ported or added by this inventory. The on
 marked `Existing equivalent` are the 20 pre-existing Serein packages, capability actions,
 interface tweaks, or documented native behaviors listed above. Everything marked
 `Not started`, `Unsupported`, or `Excluded` has no matching Serein plugin today.
+
+## Native parity batch 1 (2026-12-04)
+
+Two genuine gaps were implemented natively and verified with the UI test suite:
+
+| Plugin | Native change | Verification |
+| --- | --- | --- |
+| CharacterCounter | The composer shows the typed character count once there is text, with muted/warning/danger colours at 0/75/90% of the send limit. | `cargo test -p ui --lib` (629 passed) |
+| ReplyTimestamp | Replied-message previews show `[HH:MM]` when the reply is from the same day, otherwise the date. | Reply-preview UI test updated and passing |
+
+Several shortlist entries were already native and the inventory now records them as
+equivalents: pinned DMs, server folders, call timer, attachment zoom/pan, profile
+connections and the reply-mention switch. Platform indicators remain partial (phone only),
+and MessageLogger/SpotifyControls remain partial because edit revisions and playback
+authorization are not implemented.

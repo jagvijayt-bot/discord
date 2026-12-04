@@ -3,7 +3,7 @@
 language-system = Sistem
 language-group = Dil
 language-label = Ekran dili
-language-description = Serein'in dilini seçin. Discord içeriği asla çevrilmez.
+language-description = Melon Discord'in dilini seçin. Discord içeriği asla çevrilmez.
 section-user = Kullanıcı ayarları
 section-app = Uygulama ayarları
 section-customization = Özelleştirme
@@ -25,16 +25,16 @@ page-themes = Temalar
 description-account = Bu cihazda Discord hesabıyla oturum açıldı.
 description-profile = Discord'da nasıl görüneceğinizi seçin.
 description-general = Bu cihazdaki başlatma, pencere ve grafik davranışı.
-description-network = Bu cihazda Serein'in kendi bağlantıları için vekil sunucu ve DPI aşma.
+description-network = Bu cihazda Melon Discord'in kendi bağlantıları için vekil sunucu ve DPI aşma.
 description-appearance = Tema, renkler, pencere efektleri ve düzen.
 description-chat = Mesajların, medyanın, bağlantıların ve kaydırmanın nasıl davrandığı.
 description-messaging-permissions = Sizinle kimlerin iletişim kurabileceğini ve mesajların nasıl filtreleneceğini kontrol edin.
 description-notifications = Hangi bildirimleri alacağınızı ve bunların nasıl görüneceğini seçin.
-description-registered-games = Ne oynadığınızı paylaşın, Serein'in algıladığı oyunları düzeltin veya ekleyin.
+description-registered-games = Ne oynadığınızı paylaşın, Melon Discord'in algıladığı oyunları düzeltin veya ekleyin.
 description-voice = Mikrofon, hoparlörler, kamera ve ses işleme.
-description-keybinds = Serein için klavye kısayolları.
-description-storage = Serein'in bu cihazda sakladıkları.
-description-updates = Bu cihazda Serein'i güncel tutun.
+description-keybinds = Melon Discord için klavye kısayolları.
+description-storage = Melon Discord'in bu cihazda sakladıkları.
+description-updates = Bu cihazda Melon Discord'i güncel tutun.
 description-extensions = Topluluk eklentilerini yönetin.
 description-themes = Bir topluluk teması seçin.
 theme-maker = Tema oluşturucu
@@ -47,43 +47,43 @@ log-out = Oturumu kapat
 unofficial = Resmi değil · Discord tarafından onaylanmadı
 offline-preview = Çevrimdışı önizleme · değişiklikler bu oturumda kalır ve hiçbir zaman gönderilmez.
 general-startup = Başlatmak
-general-open-at-startup = Bilgisayarınız başladığında Serein'i açın
-general-open-at-startup-description = Serein arka planda oturum açar ve bağlantı kurar.
+general-open-at-startup = Bilgisayarınız başladığında Melon Discord'i açın
+general-open-at-startup-description = Melon Discord arka planda oturum açar ve bağlantı kurar.
 general-start-minimized = Küçültülmüş başlangıç
 general-start-minimized-description = Arka planda başlayın, yolunuzdan çekilin.
 general-startup-unavailable = Otomatik başlatma Windows ve macOS'ta mevcuttur.
 general-window = Pencere
 general-hide-decorations = Başlık çubuğu yok
-general-hide-decorations-description = Döşemeli pencere yöneticileri için: Serein'in kendi başlık çubuğu dahil tüm başlık çubuklarını ve kenarlıkları kaldırır. Serein'i taşımak, yeniden boyutlandırmak veya kapatmak için pencere yöneticinizi kullanın.
+general-hide-decorations-description = Döşemeli pencere yöneticileri için: Melon Discord'in kendi başlık çubuğu dahil tüm başlık çubuklarını ve kenarlıkları kaldırır. Melon Discord'i taşımak, yeniden boyutlandırmak veya kapatmak için pencere yöneticinizi kullanın.
 general-custom-title-bar = Özel başlık çubuğu
-general-custom-title-bar-description = Sistem başlık çubuğunu Serein'in GTK 4 tarzındaki kendi başlık çubuğuyla değiştirir.
-general-hide-title-bar = Serein başlık çubuğunu gizle
+general-custom-title-bar-description = Sistem başlık çubuğunu Melon Discord'in GTK 4 tarzındaki kendi başlık çubuğuyla değiştirir.
+general-hide-title-bar = Melon Discord başlık çubuğunu gizle
 general-hide-title-bar-description = Bunun yerine sistem başlık çubuğunu ve pencere düğmelerini kullanın.
 general-hide-title-bar-driver-required = Intel OpenGL kullanan Windows sistemlerinde pencere içeriğinin çerçeveyle hizalanması için gereklidir.
-general-keep-menu-bar = Serein'i menü çubuğunda tutun
-general-keep-system-tray = Serein'i sistem tepsisinde tutun
-general-menu-bar-description = Pencereyi kapatmak Serein'i menü çubuğunda tutar. Çıkmak için menüsünden çıkın.
-general-linux-tray-description = Kapanış Serein'in çalışmasını sağlar. Göstermek, simge durumuna küçültmek veya çıkmak için tepsiyi kullanın.
-general-windows-tray-description = Pencereyi kapatmak Serein'i bildirim alanında tutar. Çıkmak için menüsünden çıkın.
+general-keep-menu-bar = Melon Discord'i menü çubuğunda tutun
+general-keep-system-tray = Melon Discord'i sistem tepsisinde tutun
+general-menu-bar-description = Pencereyi kapatmak Melon Discord'i menü çubuğunda tutar. Çıkmak için menüsünden çıkın.
+general-linux-tray-description = Kapanış Melon Discord'in çalışmasını sağlar. Göstermek, simge durumuna küçültmek veya çıkmak için tepsiyi kullanın.
+general-windows-tray-description = Pencereyi kapatmak Melon Discord'i bildirim alanında tutar. Çıkmak için menüsünden çıkın.
 general-tray-unavailable = Tepsi bu platformda kullanılamıyor.
 general-graphics = Grafik
 general-render-with = Şununla oluştur:
 general-graphics-api = Grafik API'si
-general-graphics-api-description = Serein yeniden başlatıldıktan sonra etkili olur. Seçilen API bu pencereyi çizemezse Otomatik kullanılır.
+general-graphics-api-description = Melon Discord yeniden başlatıldıktan sonra etkili olur. Seçilen API bu pencereyi çizemezse Otomatik kullanılır.
 general-graphics-api-env-override = Bu başlatmada API'yi WGPU_BACKEND belirliyor. Bu ayarı kullanmak için o ortam değişkenini kaldırın.
-general-gpu-restart = Serein'in bir sonraki başlangıcında etkili olur.
+general-gpu-restart = Melon Discord'in bir sonraki başlangıcında etkili olur.
 general-gpu-current-prefix = Şu anda çizim yapıyorum
 general-steady-refresh-rate = Sabit yenileme hızı
-general-steady-refresh-rate-description = Serein etkin pencereyken ekranın yenileme hızında çizer; böylece değişken yenileme hızlı (VRR, G-SYNC, FreeSync) ekranlar titremek yerine tek bir hızda kalabilir. Daha fazla güç tüketir.
+general-steady-refresh-rate-description = Melon Discord etkin pencereyken ekranın yenileme hızında çizer; böylece değişken yenileme hızlı (VRR, G-SYNC, FreeSync) ekranlar titremek yerine tek bir hızda kalabilir. Daha fazla güç tüketir.
 steady-refresh-prompt-title = G-SYNC ekran algılandı
-steady-refresh-prompt-body = Serein yalnızca bir şey değiştiğinde yeniden çizer; bu da Serein etkin pencereyken G-SYNC ekranın titremesine yol açabilir. Sabit yenileme hızı, ekranın yenileme hızında çizerek bunu önler ancak daha fazla güç tüketir. Açılsın mı?
+steady-refresh-prompt-body = Melon Discord yalnızca bir şey değiştiğinde yeniden çizer; bu da Melon Discord etkin pencereyken G-SYNC ekranın titremesine yol açabilir. Sabit yenileme hızı, ekranın yenileme hızında çizerek bunu önler ancak daha fazla güç tüketir. Açılsın mı?
 steady-refresh-prompt-turn-on = Aç
 steady-refresh-prompt-keep-off = Hayır, teşekkürler
 steady-refresh-prompt-settings = Bunu daha sonra ayarlarda { $page } > { $group } bölümünden değiştirebilirsiniz.
 gpu-automatic = Otomatik
 gpu-high-performance = Yüksek performans
 gpu-power-saving = Güç tasarrufu
-gpu-automatic-description = Bu pencereyi çizebilecek GPU'yu Serein seçsin.
+gpu-automatic-description = Bu pencereyi çizebilecek GPU'yu Melon Discord seçsin.
 gpu-high-performance-description = Mevcut olduğunda ayrı grafik kartını kullanın.
 gpu-power-saving-description = Pilden tasarruf etmek için entegre grafikleri kullanın.
 direct-messages = Doğrudan Mesajlar
@@ -234,7 +234,7 @@ account-menu-custom-status-editor-clear-after = Şu tarihten sonra temizle:
 # Context: custom_status_editor
 account-menu-custom-status-editor-no-custom-status = Özel durum yok
 # Context: custom_status_editor
-account-menu-custom-status-editor-serein-clears-it = Serein temizliyor
+account-menu-custom-status-editor-serein-clears-it = Melon Discord temizliyor
 # Context: custom_status_editor
 account-menu-custom-status-editor-status-text = Durum metni
 # Context: custom_status_editor
@@ -1646,7 +1646,7 @@ keybinds-show-voice-enable-global-keybinds = Genel tuş bağlantılarını etkin
 # Context: show_voice
 keybinds-show-voice-global-availability = Küresel kullanılabilirlik
 # Context: show_voice
-keybinds-show-voice-use-voice-shortcuts-while-another-app-is-focused-when-off = Başka bir uygulamaya odaklanırken ses kısayollarını kullanın. Kapalıyken kısayollar yalnızca Serein odaklandığında çalışır.
+keybinds-show-voice-use-voice-shortcuts-while-another-app-is-focused-when-off = Başka bir uygulamaya odaklanırken ses kısayollarını kullanın. Kapalıyken kısayollar yalnızca Melon Discord odaklandığında çalışır.
 
 ## crates/ui/src/lib.rs
 # Context: account_card
@@ -1732,7 +1732,7 @@ main-restoring-screen-welcome-back = tekrar hoşgeldiniz
 # Context: sign_in_accounts
 main-sign-in-accounts-saved-accounts = Kayıtlı hesaplar
 # Context: sign_in_disclosures
-main-sign-in-disclosures-about-serein = Serein hakkında
+main-sign-in-disclosures-about-serein = Melon Discord hakkında
 # Context: sign_in_disclosures
 main-sign-in-disclosures-connect-with-this-token = Bu jetonla bağlanın
 # Context: sign_in_disclosures
@@ -1746,7 +1746,7 @@ main-sign-in-header-sign-in-with-your-discord-account-to-get-started = Başlamak
 # Context: sign_in_header
 main-sign-in-header-welcome-back = tekrar hoşgeldiniz
 # Context: sign_in_header
-main-sign-in-header-welcome-to-serein = Serein'e hoş geldiniz
+main-sign-in-header-welcome-to-serein = Melon Discord'e hoş geldiniz
 # Context: sign_in_preview
 main-sign-in-status-copy-failure-details = Hata ayrıntılarını kopyala
 main-sign-in-preview-explore-the-offline-preview = Çevrimdışı önizlemeyi keşfedin
@@ -2385,13 +2385,13 @@ screen-body-refresh = Yenile
 # Context: body
 screen-body-screen-or-window = Ekran veya pencere
 # Context: body
-screen-body-send-what-your-mac-plays-along-with-the-screen-serein = Mac'inizin oynattıklarını ekranla birlikte gönderin. Serein'in kendi çağrı sesi dışarıda bırakıldı.
+screen-body-send-what-your-mac-plays-along-with-the-screen-serein = Mac'inizin oynattıklarını ekranla birlikte gönderin. Melon Discord'in kendi çağrı sesi dışarıda bırakıldı.
 # Context: body
-screen-body-share-sound-from-other-apps-even-when-sharing-one-window = Bir pencereyi paylaşırken bile diğer uygulamalardaki sesi paylaşın. Serein'in kendi sesi dışarıda bırakıldı.
+screen-body-share-sound-from-other-apps-even-when-sharing-one-window = Bir pencereyi paylaşırken bile diğer uygulamalardaki sesi paylaşın. Melon Discord'in kendi sesi dışarıda bırakıldı.
 # Context: body
 screen-body-share-system-audio = Sistem sesini paylaş
 # Context: body
-screen-body-share-the-shared-apps-sound-or-other-apps-for-a-screen = Paylaşılan uygulamanın sesini veya ekran paylaşırken diğer tüm uygulamaların sesini paylaşın. Serein'in kendi sesi dahil edilmez.
+screen-body-share-the-shared-apps-sound-or-other-apps-for-a-screen = Paylaşılan uygulamanın sesini veya ekran paylaşırken diğer tüm uygulamaların sesini paylaşın. Melon Discord'in kendi sesi dahil edilmez.
 # Context: body
 screen-body-show-cursor = İmleci göster
 # Context: body
@@ -3585,7 +3585,7 @@ settings-activity-added-games = Eklenen Oyunlar
 # Context: activity_settings
 settings-activity-no-games-added = Eklenmiş oyun yok
 # Context: activity_settings
-settings-activity-hidden = Gizlendi. Serein bu oyunu algılamayacak.
+settings-activity-hidden = Gizlendi. Melon Discord bu oyunu algılamayacak.
 # Context: activity_settings
 settings-activity-detected = Otomatik algılandı
 # Context: activity_settings
@@ -3607,7 +3607,7 @@ settings-activity-click-to-rename = Yeniden adlandırmak için tıklayın
 # Context: activity_settings
 settings-activity-add-a-game = Oyun ekle
 # Context: activity_settings
-settings-activity-choose-program = Çalışan bir program seçin. Serein, çalıştığı her zaman onu oyununuz olarak gösterir.
+settings-activity-choose-program = Çalışan bir program seçin. Melon Discord, çalıştığı her zaman onu oyununuz olarak gösterir.
 # Context: activity_settings
 settings-activity-search-programs = Çalışan programlarda ara
 # Context: activity_settings
@@ -3629,7 +3629,7 @@ settings-appearance-settings-primary-color = Ana renk
 # Context: appearance_settings
 settings-appearance-settings-reset = Sıfırla
 # Context: appearance_settings
-settings-appearance-settings-restart-serein-after-changing-this-themes-can-customize-effects-while = Bunu değiştirdikten sonra Serein'i yeniden başlatın. Temalar etkinleştirildiğinde efektleri özelleştirebilir.
+settings-appearance-settings-restart-serein-after-changing-this-themes-can-customize-effects-while = Bunu değiştirdikten sonra Melon Discord'i yeniden başlatın. Temalar etkinleştirildiğinde efektleri özelleştirebilir.
 # Context: appearance_settings
 settings-appearance-settings-the-active-theme-brings-its-own-accent-it-takes-over = Aktif tema kendi aksanını da beraberinde getiriyor; tema kullanımdayken görevi devralır.
 # Context: appearance_settings
@@ -3666,11 +3666,11 @@ settings-storage-page-clear-cache = Önbelleği temizle
 # Context: storage_page
 settings-storage-page-local-storage = Yerel depolama
 # Context: storage_page
-settings-storage-page-messages-and-drafts-are-cached-on-this-device-inside-bounded = Mesajlar ve taslaklar bu cihazda sınırlı, hesaptan yalıtılmış dosyalar içinde önbelleğe alınır. Önbellek verileri Serein tarafından şifrelenmez; kaydedilen oturum açma belirteçleri işletim sistemi kimlik bilgileri deposunu kullanır.
+settings-storage-page-messages-and-drafts-are-cached-on-this-device-inside-bounded = Mesajlar ve taslaklar bu cihazda sınırlı, hesaptan yalıtılmış dosyalar içinde önbelleğe alınır. Önbellek verileri Melon Discord tarafından şifrelenmez; kaydedilen oturum açma belirteçleri işletim sistemi kimlik bilgileri deposunu kullanır.
 # Context: storage_page
 settings-storage-page-removes-cached-messages-and-media-drafts-and-your-login-stay = Önbelleğe alınmış mesajları ve medyayı kaldırır. Taslaklar ve giriş bilgileriniz.
 # Context: storage_page
-settings-storage-page-serein-does-not-collect-telemetry-or-upload-diagnostics-discord-retains = Serein telemetri toplamaz veya tanılamayı yüklemez. Discord, hizmet tarafındaki verileri kendi politikalarına göre saklar.
+settings-storage-page-serein-does-not-collect-telemetry-or-upload-diagnostics-discord-retains = Melon Discord telemetri toplamaz veya tanılamayı yüklemez. Discord, hizmet tarafındaki verileri kendi politikalarına göre saklar.
 # Context: storage_page
 settings-storage-page-your-privacy = Gizliliğiniz
 # Context: cosmetic_settings
@@ -4123,7 +4123,7 @@ updates-update-settings-could-not-load-or-save-update-preferences-changes-may-no
 # Context: update_settings
 updates-update-settings-download-update = Güncellemeyi indir
 # Context: update_settings
-updates-update-settings-download-updates-in-the-background-restart-when-you-are-ready = Güncellemeleri arka planda indirin. Hazır olduğunuzda yeniden başlayın. Serein hala başlangıçta ve bu kapalı olduğunda periyodik olarak kontrol ediyor.
+updates-update-settings-download-updates-in-the-background-restart-when-you-are-ready = Güncellemeleri arka planda indirin. Hazır olduğunuzda yeniden başlayın. Melon Discord hala başlangıçta ve bu kapalı olduğunda periyodik olarak kontrol ediyor.
 # Context: update_settings
 updates-update-settings-early-builds-with-the-newest-changes-nightly-releases-can-be = En yeni değişikliklerle erken sürümler. Gecelik sürümler daha az güvenilir olabilir.
 # Context: update_settings
@@ -4149,7 +4149,7 @@ updates-update-settings-release-channel = Yayın kanalı
 # Context: update_settings
 updates-update-settings-restart-to-update = Güncellemek için yeniden başlatın
 # Context: update_settings
-updates-update-settings-serein-was-installed-via-your-distribution-run-this-in-a = Serein dağıtımınız aracılığıyla kuruldu. Güncellemek için bunu bir terminalde çalıştırın.
+updates-update-settings-serein-was-installed-via-your-distribution-run-this-in-a = Melon Discord dağıtımınız aracılığıyla kuruldu. Güncellemek için bunu bir terminalde çalıştırın.
 # Context: update_settings
 updates-update-settings-save-diagnostics = Tanılamayı kaydet
 # Context: update_settings
@@ -4171,7 +4171,7 @@ updates-update-settings-log-warnings = Hatalar ve uyarılar
 # Context: update_settings
 updates-update-settings-open-folder = Klasörü aç
 # Context: update_settings
-updates-update-settings-the-log-folder-could-not-be-written = Günlük klasörü yazılamadı. Serein'in veri klasörünü denetleyip yeniden deneyin.
+updates-update-settings-the-log-folder-could-not-be-written = Günlük klasörü yazılamadı. Melon Discord'in veri klasörünü denetleyip yeniden deneyin.
 # Context: update_settings
 updates-update-settings-timings-stages-and-failures-in-one-local-file-no-account-channel-or = Süreler, aşamalar ve hatalar tek bir yerel günlük dosyasında. Hesap, kanal, mesaj ve kimlik bilgileri asla yazılmaz ve hiçbir şey yüklenmez.
 # Context: update_log
@@ -4239,7 +4239,7 @@ verification-show-verification-required = Doğrulama gerekli
 # Context: show
 verification-show-verify = Doğrulamak
 # Context: show
-verification-show-safer-in-the-official-discord-app = Bu doğrulamayı resmi Discord uygulamasında tamamlamak daha güvenlidir. Serein'de çözülen bir doğrulamadan sonra Discord, yeni hesaplardan telefon numarası doğrulaması isteyebilir.
+verification-show-safer-in-the-official-discord-app = Bu doğrulamayı resmi Discord uygulamasında tamamlamak daha güvenlidir. Melon Discord'de çözülen bir doğrulamadan sonra Discord, yeni hesaplardan telefon numarası doğrulaması isteyebilir.
 # Context: show
 verification-show-open-discord = Discord'u aç
 
@@ -4664,7 +4664,7 @@ onboarding-rules-heading = Sunucu kuralları
 # Context: rules
 onboarding-rules-review = Sohbet edebilmen için bir moderatör bu yanıtları inceler.
 # Context: field
-onboarding-field-unsupported = Bu sunucu, Serein'in henüz gösteremediği bir soru soruyor. Katılımı Discord uygulamasında tamamla.
+onboarding-field-unsupported = Bu sunucu, Melon Discord'in henüz gösteremediği bir soru soruyor. Katılımı Discord uygulamasında tamamla.
 # Context: field
 onboarding-field-agree = Kuralları okudum ve kabul ediyorum
 
@@ -4716,7 +4716,7 @@ public-upload-host-catbox = En fazla 200 MB (GIF 20 MB) · iki yıl erişilmezse
 public-upload-host-litterbox = En fazla 1 GB · geçici, 72 saat sonra silinir
 public-upload-over-limit = { $size } · { $limit } olan Discord yükleme sınırınızı aşıyor
 public-upload-uploading = { $host } hizmetine yükleniyor · { $sent } / { $total }
-public-upload-privacy = Bağlantıya sahip herkes bu dosyayı açabilir. Dosya, meta veriler dahil olduğu gibi Discord dışına yüklenir ve Serein onu daha sonra silemez.
+public-upload-privacy = Bağlantıya sahip herkes bu dosyayı açabilir. Dosya, meta veriler dahil olduğu gibi Discord dışına yüklenir ve Melon Discord onu daha sonra silemez.
 public-upload-review = Henüz hiçbir şey gönderilmedi. Bağlantıyı taslağınıza ekleyin veya kopyalayın, sonra kendiniz gönderin.
 public-upload-return = Bağlantısını eklemek için asıl görüşmeye dönün.
 public-upload-preparing = Herkese açık yükleme hazırlanıyor…
@@ -4871,7 +4871,7 @@ reading-double-click-reaction = Double-click reaction
 
 ## crates/platform/src/app_menu.rs
 # Context: macos_menu_bar
-app-menu-about = Serein Hakkında
+app-menu-about = Melon Discord Hakkında
 # Context: macos_menu_bar
 app-menu-updates = Güncellemeleri Denetle…
 # Context: macos_menu_bar
@@ -4879,13 +4879,13 @@ app-menu-settings = Ayarlar…
 # Context: macos_menu_bar
 app-menu-services = Servisler
 # Context: macos_menu_bar
-app-menu-hide = Serein'i Gizle
+app-menu-hide = Melon Discord'i Gizle
 # Context: macos_menu_bar
 app-menu-hide-others = Diğerlerini Gizle
 # Context: macos_menu_bar
 app-menu-show-all = Tümünü Göster
 # Context: macos_menu_bar
-app-menu-quit = Serein'den Çık
+app-menu-quit = Melon Discord'den Çık
 # Context: macos_menu_bar
 app-menu-file = Dosya
 # Context: macos_menu_bar
@@ -4927,7 +4927,7 @@ app-menu-bring-all-to-front = Tümünü Öne Getir
 # Context: macos_menu_bar
 app-menu-help = Yardım
 # Context: macos_menu_bar
-app-menu-github = GitHub'da Serein
+app-menu-github = GitHub'da Melon Discord
 # Context: macos_menu_bar
 app-menu-report-issue = Sorun Bildir…
 
@@ -5166,17 +5166,17 @@ new-message-cancel = İptal
 setup-appearance-title = Kendinize göre ayarlayın
 setup-appearance-body = Mod ve renkler seçtiğiniz anda uygulanır
 setup-window-title = Pencerenin ardını görün
-setup-window-body = Masaüstünüz Serein'in panellerinin arkasından görünsün
+setup-window-body = Masaüstünüz Melon Discord'in panellerinin arkasından görünsün
 setup-window-transparency-description = Bu açıkken temalar efekti ayarlayabilir.
-setup-window-restart = Şeffaflığın açılması veya kapanması için Serein'in yeniden başlatılması gerekir. Seçiminiz şimdiden kaydedildi.
+setup-window-restart = Şeffaflığın açılması veya kapanması için Melon Discord'in yeniden başlatılması gerekir. Seçiminiz şimdiden kaydedildi.
 setup-desktop-title = Masaüstünüzde
-setup-desktop-body = Serein'in bilgisayarınızla birlikte açılıp açılmayacağı, başlık çubuğu ve tepsi
+setup-desktop-body = Melon Discord'in bilgisayarınızla birlikte açılıp açılmayacağı, başlık çubuğu ve tepsi
 setup-profiles-title = Profil kozmetikleri
 setup-profiles-body = Bu cihazın kişilerin ve adlarının çevresinde neler göstereceği
 setup-chat-title = Sohbetin görünümü
 setup-chat-body = Metin boyutu, mesaj aralığı ve her mesajdaki saat
 setup-notifications-title = Size neler ulaşsın
-setup-notifications-body = Siz başka bir yerdeyken mesaj geldiğinde Serein'in ne yapacağı
+setup-notifications-body = Siz başka bir yerdeyken mesaj geldiğinde Melon Discord'in ne yapacağı
 setup-notifications-desktop-description = Doğrudan mesajlar ve bahsetmeler için bildirim başlıkları. Sunucuları ve kanalları kendi menülerinden ince ayarlayın.
 setup-notifications-sounds = Bildirim sesleri
 setup-notifications-sounds-description = Mesaj, arama ve ses sohbeti sesleri. Tek tek seçmek için Ayarlar'a gidin.
@@ -5285,8 +5285,8 @@ native-login-qr-not-me = Ben değilim, baştan başla
 native-login-settings = Ayarlar
 native-login-more-token = Oturum jetonu
 native-login-more-web = Web ile giriş
-native-login-token-detail = Elinizdeki bir oturum jetonunu yapıştırın; örneğin başka bir Serein kurulumundan.
-native-login-about-risk = Serein gibi resmi olmayan istemciler Discord hesabınızı riske atabilir.
+native-login-token-detail = Elinizdeki bir oturum jetonunu yapıştırın; örneğin başka bir Melon Discord kurulumundan.
+native-login-about-risk = Melon Discord gibi resmi olmayan istemciler Discord hesabınızı riske atabilir.
 native-login-about-storage = Mesajlar ve taslaklar bu cihazda önbelleğe alınır. Giriş bilgileriniz işletim sisteminin kimlik bilgileri deposunda tutulur.
 native-login-web-detail = Discord'un giriş sayfasını geçici bir pencerede açar. Güvenlik anahtarları ve geçiş anahtarları için gereklidir.
 native-login-web-open = Discord'un giriş sayfasını aç
@@ -5310,9 +5310,9 @@ network-mode-system-description = HTTP_PROXY, HTTPS_PROXY ve ALL_PROXY ortam de�
 network-mode-auto = Otomatik
 network-mode-auto-description = Başlangıçta önce doğrudan bağlantıyı, sonra DPI aşmayı, ardından zaten çalışan bir Cloudflare WARP vekil sunucusunu dener.
 network-mode-dpi = DPI aşma
-network-mode-dpi-description = TLS ClientHello'yu böler ve adları HTTPS üzerinden çözer; yalnızca Serein içinde çalışır. Sürücü veya yönetici izni gerekmez.
+network-mode-dpi-description = TLS ClientHello'yu böler ve adları HTTPS üzerinden çözer; yalnızca Melon Discord içinde çalışır. Sürücü veya yönetici izni gerekmez.
 network-mode-warp = Cloudflare WARP
-network-mode-warp-description = WARP'ın yerel vekil sunucu modunu kullanır. WARP'ı vekil sunucu moduna kendiniz alın; Serein bunu asla değiştirmez.
+network-mode-warp-description = WARP'ın yerel vekil sunucu modunu kullanır. WARP'ı vekil sunucu moduna kendiniz alın; Melon Discord bunu asla değiştirmez.
 network-mode-custom = Özel vekil sunucu
 network-mode-custom-description = SOCKS5 veya HTTP(S) vekil sunucusu kullanır.
 network-auto-group = Otomatik denetim
@@ -5323,7 +5323,7 @@ network-probe-checking = Discord'a nasıl ulaşılacağı denetleniyor…
 network-probe-direct = Doğrudan bağlanıldı.
 network-probe-dpi = DPI aşma ile bağlanıldı ({ $size } B parçalar).
 network-probe-warp = Cloudflare WARP üzerinden bağlanıldı.
-network-probe-failed = Denetim Discord'a hiçbir yönlendirmeyle ulaşamadı. Serein kullandığı yönlendirmeyi korur, hiç yoksa Doğrudan'ı kullanır.
+network-probe-failed = Denetim Discord'a hiçbir yönlendirmeyle ulaşamadı. Melon Discord kullandığı yönlendirmeyi korur, hiç yoksa Doğrudan'ı kullanır.
 network-dpi-group = DPI aşma
 network-dpi-split = TLS ClientHello'yu böl
 network-dpi-split-description = İlk TLS el sıkışmasını iki kayıt ve TCP segmenti halinde gönderir. Bu bazı SNI filtrelerini aşabilir ancak sunucu adını gizlemez.
@@ -5352,7 +5352,7 @@ network-auth-busy = Devam eden kimlik bilgisi değişikliğinin bitmesini bekley
 network-auth-invalid = İki nokta üst üste içermeyen 1 ile 256 bayt arası bir kullanıcı adı ve en fazla 1024 baytlık bir şifre kullanın; kontrol karakteri kullanmayın. SOCKS5 her biri için en fazla 255 bayta izin verir ve şifre gerektirir.
 network-apply = Uygula
 network-revert = Geri al
-network-isolation-note = Bu yönlendirmeyi yalnızca Serein'in kendi bağlantıları kullanır. Diğer uygulamalar ve sistem ağ ayarlarınız değişmez. Ses ve video medyası doğrudan UDP kullanmaya devam eder.
+network-isolation-note = Bu yönlendirmeyi yalnızca Melon Discord'in kendi bağlantıları kullanır. Diğer uygulamalar ve sistem ağ ayarlarınız değişmez. Ses ve video medyası doğrudan UDP kullanmaya devam eder.
 network-error-too-long = Adres çok uzun.
 network-error-chunk = Parça boyutu 1 ile 64 bayt arasında olmalıdır.
 network-error-proxy-missing = Bir vekil sunucu adresi girin.
@@ -5361,7 +5361,7 @@ network-error-proxy-scheme = socks5://, socks5h://, http:// veya https:// kullan
 network-error-proxy-port = Bağlantı noktası 1 ile 65535 arasında olmalıdır.
 network-error-doh = HTTPS üzerinden DNS sunucusu https:// ile başlamalıdır.
 network-error-saved = Kaydedilen ağ ayarları geçersiz. Yeni ayarları uygulayana kadar Discord istekleri duraklatıldı.
-network-error-relay = Serein yerel vekil sunucu aktarıcısını başlatamadı ve yeniden deniyor. Başlayana kadar Discord istekleri başarısız olur; aktarıcı olmadan bağlanmak için Doğrudan'ı seçin.
+network-error-relay = Melon Discord yerel vekil sunucu aktarıcısını başlatamadı ve yeniden deniyor. Başlayana kadar Discord istekleri başarısız olur; aktarıcı olmadan bağlanmak için Doğrudan'ı seçin.
 network-captcha-unavailable = Ağ yönlendirmesi henüz kullanılamıyor, bu yüzden doğrulama sayfası açılmadı. Ağ ayarlarını kontrol edip yeniden deneyin.
 # Context: folded_messages
 timeline-folded-blocked-messages = { $count } engellenen mesaj

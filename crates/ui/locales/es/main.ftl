@@ -3,7 +3,7 @@
 language-system = Sistema
 language-group = Idioma
 language-label = Idioma de visualización
-language-description = Elija el idioma de Serein. El contenido de Discord nunca se traduce.
+language-description = Elija el idioma de Melon Discord. El contenido de Discord nunca se traduce.
 section-user = Configuraciones de usuario
 section-app = Configuración de la aplicación
 section-customization = Personalización
@@ -25,16 +25,16 @@ page-themes = Temas
 description-account = La cuenta de Discord inició sesión en este dispositivo.
 description-profile = Elige cómo apareces en Discord.
 description-general = Comportamiento de inicio, ventanas y gráficos en este dispositivo.
-description-network = Proxy y evasión de DPI para las conexiones propias de Serein en este dispositivo.
+description-network = Proxy y evasión de DPI para las conexiones propias de Melon Discord en este dispositivo.
 description-appearance = Tema, colores, efectos de ventana y diseño.
 description-chat = Cómo se comportan los mensajes, los medios, los enlaces y el desplazamiento.
 description-messaging-permissions = Controla quién puede contactar contigo y cómo se filtran los mensajes.
 description-notifications = Elige qué notificaciones recibes y cómo aparecen.
-description-registered-games = Comparte lo que juegas y corrige o añade los juegos que Serein detecta.
+description-registered-games = Comparte lo que juegas y corrige o añade los juegos que Melon Discord detecta.
 description-voice = Micrófono, parlantes, cámara y procesamiento de voz.
-description-keybinds = Atajos de teclado para Serein.
-description-storage = Lo que Serein guarda en este dispositivo.
-description-updates = Mantenga Serein actualizado en este dispositivo.
+description-keybinds = Atajos de teclado para Melon Discord.
+description-storage = Lo que Melon Discord guarda en este dispositivo.
+description-updates = Mantenga Melon Discord actualizado en este dispositivo.
 description-extensions = Administrar complementos de la comunidad.
 description-themes = Elija un tema comunitario.
 theme-maker = Creador de temas
@@ -47,43 +47,43 @@ log-out = Finalizar la sesión
 unofficial = No oficial · no respaldado por Discord
 offline-preview = Vista previa sin conexión · los cambios permanecen en esta sesión y nunca se envían.
 general-startup = Puesta en marcha
-general-open-at-startup = Abra Serein cuando se inicie su computadora
-general-open-at-startup-description = Serein inicia sesión y se conecta en segundo plano.
+general-open-at-startup = Abra Melon Discord cuando se inicie su computadora
+general-open-at-startup-description = Melon Discord inicia sesión y se conecta en segundo plano.
 general-start-minimized = Empezar minimizado
 general-start-minimized-description = Comience en segundo plano, fuera de su camino.
 general-startup-unavailable = El inicio automático está disponible en Windows y macOS.
 general-window = Ventana
 general-hide-decorations = Sin barra de título
-general-hide-decorations-description = Para gestores de ventanas en mosaico: elimina todas las barras de título y bordes, incluida la propia de Serein. Mueve, cambia el tamaño o cierra Serein con tu gestor de ventanas.
+general-hide-decorations-description = Para gestores de ventanas en mosaico: elimina todas las barras de título y bordes, incluida la propia de Melon Discord. Mueve, cambia el tamaño o cierra Melon Discord con tu gestor de ventanas.
 general-custom-title-bar = Barra de título personalizada
-general-custom-title-bar-description = Sustituye la barra de título del sistema por la barra de encabezado propia de Serein, al estilo de GTK 4.
-general-hide-title-bar = Ocultar barra de título de Serein
+general-custom-title-bar-description = Sustituye la barra de título del sistema por la barra de encabezado propia de Melon Discord, al estilo de GTK 4.
+general-hide-title-bar = Ocultar barra de título de Melon Discord
 general-hide-title-bar-description = Utilice la barra de título del sistema y los botones de ventana en su lugar.
 general-hide-title-bar-driver-required = Obligatorio en Windows con OpenGL de Intel para que el contenido de la ventana quede alineado con su marco.
-general-keep-menu-bar = Mantener Serein en la barra de menú
-general-keep-system-tray = Mantenga Serein en la bandeja del sistema
-general-menu-bar-description = Cerrar la ventana mantiene a Serein en la barra de menú. Salga de su menú para salir.
-general-linux-tray-description = El cierre mantiene a Serein en funcionamiento. Utilice la bandeja para mostrar, minimizar o cerrar.
-general-windows-tray-description = Cerrar la ventana mantiene a Serein en el área de notificación. Salga de su menú para salir.
+general-keep-menu-bar = Mantener Melon Discord en la barra de menú
+general-keep-system-tray = Mantenga Melon Discord en la bandeja del sistema
+general-menu-bar-description = Cerrar la ventana mantiene a Melon Discord en la barra de menú. Salga de su menú para salir.
+general-linux-tray-description = El cierre mantiene a Melon Discord en funcionamiento. Utilice la bandeja para mostrar, minimizar o cerrar.
+general-windows-tray-description = Cerrar la ventana mantiene a Melon Discord en el área de notificación. Salga de su menú para salir.
 general-tray-unavailable = La bandeja no está disponible en esta plataforma.
 general-graphics = Gráficos
 general-render-with = Renderizar con
 general-graphics-api = API de gráficos
-general-graphics-api-description = Se aplica al reiniciar Serein. Si la API seleccionada no puede dibujar esta ventana, se usa Automático.
+general-graphics-api-description = Se aplica al reiniciar Melon Discord. Si la API seleccionada no puede dibujar esta ventana, se usa Automático.
 general-graphics-api-env-override = WGPU_BACKEND controla la API en este inicio. Quita esa variable de entorno para usar este ajuste.
-general-gpu-restart = Entra en vigor la próxima vez que se inicie Serein.
+general-gpu-restart = Entra en vigor la próxima vez que se inicie Melon Discord.
 general-gpu-current-prefix = Actualmente dibujando con
 general-steady-refresh-rate = Frecuencia de actualización estable
-general-steady-refresh-rate-description = Mientras Serein es la ventana activa, se dibuja a la frecuencia de actualización de la pantalla, de modo que las pantallas con frecuencia de actualización variable (VRR, G-SYNC, FreeSync) pueden mantener una sola frecuencia en lugar de parpadear. Consume más energía.
+general-steady-refresh-rate-description = Mientras Melon Discord es la ventana activa, se dibuja a la frecuencia de actualización de la pantalla, de modo que las pantallas con frecuencia de actualización variable (VRR, G-SYNC, FreeSync) pueden mantener una sola frecuencia en lugar de parpadear. Consume más energía.
 steady-refresh-prompt-title = Pantalla G-SYNC detectada
-steady-refresh-prompt-body = Serein solo redibuja cuando algo cambia, lo que puede hacer que una pantalla G-SYNC parpadee mientras Serein es la ventana activa. La frecuencia de actualización estable lo evita dibujando a la frecuencia de actualización de la pantalla, aunque consume más energía. ¿Activarla?
+steady-refresh-prompt-body = Melon Discord solo redibuja cuando algo cambia, lo que puede hacer que una pantalla G-SYNC parpadee mientras Melon Discord es la ventana activa. La frecuencia de actualización estable lo evita dibujando a la frecuencia de actualización de la pantalla, aunque consume más energía. ¿Activarla?
 steady-refresh-prompt-turn-on = Activar
 steady-refresh-prompt-keep-off = No, gracias
 steady-refresh-prompt-settings = Puedes cambiarlo más tarde en los ajustes, en { $page } > { $group }.
 gpu-automatic = Automático
 gpu-high-performance = Rendimiento alto
 gpu-power-saving = Ahorro de energía
-gpu-automatic-description = Deje que Serein elija la GPU que puede dibujar esta ventana.
+gpu-automatic-description = Deje que Melon Discord elija la GPU que puede dibujar esta ventana.
 gpu-high-performance-description = Utilice la tarjeta gráfica discreta cuando haya una disponible.
 gpu-power-saving-description = Utilice gráficos integrados para ahorrar batería.
 direct-messages = Mensajes directos
@@ -233,7 +233,7 @@ account-menu-custom-status-editor-clear-after = Limpiar después
 # Context: custom_status_editor
 account-menu-custom-status-editor-no-custom-status = Sin estado personalizado
 # Context: custom_status_editor
-account-menu-custom-status-editor-serein-clears-it = Serein lo aclara
+account-menu-custom-status-editor-serein-clears-it = Melon Discord lo aclara
 # Context: custom_status_editor
 account-menu-custom-status-editor-status-text = Texto de estado
 # Context: custom_status_editor
@@ -1645,7 +1645,7 @@ keybinds-show-voice-enable-global-keybinds = Habilitar combinaciones de teclas g
 # Context: show_voice
 keybinds-show-voice-global-availability = Disponibilidad global
 # Context: show_voice
-keybinds-show-voice-use-voice-shortcuts-while-another-app-is-focused-when-off = Utilice atajos de voz mientras otra aplicación está enfocada. Cuando están desactivados, los atajos solo funcionan mientras Serein está enfocado.
+keybinds-show-voice-use-voice-shortcuts-while-another-app-is-focused-when-off = Utilice atajos de voz mientras otra aplicación está enfocada. Cuando están desactivados, los atajos solo funcionan mientras Melon Discord está enfocado.
 
 ## crates/ui/src/lib.rs
 # Context: account_card
@@ -1731,7 +1731,7 @@ main-restoring-screen-welcome-back = Bienvenido de nuevo
 # Context: sign_in_accounts
 main-sign-in-accounts-saved-accounts = Cuentas guardadas
 # Context: sign_in_disclosures
-main-sign-in-disclosures-about-serein = Sobre Serein
+main-sign-in-disclosures-about-serein = Sobre Melon Discord
 # Context: sign_in_disclosures
 main-sign-in-disclosures-connect-with-this-token = Conéctate con este token
 # Context: sign_in_disclosures
@@ -1745,7 +1745,7 @@ main-sign-in-header-sign-in-with-your-discord-account-to-get-started = Inicia se
 # Context: sign_in_header
 main-sign-in-header-welcome-back = Bienvenido de nuevo
 # Context: sign_in_header
-main-sign-in-header-welcome-to-serein = Bienvenido a Serein
+main-sign-in-header-welcome-to-serein = Bienvenido a Melon Discord
 # Context: sign_in_preview
 main-sign-in-status-copy-failure-details = Copiar detalles del error
 main-sign-in-preview-explore-the-offline-preview = Explora la vista previa sin conexión
@@ -2384,13 +2384,13 @@ screen-body-refresh = Refrescar
 # Context: body
 screen-body-screen-or-window = Pantalla o ventana
 # Context: body
-screen-body-send-what-your-mac-plays-along-with-the-screen-serein = Envía lo que reproduce tu Mac junto con la pantalla. El audio de la propia llamada de Serein queda fuera.
+screen-body-send-what-your-mac-plays-along-with-the-screen-serein = Envía lo que reproduce tu Mac junto con la pantalla. El audio de la propia llamada de Melon Discord queda fuera.
 # Context: body
-screen-body-share-sound-from-other-apps-even-when-sharing-one-window = Comparte sonido de otras aplicaciones, incluso cuando compartes una ventana. El audio del propio Serein queda fuera.
+screen-body-share-sound-from-other-apps-even-when-sharing-one-window = Comparte sonido de otras aplicaciones, incluso cuando compartes una ventana. El audio del propio Melon Discord queda fuera.
 # Context: body
 screen-body-share-system-audio = Compartir audio del sistema
 # Context: body
-screen-body-share-the-shared-apps-sound-or-other-apps-for-a-screen = Comparte el sonido de la aplicación compartida, o el de todas las demás aplicaciones al compartir una pantalla. El audio propio de Serein se omite.
+screen-body-share-the-shared-apps-sound-or-other-apps-for-a-screen = Comparte el sonido de la aplicación compartida, o el de todas las demás aplicaciones al compartir una pantalla. El audio propio de Melon Discord se omite.
 # Context: body
 screen-body-show-cursor = Mostrar cursor
 # Context: body
@@ -3584,7 +3584,7 @@ settings-activity-added-games = Juegos añadidos
 # Context: activity_settings
 settings-activity-no-games-added = No hay juegos añadidos
 # Context: activity_settings
-settings-activity-hidden = Oculto. Serein no detectará este juego.
+settings-activity-hidden = Oculto. Melon Discord no detectará este juego.
 # Context: activity_settings
 settings-activity-detected = Detectado automáticamente
 # Context: activity_settings
@@ -3606,7 +3606,7 @@ settings-activity-click-to-rename = Haz clic para cambiar el nombre
 # Context: activity_settings
 settings-activity-add-a-game = Añadir un juego
 # Context: activity_settings
-settings-activity-choose-program = Elige un programa en ejecución. Serein lo mostrará como tu juego siempre que se ejecute.
+settings-activity-choose-program = Elige un programa en ejecución. Melon Discord lo mostrará como tu juego siempre que se ejecute.
 # Context: activity_settings
 settings-activity-search-programs = Buscar programas en ejecución
 # Context: activity_settings
@@ -3628,7 +3628,7 @@ settings-appearance-settings-primary-color = color primario
 # Context: appearance_settings
 settings-appearance-settings-reset = Restablecer
 # Context: appearance_settings
-settings-appearance-settings-restart-serein-after-changing-this-themes-can-customize-effects-while = Reinicie Serein después de cambiar esto. Los temas pueden personalizar los efectos mientras están habilitados.
+settings-appearance-settings-restart-serein-after-changing-this-themes-can-customize-effects-while = Reinicie Melon Discord después de cambiar esto. Los temas pueden personalizar los efectos mientras están habilitados.
 # Context: appearance_settings
 settings-appearance-settings-the-active-theme-brings-its-own-accent-it-takes-over = El tema activo aporta su propio acento; toma el control mientras el tema está en uso.
 # Context: appearance_settings
@@ -3665,11 +3665,11 @@ settings-storage-page-clear-cache = Borrar caché
 # Context: storage_page
 settings-storage-page-local-storage = Almacenamiento local
 # Context: storage_page
-settings-storage-page-messages-and-drafts-are-cached-on-this-device-inside-bounded = Los mensajes y borradores se almacenan en caché en este dispositivo dentro de archivos delimitados y aislados de la cuenta. Serein no cifra los datos de la caché; Los tokens de inicio de sesión guardados utilizan el almacén de credenciales del sistema operativo.
+settings-storage-page-messages-and-drafts-are-cached-on-this-device-inside-bounded = Los mensajes y borradores se almacenan en caché en este dispositivo dentro de archivos delimitados y aislados de la cuenta. Melon Discord no cifra los datos de la caché; Los tokens de inicio de sesión guardados utilizan el almacén de credenciales del sistema operativo.
 # Context: storage_page
 settings-storage-page-removes-cached-messages-and-media-drafts-and-your-login-stay = Elimina mensajes y medios almacenados en caché. Los borradores y su inicio de sesión permanecen.
 # Context: storage_page
-settings-storage-page-serein-does-not-collect-telemetry-or-upload-diagnostics-discord-retains = Serein no recopila telemetría ni carga diagnósticos. Discord retiene datos del lado del servicio de acuerdo con sus propias políticas.
+settings-storage-page-serein-does-not-collect-telemetry-or-upload-diagnostics-discord-retains = Melon Discord no recopila telemetría ni carga diagnósticos. Discord retiene datos del lado del servicio de acuerdo con sus propias políticas.
 # Context: storage_page
 settings-storage-page-your-privacy = Tu privacidad
 # Context: cosmetic_settings
@@ -4129,7 +4129,7 @@ updates-update-settings-could-not-load-or-save-update-preferences-changes-may-no
 # Context: update_settings
 updates-update-settings-download-update = Descargar actualización
 # Context: update_settings
-updates-update-settings-download-updates-in-the-background-restart-when-you-are-ready = Descarga actualizaciones en segundo plano. Reinicie cuando esté listo. Serein todavía verifica al inicio y periódicamente cuando está desactivado.
+updates-update-settings-download-updates-in-the-background-restart-when-you-are-ready = Descarga actualizaciones en segundo plano. Reinicie cuando esté listo. Melon Discord todavía verifica al inicio y periódicamente cuando está desactivado.
 # Context: update_settings
 updates-update-settings-early-builds-with-the-newest-changes-nightly-releases-can-be = Construcciones tempranas con los cambios más recientes. Los lanzamientos nocturnos pueden ser menos confiables.
 # Context: update_settings
@@ -4155,7 +4155,7 @@ updates-update-settings-release-channel = Canal de lanzamiento
 # Context: update_settings
 updates-update-settings-restart-to-update = Reiniciar para actualizar
 # Context: update_settings
-updates-update-settings-serein-was-installed-via-your-distribution-run-this-in-a = Serein se instaló a través de su distribución. Ejecute esto en una terminal para actualizar.
+updates-update-settings-serein-was-installed-via-your-distribution-run-this-in-a = Melon Discord se instaló a través de su distribución. Ejecute esto en una terminal para actualizar.
 # Context: update_settings
 updates-update-settings-save-diagnostics = Guardar diagnóstico
 # Context: update_settings
@@ -4177,7 +4177,7 @@ updates-update-settings-log-warnings = Errores y advertencias
 # Context: update_settings
 updates-update-settings-open-folder = Abrir carpeta
 # Context: update_settings
-updates-update-settings-the-log-folder-could-not-be-written = No se pudo escribir la carpeta del registro. Revisa la carpeta de datos de Serein e inténtalo de nuevo.
+updates-update-settings-the-log-folder-could-not-be-written = No se pudo escribir la carpeta del registro. Revisa la carpeta de datos de Melon Discord e inténtalo de nuevo.
 # Context: update_settings
 updates-update-settings-timings-stages-and-failures-in-one-local-file-no-account-channel-or = Tiempos, etapas y fallos en un único archivo de registro local. Nunca se escriben datos de cuenta, canales, mensajes ni credenciales, y no se sube nada.
 # Context: update_log
@@ -4245,7 +4245,7 @@ verification-show-verification-required = Se requiere verificación
 # Context: show
 verification-show-verify = Verificar
 # Context: show
-verification-show-safer-in-the-official-discord-app = Es más seguro completar esta verificación en la aplicación oficial de Discord. Tras una verificación resuelta en Serein, Discord puede pedir a las cuentas recientes que verifiquen un número de teléfono.
+verification-show-safer-in-the-official-discord-app = Es más seguro completar esta verificación en la aplicación oficial de Discord. Tras una verificación resuelta en Melon Discord, Discord puede pedir a las cuentas recientes que verifiquen un número de teléfono.
 # Context: show
 verification-show-open-discord = Abrir Discord
 
@@ -4678,7 +4678,7 @@ onboarding-rules-heading = Reglas del servidor
 # Context: rules
 onboarding-rules-review = Un moderador revisa estas respuestas antes de que puedas chatear.
 # Context: field
-onboarding-field-unsupported = Este servidor hace una pregunta que Serein aún no puede mostrar. Termina de unirte en la app de Discord.
+onboarding-field-unsupported = Este servidor hace una pregunta que Melon Discord aún no puede mostrar. Termina de unirte en la app de Discord.
 # Context: field
 onboarding-field-agree = He leído y acepto las reglas
 
@@ -4730,7 +4730,7 @@ public-upload-host-catbox = Hasta 200 MB (GIF 20 MB) · puede eliminarse tras do
 public-upload-host-litterbox = Hasta 1 GB · temporal, se elimina a las 72 horas
 public-upload-over-limit = { $size } · supera tu límite de subida de Discord de { $limit }
 public-upload-uploading = Subiendo a { $host } · { $sent } de { $total }
-public-upload-privacy = Cualquiera con el enlace puede abrir este archivo. Se sube sin cambios, metadatos incluidos, fuera de Discord, y Serein no podrá eliminarlo después.
+public-upload-privacy = Cualquiera con el enlace puede abrir este archivo. Se sube sin cambios, metadatos incluidos, fuera de Discord, y Melon Discord no podrá eliminarlo después.
 public-upload-review = Aún no se ha enviado nada. Añade el enlace a tu borrador o cópialo y luego envíalo tú.
 public-upload-return = Vuelve a la conversación original para añadir su enlace.
 public-upload-preparing = Preparando la subida pública…
@@ -4885,7 +4885,7 @@ reading-double-click-reaction = Double-click reaction
 
 ## crates/platform/src/app_menu.rs
 # Context: macos_menu_bar
-app-menu-about = Acerca de Serein
+app-menu-about = Acerca de Melon Discord
 # Context: macos_menu_bar
 app-menu-updates = Buscar actualizaciones…
 # Context: macos_menu_bar
@@ -4893,13 +4893,13 @@ app-menu-settings = Ajustes…
 # Context: macos_menu_bar
 app-menu-services = Servicios
 # Context: macos_menu_bar
-app-menu-hide = Ocultar Serein
+app-menu-hide = Ocultar Melon Discord
 # Context: macos_menu_bar
 app-menu-hide-others = Ocultar otros
 # Context: macos_menu_bar
 app-menu-show-all = Mostrar todo
 # Context: macos_menu_bar
-app-menu-quit = Salir de Serein
+app-menu-quit = Salir de Melon Discord
 # Context: macos_menu_bar
 app-menu-file = Archivo
 # Context: macos_menu_bar
@@ -4941,7 +4941,7 @@ app-menu-bring-all-to-front = Traer todo al frente
 # Context: macos_menu_bar
 app-menu-help = Ayuda
 # Context: macos_menu_bar
-app-menu-github = Serein en GitHub
+app-menu-github = Melon Discord en GitHub
 # Context: macos_menu_bar
 app-menu-report-issue = Informar de un problema…
 
@@ -5183,17 +5183,17 @@ new-message-cancel = Cancelar
 setup-appearance-title = Hazlo tuyo
 setup-appearance-body = El modo y los colores se aplican en cuanto los eliges
 setup-window-title = Mira a través de la ventana
-setup-window-body = Deja que tu escritorio se vea detrás de los paneles de Serein
+setup-window-body = Deja que tu escritorio se vea detrás de los paneles de Melon Discord
 setup-window-transparency-description = Los temas pueden ajustar el efecto mientras está activado.
-setup-window-restart = Serein necesita reiniciarse para activar o desactivar la transparencia. Tu elección ya está guardada.
+setup-window-restart = Melon Discord necesita reiniciarse para activar o desactivar la transparencia. Tu elección ya está guardada.
 setup-desktop-title = En tu escritorio
-setup-desktop-body = Si Serein se abre al iniciar tu equipo, su barra de título y la bandeja
+setup-desktop-body = Si Melon Discord se abre al iniciar tu equipo, su barra de título y la bandeja
 setup-profiles-title = Cosméticos del perfil
 setup-profiles-body = Lo que este dispositivo dibuja alrededor de las personas y sus nombres
 setup-chat-title = Cómo se lee el chat
 setup-chat-body = Tamaño del texto, espaciado entre mensajes y la hora en cada mensaje
 setup-notifications-title = Qué te llega
-setup-notifications-body = Lo que hace Serein cuando llega un mensaje mientras estás en otra parte
+setup-notifications-body = Lo que hace Melon Discord cuando llega un mensaje mientras estás en otra parte
 setup-notifications-desktop-description = Avisos de mensajes directos y menciones. Ajusta los servidores y canales desde sus menús.
 setup-notifications-sounds = Sonidos de notificación
 setup-notifications-sounds-description = Sonidos de mensajes, llamadas y voz. Elige cada uno en Ajustes.
@@ -5302,8 +5302,8 @@ native-login-qr-not-me = No soy yo, empezar de nuevo
 native-login-settings = Ajustes
 native-login-more-token = Token de sesión
 native-login-more-web = Inicio de sesión web
-native-login-token-detail = Pega un token de sesión que ya tengas, por ejemplo, de otra instalación de Serein.
-native-login-about-risk = Los clientes no oficiales como Serein pueden poner en riesgo tu cuenta de Discord.
+native-login-token-detail = Pega un token de sesión que ya tengas, por ejemplo, de otra instalación de Melon Discord.
+native-login-about-risk = Los clientes no oficiales como Melon Discord pueden poner en riesgo tu cuenta de Discord.
 native-login-about-storage = Los mensajes y borradores se guardan en caché en este dispositivo. Tu inicio de sesión se guarda en el almacén de credenciales del sistema operativo.
 native-login-web-detail = Abre la página de inicio de sesión de Discord en una ventana temporal. Es necesario para llaves de seguridad y claves de acceso.
 native-login-web-open = Abrir la página de inicio de sesión de Discord
@@ -5327,9 +5327,9 @@ network-mode-system-description = Usa las variables de entorno HTTP_PROXY, HTTPS
 network-mode-auto = Automática
 network-mode-auto-description = Al iniciar, prueba una conexión directa, luego la evasión de DPI y después un proxy de Cloudflare WARP que ya esté en ejecución.
 network-mode-dpi = Evasión de DPI
-network-mode-dpi-description = Divide el TLS ClientHello y resuelve nombres por HTTPS, solo dentro de Serein. No requiere controladores ni permisos de administrador.
+network-mode-dpi-description = Divide el TLS ClientHello y resuelve nombres por HTTPS, solo dentro de Melon Discord. No requiere controladores ni permisos de administrador.
 network-mode-warp = Cloudflare WARP
-network-mode-warp-description = Usa el modo proxy local de WARP. Activa tú mismo el modo proxy en WARP; Serein nunca lo cambia.
+network-mode-warp-description = Usa el modo proxy local de WARP. Activa tú mismo el modo proxy en WARP; Melon Discord nunca lo cambia.
 network-mode-custom = Proxy personalizado
 network-mode-custom-description = Usa un proxy SOCKS5 o HTTP(S).
 network-auto-group = Comprobación automática
@@ -5340,7 +5340,7 @@ network-probe-checking = Comprobando cómo llegar a Discord…
 network-probe-direct = Conectado directamente.
 network-probe-dpi = Conectado con la evasión de DPI (fragmentos de { $size } B).
 network-probe-warp = Conectado a través de Cloudflare WARP.
-network-probe-failed = La comprobación no llegó a Discord por ninguna ruta. Serein mantiene la ruta que usaba, o Directa si no había ninguna.
+network-probe-failed = La comprobación no llegó a Discord por ninguna ruta. Melon Discord mantiene la ruta que usaba, o Directa si no había ninguna.
 network-dpi-group = Evasión de DPI
 network-dpi-split = Dividir TLS ClientHello
 network-dpi-split-description = Envía el primer handshake TLS en dos registros y segmentos TCP. Puede sortear algunos filtros SNI, pero no oculta el nombre del servidor.
@@ -5369,7 +5369,7 @@ network-auth-busy = Espera a que termine el cambio de credenciales en curso.
 network-auth-invalid = Usa un nombre de usuario de 1 a 256 bytes sin dos puntos y una contraseña de hasta 1024 bytes, sin caracteres de control. SOCKS5 admite como máximo 255 bytes en cada uno y requiere contraseña.
 network-apply = Aplicar
 network-revert = Revertir
-network-isolation-note = Solo las conexiones propias de Serein usan esta ruta. No se modifican otras aplicaciones ni la configuración de red del sistema. La voz y el vídeo siguen usando UDP directo.
+network-isolation-note = Solo las conexiones propias de Melon Discord usan esta ruta. No se modifican otras aplicaciones ni la configuración de red del sistema. La voz y el vídeo siguen usando UDP directo.
 network-error-too-long = La dirección es demasiado larga.
 network-error-chunk = El tamaño del fragmento debe estar entre 1 y 64 bytes.
 network-error-proxy-missing = Introduce una dirección de proxy.
@@ -5378,7 +5378,7 @@ network-error-proxy-scheme = Usa socks5://, socks5h://, http:// o https://.
 network-error-proxy-port = El puerto debe estar entre 1 y 65535.
 network-error-doh = El servidor de DNS sobre HTTPS debe empezar por https://.
 network-error-saved = La configuración de red guardada no es válida. Las solicitudes a Discord están en pausa hasta que apliques una configuración nueva.
-network-error-relay = Serein no pudo iniciar su relé de proxy local y sigue reintentándolo. Las solicitudes a Discord fallan hasta que se inicie; elige Directa para conectarte sin él.
+network-error-relay = Melon Discord no pudo iniciar su relé de proxy local y sigue reintentándolo. Las solicitudes a Discord fallan hasta que se inicie; elige Directa para conectarte sin él.
 network-captcha-unavailable = La ruta de red aún no se puede usar, así que no se abrió la página de verificación. Revisa la configuración de Red y vuelve a intentarlo.
 # Context: folded_messages
 timeline-folded-blocked-messages =

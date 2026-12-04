@@ -591,7 +591,7 @@ fn main() -> eframe::Result {
 				)
 				.with_min_inner_size(app_settings::MIN_WINDOW_SIZE.map(|size| size as f32))
 				.with_active(!start_minimized)
-				.with_app_id("cz.viceverse.serein");
+				.with_app_id("shop.melondev.melondiscord");
 			#[cfg(any(target_os = "windows", target_os = "linux"))]
 			let builder = builder
 				.with_icon(eframe::icon_data::from_png_bytes(icon).expect("bundled app icon"));
@@ -633,7 +633,7 @@ fn main() -> eframe::Result {
 		..Default::default()
 	};
 	let result = eframe::run_native(
-		"Serein",
+		"Melon Discord",
 		options,
 		Box::new(move |cc| {
 			let mut desktop = Desktop::new(
@@ -1096,6 +1096,9 @@ struct Desktop {
 	start_screen: ui::StartScreenView,
 	extension_close_pending: bool,
 	login: Option<platform::LoginView>,
+	/// The size the window had before the hosted-login webview opened. Wry's child view
+	/// can collapse the host window after the page loads, so the frame loop re-asserts it.
+	login_window_size: Option<winit::dpi::PhysicalSize<u32>>,
 	native: native_login::NativeLogin,
 	captcha: captcha::Captcha,
 	connection: Option<connection::Connection>,
@@ -2808,6 +2811,7 @@ impl Desktop {
 			start_screen: ui::StartScreenView::default(),
 			extension_close_pending: false,
 			login: None,
+			login_window_size: None,
 			native,
 			captcha: captcha::Captcha::default(),
 			connection: None,
@@ -6121,6 +6125,7 @@ impl Desktop {
 			} else if login.expired() {
 				let crashed = login.crashed();
 				self.login = None;
+				self.login_window_size = None;
 				self.state.auth = AuthState::Challenged;
 				self.state.status = if crashed {
 					"The login window closed unexpectedly. Try again."
@@ -7310,13 +7315,7 @@ impl eframe::App for Desktop {
 						ui.add_space(self.traffic_light_inset());
 						let (rect, _) =
 							ui.allocate_exact_size(egui::vec2(32.0, 32.0), egui::Sense::hover());
-						ui.painter().rect_filled(rect, 8, p.accent);
-						ui::icons::paint(
-							ui.painter(),
-							ui::icons::Icon::Serein,
-							rect.shrink(7.0),
-							p.accent_text,
-						);
+						ui::icons::paint_brand(ui.painter(), rect);
 						ui.add_space(4.0);
 						ui.vertical(|ui| {
 							ui.spacing_mut().item_spacing.y = 1.0;
@@ -7358,6 +7357,7 @@ impl eframe::App for Desktop {
 								.clicked()
 							{
 								self.login = None;
+								self.login_window_size = None;
 								self.state.auth = AuthState::Unauthenticated;
 								self.state.status = "Disconnected";
 							}
@@ -7375,6 +7375,14 @@ impl eframe::App for Desktop {
 					});
 				});
 			if let Some(login) = &self.login {
+				// The collapse can arrive after the page load, so keep restoring until
+				// the window is above the app's minimum again.
+				if let Some(target) = self.login_window_size {
+					let size = self.window.inner_size();
+					if size.width < 600 || size.height < 520 {
+						let _ = self.window.request_inner_size(target);
+					}
+				}
 				login.resize(&self.window);
 			}
 		} else if self.state.user.is_some() {

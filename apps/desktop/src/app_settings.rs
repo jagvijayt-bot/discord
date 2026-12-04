@@ -214,6 +214,13 @@ pub fn restore_window_geometry(
 	let requested = winit::dpi::LogicalSize::new(geometry.size[0], geometry.size[1])
 		.to_physical::<u32>(scale_factor);
 	let minimum = window_minimum(available, frame, scale_factor);
+	eprintln!(
+		"[melon-window] saved={:?} scale={scale_factor} requested={:?} minimum={:?} current={:?}",
+		geometry.size,
+		requested,
+		minimum,
+		window.inner_size()
+	);
 	let position = position.or_else(|| {
 		window
 			.outer_position()

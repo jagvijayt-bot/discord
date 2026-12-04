@@ -3,7 +3,7 @@
 language-system = 系統
 language-group = 語言
 language-label = 顯示語言
-language-description = 選擇 Serein 的語言。Discord 內容不會翻譯。
+language-description = 選擇 Melon Discord 的語言。Discord 內容不會翻譯。
 section-user = 使用者設定
 section-app = 應用程式設定
 section-customization = 個人化
@@ -25,16 +25,16 @@ page-themes = 主題
 description-account = 這台裝置上登入的 Discord 帳號。
 description-profile = 設定你在 Discord 各處的呈現方式。
 description-general = 這台裝置的開機啟動、視窗與圖形行為。
-description-network = 這台裝置上 Serein 自身連線所用的代理伺服器與 DPI 繞過。
+description-network = 這台裝置上 Melon Discord 自身連線所用的代理伺服器與 DPI 繞過。
 description-appearance = 主題、色彩、視窗效果與版面配置。
 description-chat = 訊息、媒體、連結與捲動的行為。
 description-messaging-permissions = 控制誰能聯絡你、訊息如何過濾。
 description-notifications = 選擇要接收哪些通知，以及如何顯示。
-description-registered-games = 分享你在玩的遊戲，修正或新增 Serein 偵測到的遊戲。
+description-registered-games = 分享你在玩的遊戲，修正或新增 Melon Discord 偵測到的遊戲。
 description-voice = 麥克風、喇叭、攝影機與語音處理。
-description-keybinds = Serein 的鍵盤快捷鍵。
-description-storage = Serein 在這台裝置上保留的資料。
-description-updates = 讓這台裝置的 Serein 保持最新。
+description-keybinds = Melon Discord 的鍵盤快捷鍵。
+description-storage = Melon Discord 在這台裝置上保留的資料。
+description-updates = 讓這台裝置的 Melon Discord 保持最新。
 description-extensions = 管理社群擴充功能。
 description-themes = 選擇社群主題。
 theme-maker = 主題製作
@@ -47,43 +47,43 @@ log-out = 登出
 unofficial = 非官方 · 未獲 Discord 認可
 offline-preview = 離線預覽 · 變更只留在這次工作階段，不會送出。
 general-startup = 開機啟動
-general-open-at-startup = 電腦啟動時開啟 Serein
-general-open-at-startup-description = Serein 會在背景登入並連線。
+general-open-at-startup = 電腦啟動時開啟 Melon Discord
+general-open-at-startup-description = Melon Discord 會在背景登入並連線。
 general-start-minimized = 最小化啟動
 general-start-minimized-description = 在背景啟動，不佔用你的畫面。
 general-startup-unavailable = 自動啟動僅支援 Windows 和 macOS。
 general-window = 視窗
 general-hide-decorations = 無標題列
-general-hide-decorations-description = 適用於平鋪式視窗管理員：移除所有標題列與邊框，包括 Serein 自己的標題列。請用視窗管理員移動、調整大小或關閉 Serein。
+general-hide-decorations-description = 適用於平鋪式視窗管理員：移除所有標題列與邊框，包括 Melon Discord 自己的標題列。請用視窗管理員移動、調整大小或關閉 Melon Discord。
 general-custom-title-bar = 自訂標題列
-general-custom-title-bar-description = 以 Serein 自己的 GTK 4 風格標題列取代系統標題列。
-general-hide-title-bar = 隱藏 Serein 標題列
+general-custom-title-bar-description = 以 Melon Discord 自己的 GTK 4 風格標題列取代系統標題列。
+general-hide-title-bar = 隱藏 Melon Discord 標題列
 general-hide-title-bar-description = 改用系統標題列與視窗按鈕。
 general-hide-title-bar-driver-required = 在使用 Intel OpenGL 的 Windows 上必須開啟，視窗內容才能與邊框對齊。
-general-keep-menu-bar = 讓 Serein 留在選單列
-general-keep-system-tray = 讓 Serein 留在系統匣
-general-menu-bar-description = 關閉視窗後 Serein 留在選單列。要結束請從選單中選離開。
-general-linux-tray-description = 關閉後 Serein 繼續執行。可用系統匣顯示、最小化或結束。
-general-windows-tray-description = 關閉視窗後 Serein 留在通知區域。要結束請從選單中選離開。
+general-keep-menu-bar = 讓 Melon Discord 留在選單列
+general-keep-system-tray = 讓 Melon Discord 留在系統匣
+general-menu-bar-description = 關閉視窗後 Melon Discord 留在選單列。要結束請從選單中選離開。
+general-linux-tray-description = 關閉後 Melon Discord 繼續執行。可用系統匣顯示、最小化或結束。
+general-windows-tray-description = 關閉視窗後 Melon Discord 留在通知區域。要結束請從選單中選離開。
 general-tray-unavailable = 此平台沒有系統匣可用。
 general-graphics = 圖形
 general-render-with = 渲染方式
 general-graphics-api = 圖形 API
-general-graphics-api-description = 重新啟動 Serein 後生效。若所選 API 無法繪製這個視窗，會改用「自動」。
+general-graphics-api-description = 重新啟動 Melon Discord 後生效。若所選 API 無法繪製這個視窗，會改用「自動」。
 general-graphics-api-env-override = 本次啟動由 WGPU_BACKEND 決定 API。移除該環境變數後才會使用這項設定。
-general-gpu-restart = 下次啟動 Serein 時生效。
+general-gpu-restart = 下次啟動 Melon Discord 時生效。
 general-gpu-current-prefix = 目前繪製使用
 general-steady-refresh-rate = 固定刷新率
-general-steady-refresh-rate-description = 當 Serein 是作用中視窗時，會以螢幕的刷新率繪製，讓可變刷新率（VRR、G-SYNC、FreeSync）螢幕可以維持同一刷新率而不會閃爍。會更耗電。
+general-steady-refresh-rate-description = 當 Melon Discord 是作用中視窗時，會以螢幕的刷新率繪製，讓可變刷新率（VRR、G-SYNC、FreeSync）螢幕可以維持同一刷新率而不會閃爍。會更耗電。
 steady-refresh-prompt-title = 偵測到 G-SYNC 螢幕
-steady-refresh-prompt-body = Serein 只在內容變動時重新繪製，因此當 Serein 是作用中視窗時，G-SYNC 螢幕可能會閃爍。固定刷新率會以螢幕的刷新率繪製來避免閃爍，但會更耗電。要開啟嗎？
+steady-refresh-prompt-body = Melon Discord 只在內容變動時重新繪製，因此當 Melon Discord 是作用中視窗時，G-SYNC 螢幕可能會閃爍。固定刷新率會以螢幕的刷新率繪製來避免閃爍，但會更耗電。要開啟嗎？
 steady-refresh-prompt-turn-on = 開啟
 steady-refresh-prompt-keep-off = 不用了
 steady-refresh-prompt-settings = 之後可以在設定的 { $page } > { $group } 中變更。
 gpu-automatic = 自動
 gpu-high-performance = 高效能
 gpu-power-saving = 省電
-gpu-automatic-description = 讓 Serein 自行選取能繪製此視窗的 GPU。
+gpu-automatic-description = 讓 Melon Discord 自行選取能繪製此視窗的 GPU。
 gpu-high-performance-description = 有獨立顯示卡時就使用它。
 gpu-power-saving-description = 使用內顯以節省電力。
 direct-messages = 私訊
@@ -233,7 +233,7 @@ account-menu-custom-status-editor-clear-after = 多久後清除
 # Context: custom_status_editor
 account-menu-custom-status-editor-no-custom-status = 無自訂狀態
 # Context: custom_status_editor
-account-menu-custom-status-editor-serein-clears-it = Serein 會自動清除
+account-menu-custom-status-editor-serein-clears-it = Melon Discord 會自動清除
 # Context: custom_status_editor
 account-menu-custom-status-editor-status-text = 狀態文字
 # Context: custom_status_editor
@@ -1128,7 +1128,7 @@ fonts-show-none-installed = 這台系統上找不到已安裝的字型。
 # Context: show
 fonts-show-the-quick-brown-fox-jumps-over-the-lazy-dog-0123456789 = 靈巧的棕色狐狸躍過懶惰的狗。0123456789
 # Context: show
-fonts-show-ttf-or-otf-up-to-32-mib-saved-on-this = 這台裝置已安裝的字型，單一上限 32 MiB。會另存一份給 Serein 使用。程式碼仍用等寬字型。
+fonts-show-ttf-or-otf-up-to-32-mib-saved-on-this = 這台裝置已安裝的字型，單一上限 32 MiB。會另存一份給 Melon Discord 使用。程式碼仍用等寬字型。
 # Context: show
 fonts-show-typography = 文字排版
 
@@ -1652,7 +1652,7 @@ keybinds-show-voice-enable-global-keybinds = 啟用全域快捷鍵
 # Context: show_voice
 keybinds-show-voice-global-availability = 全域可用性
 # Context: show_voice
-keybinds-show-voice-use-voice-shortcuts-while-another-app-is-focused-when-off = 焦點在其他應用程式時也能使用語音快捷鍵。關閉時，快捷鍵僅在 Serein 有焦點時有效。
+keybinds-show-voice-use-voice-shortcuts-while-another-app-is-focused-when-off = 焦點在其他應用程式時也能使用語音快捷鍵。關閉時，快捷鍵僅在 Melon Discord 有焦點時有效。
 
 ## crates/ui/src/lib.rs
 # Context: account_card
@@ -1730,7 +1730,7 @@ main-restoring-checking-your-saved-login = 正在檢查已儲存的登入
 # Context: restoring
 main-restoring-connecting-to-discord = 正在連線至 Discord
 # Context: restoring_screen
-main-restoring-screen-serein = Serein
+main-restoring-screen-serein = Melon Discord
 # Context: restoring_screen
 main-restoring-screen-use-a-different-account = 使用其他帳戶
 # Context: restoring_screen
@@ -1738,7 +1738,7 @@ main-restoring-screen-welcome-back = 歡迎回來
 # Context: sign_in_accounts
 main-sign-in-accounts-saved-accounts = 已儲存的帳戶
 # Context: sign_in_disclosures
-main-sign-in-disclosures-about-serein = 關於 Serein
+main-sign-in-disclosures-about-serein = 關於 Melon Discord
 # Context: sign_in_disclosures
 main-sign-in-disclosures-connect-with-this-token = 用這個令牌連線
 # Context: sign_in_disclosures
@@ -1752,7 +1752,7 @@ main-sign-in-header-sign-in-with-your-discord-account-to-get-started = 登入你
 # Context: sign_in_header
 main-sign-in-header-welcome-back = 歡迎回來
 # Context: sign_in_header
-main-sign-in-header-welcome-to-serein = 歡迎使用 Serein
+main-sign-in-header-welcome-to-serein = 歡迎使用 Melon Discord
 # Context: sign_in_preview
 main-sign-in-status-copy-failure-details = 複製失敗詳細資料
 main-sign-in-preview-explore-the-offline-preview = 探索離線預覽
@@ -1761,7 +1761,7 @@ main-sign-in-preview-sample-conversations-no-discord-connection = 範例對話�
 # Context: sign_in_screen
 main-sign-in-screen-independent-and-open-source-not-affiliated-with-discord = 獨立且開源。與 Discord 無關聯。
 # Context: sign_in_screen
-main-sign-in-screen-serein = Serein
+main-sign-in-screen-serein = Melon Discord
 # Context: ui
 main-ui-cancel = 取消
 # Context: ui
@@ -2406,13 +2406,13 @@ screen-body-refresh = 重新整理
 # Context: body
 screen-body-screen-or-window = 螢幕或視窗
 # Context: body
-screen-body-send-what-your-mac-plays-along-with-the-screen-serein = 連同畫面一起送出你的 Mac 播放的聲音。不含 Serein 本身的通話音訊。
+screen-body-send-what-your-mac-plays-along-with-the-screen-serein = 連同畫面一起送出你的 Mac 播放的聲音。不含 Melon Discord 本身的通話音訊。
 # Context: body
-screen-body-share-sound-from-other-apps-even-when-sharing-one-window = 即使只分享一個視窗，也能送出其他應用程式的聲音。不含 Serein 本身的音訊。
+screen-body-share-sound-from-other-apps-even-when-sharing-one-window = 即使只分享一個視窗，也能送出其他應用程式的聲音。不含 Melon Discord 本身的音訊。
 # Context: body
 screen-body-share-system-audio = 分享系統音訊
 # Context: body
-screen-body-share-the-shared-apps-sound-or-other-apps-for-a-screen = 分享所分享應用程式的聲音；分享螢幕時則分享其他所有應用程式的聲音。Serein 本身的音訊不會包含在內。
+screen-body-share-the-shared-apps-sound-or-other-apps-for-a-screen = 分享所分享應用程式的聲音；分享螢幕時則分享其他所有應用程式的聲音。Melon Discord 本身的音訊不會包含在內。
 # Context: body
 screen-body-show-cursor = 顯示游標
 # Context: body
@@ -3606,7 +3606,7 @@ settings-activity-added-games = 已新增的遊戲
 # Context: activity_settings
 settings-activity-no-games-added = 尚未新增遊戲
 # Context: activity_settings
-settings-activity-hidden = 已隱藏。Serein 不會偵測這個遊戲。
+settings-activity-hidden = 已隱藏。Melon Discord 不會偵測這個遊戲。
 # Context: activity_settings
 settings-activity-detected = 自動偵測到
 # Context: activity_settings
@@ -3628,7 +3628,7 @@ settings-activity-click-to-rename = 點一下重新命名
 # Context: activity_settings
 settings-activity-add-a-game = 新增遊戲
 # Context: activity_settings
-settings-activity-choose-program = 選擇一個執行中的程式。只要它在跑，Serein 就會把你的遊戲顯示成它。
+settings-activity-choose-program = 選擇一個執行中的程式。只要它在跑，Melon Discord 就會把你的遊戲顯示成它。
 # Context: activity_settings
 settings-activity-search-programs = 搜尋執行中的程式
 # Context: activity_settings
@@ -3650,7 +3650,7 @@ settings-appearance-settings-primary-color = 主色
 # Context: appearance_settings
 settings-appearance-settings-reset = 重設
 # Context: appearance_settings
-settings-appearance-settings-restart-serein-after-changing-this-themes-can-customize-effects-while = 改完要重新啟動 Serein。主題啟用時可自行設定效果。
+settings-appearance-settings-restart-serein-after-changing-this-themes-can-customize-effects-while = 改完要重新啟動 Melon Discord。主題啟用時可自行設定效果。
 # Context: appearance_settings
 settings-appearance-settings-the-active-theme-brings-its-own-accent-it-takes-over = 作用中的主題有自己的強調色；使用該主題期間會由它接手。
 # Context: appearance_settings
@@ -3690,11 +3690,11 @@ settings-storage-page-clear-cache = 清除快取
 # Context: storage_page
 settings-storage-page-local-storage = 本機儲存
 # Context: storage_page
-settings-storage-page-messages-and-drafts-are-cached-on-this-device-inside-bounded = 訊息與草稿會存放在這台裝置上，檔案有容量上限且依帳號分離。快取內容不會由 Serein 加密；儲存的登入令牌則放在作業系統的憑證庫。
+settings-storage-page-messages-and-drafts-are-cached-on-this-device-inside-bounded = 訊息與草稿會存放在這台裝置上，檔案有容量上限且依帳號分離。快取內容不會由 Melon Discord 加密；儲存的登入令牌則放在作業系統的憑證庫。
 # Context: storage_page
 settings-storage-page-removes-cached-messages-and-media-drafts-and-your-login-stay = 會清除快取的訊息與媒體。草稿和你的登入會保留。
 # Context: storage_page
-settings-storage-page-serein-does-not-collect-telemetry-or-upload-diagnostics-discord-retains = Serein 不收集遙測資料，也不上傳診斷資訊。Discord 的服務端資料依它自己的政策保留。
+settings-storage-page-serein-does-not-collect-telemetry-or-upload-diagnostics-discord-retains = Melon Discord 不收集遙測資料，也不上傳診斷資訊。Discord 的服務端資料依它自己的政策保留。
 # Context: storage_page
 settings-storage-page-your-privacy = 你的隱私
 # Context: cosmetic_settings
@@ -4152,7 +4152,7 @@ updates-update-settings-could-not-load-or-save-update-preferences-changes-may-no
 # Context: update_settings
 updates-update-settings-download-update = 下載更新
 # Context: update_settings
-updates-update-settings-download-updates-in-the-background-restart-when-you-are-ready = 在背景下載更新，準備好再重啟。關閉時 Serein 仍會在啟動與定期檢查更新。
+updates-update-settings-download-updates-in-the-background-restart-when-you-are-ready = 在背景下載更新，準備好再重啟。關閉時 Melon Discord 仍會在啟動與定期檢查更新。
 # Context: update_settings
 updates-update-settings-early-builds-with-the-newest-changes-nightly-releases-can-be = 含最新改動的早期版本。Nightly 可能較不穩定。
 # Context: update_settings
@@ -4178,7 +4178,7 @@ updates-update-settings-release-channel = 發布通道
 # Context: update_settings
 updates-update-settings-restart-to-update = 重啟以更新
 # Context: update_settings
-updates-update-settings-serein-was-installed-via-your-distribution-run-this-in-a = Serein 是用發行版安裝的。請在終端機執行此指令更新。
+updates-update-settings-serein-was-installed-via-your-distribution-run-this-in-a = Melon Discord 是用發行版安裝的。請在終端機執行此指令更新。
 # Context: update_settings
 updates-update-settings-save-diagnostics = 儲存診斷資訊
 # Context: update_settings
@@ -4200,7 +4200,7 @@ updates-update-settings-log-warnings = 錯誤與警告
 # Context: update_settings
 updates-update-settings-open-folder = 開啟資料夾
 # Context: update_settings
-updates-update-settings-the-log-folder-could-not-be-written = 無法寫入記錄資料夾。請檢查 Serein 的資料資料夾後再試一次。
+updates-update-settings-the-log-folder-could-not-be-written = 無法寫入記錄資料夾。請檢查 Melon Discord 的資料資料夾後再試一次。
 # Context: update_settings
 updates-update-settings-timings-stages-and-failures-in-one-local-file-no-account-channel-or = 將耗時、階段與失敗記錄在單一本機記錄檔中。絕不寫入帳號、頻道、訊息與憑證資料，也不會上傳任何內容。
 # Context: update_log
@@ -4268,7 +4268,7 @@ verification-show-verification-required = 需要驗證
 # Context: show
 verification-show-verify = 驗證
 # Context: show
-verification-show-safer-in-the-official-discord-app = 在官方 Discord 應用程式中完成此驗證較安全。在 Serein 中完成驗證後，Discord 可能會要求較新的帳號驗證手機號碼。
+verification-show-safer-in-the-official-discord-app = 在官方 Discord 應用程式中完成此驗證較安全。在 Melon Discord 中完成驗證後，Discord 可能會要求較新的帳號驗證手機號碼。
 # Context: show
 verification-show-open-discord = 開啟 Discord
 
@@ -4689,7 +4689,7 @@ onboarding-rules-heading = 伺服器規則
 # Context: rules
 onboarding-rules-review = 聊天前，審核人員會先檢視這些回答。
 # Context: field
-onboarding-field-unsupported = 這個伺服器有個問題 Serein 還無法顯示。請到 Discord 應用程式完成加入。
+onboarding-field-unsupported = 這個伺服器有個問題 Melon Discord 還無法顯示。請到 Discord 應用程式完成加入。
 # Context: field
 onboarding-field-agree = 我已閱讀並同意規則
 
@@ -4741,7 +4741,7 @@ public-upload-host-catbox = 上限 200 MB（GIF 20 MB） · 兩年未存取可�
 public-upload-host-litterbox = 上限 1 GB · 暫存型，72 小時後刪除
 public-upload-over-limit = { $size } · 超過你的 Discord 上傳上限 { $limit }
 public-upload-uploading = 上傳至 { $host } · { $sent }／{ $total }
-public-upload-privacy = 拿到連結的人都能開啟這個檔案。內容原封不動（含後設資料）上傳到 Discord 之外，Serein 之後無法刪除。
+public-upload-privacy = 拿到連結的人都能開啟這個檔案。內容原封不動（含後設資料）上傳到 Discord 之外，Melon Discord 之後無法刪除。
 public-upload-review = 尚未送出任何東西。把連結加入草稿或複製後，自行傳送。
 public-upload-return = 請回到原對話加入這個連結。
 public-upload-preparing = 正在準備公開上傳…
@@ -4898,7 +4898,7 @@ message-preview-limit = 此訊息超過原生文字排版的限制。
 
 ## crates/platform/src/app_menu.rs
 # Context: macos_menu_bar
-app-menu-about = 關於 Serein
+app-menu-about = 關於 Melon Discord
 # Context: macos_menu_bar
 app-menu-updates = 檢查更新項目…
 # Context: macos_menu_bar
@@ -4906,13 +4906,13 @@ app-menu-settings = 設定…
 # Context: macos_menu_bar
 app-menu-services = 服務
 # Context: macos_menu_bar
-app-menu-hide = 隱藏 Serein
+app-menu-hide = 隱藏 Melon Discord
 # Context: macos_menu_bar
 app-menu-hide-others = 隱藏其他
 # Context: macos_menu_bar
 app-menu-show-all = 顯示全部
 # Context: macos_menu_bar
-app-menu-quit = 結束 Serein
+app-menu-quit = 結束 Melon Discord
 # Context: macos_menu_bar
 app-menu-file = 檔案
 # Context: macos_menu_bar
@@ -4954,7 +4954,7 @@ app-menu-bring-all-to-front = 將此程式所有視窗移至最前
 # Context: macos_menu_bar
 app-menu-help = 輔助說明
 # Context: macos_menu_bar
-app-menu-github = GitHub 上的 Serein
+app-menu-github = GitHub 上的 Melon Discord
 # Context: macos_menu_bar
 app-menu-report-issue = 回報問題…
 
@@ -5193,17 +5193,17 @@ new-message-cancel = 取消
 setup-appearance-title = 打造你的風格
 setup-appearance-body = 選擇的模式與顏色會立即套用
 setup-window-title = 透視視窗
-setup-window-body = 讓桌面透過 Serein 的面板顯示出來
+setup-window-body = 讓桌面透過 Melon Discord 的面板顯示出來
 setup-window-transparency-description = 開啟時，主題可以調整這個效果。
-setup-window-restart = 要重新啟動 Serein，透明度的開關才會生效。你的選擇已經儲存。
+setup-window-restart = 要重新啟動 Melon Discord，透明度的開關才會生效。你的選擇已經儲存。
 setup-desktop-title = 在你的桌面上
-setup-desktop-body = Serein 是否隨電腦啟動，以及它的標題列與系統匣
+setup-desktop-body = Melon Discord 是否隨電腦啟動，以及它的標題列與系統匣
 setup-profiles-title = 個人檔案裝飾
 setup-profiles-body = 這台裝置在使用者及其名字周圍顯示的內容
 setup-chat-title = 聊天的閱讀方式
 setup-chat-body = 文字大小、訊息間距，以及每則訊息上的時間
 setup-notifications-title = 哪些通知會找到你
-setup-notifications-body = 你在別處時收到訊息，Serein 會怎麼做
+setup-notifications-body = 你在別處時收到訊息，Melon Discord 會怎麼做
 setup-notifications-desktop-description = 私訊與提及會顯示橫幅通知。伺服器與頻道可從各自的選單微調。
 setup-notifications-sounds = 通知音效
 setup-notifications-sounds-description = 訊息、通話與語音音效。可在設定中個別挑選。
@@ -5312,8 +5312,8 @@ native-login-qr-not-me = 不是我，重新開始
 native-login-settings = 設定
 native-login-more-token = 工作階段令牌
 native-login-more-web = 網頁登入
-native-login-token-detail = 貼上你已有的工作階段令牌，例如從另一個 Serein 安裝取得的令牌。
-native-login-about-risk = 像 Serein 這樣的非官方用戶端可能會讓你的 Discord 帳號面臨風險。
+native-login-token-detail = 貼上你已有的工作階段令牌，例如從另一個 Melon Discord 安裝取得的令牌。
+native-login-about-risk = 像 Melon Discord 這樣的非官方用戶端可能會讓你的 Discord 帳號面臨風險。
 native-login-about-storage = 訊息與草稿會快取在這台裝置上。你的登入資訊會保存在作業系統的憑證庫中。
 native-login-web-detail = 在暫時視窗中開啟 Discord 的登入頁面。使用安全金鑰與通行金鑰時需要此方式。
 native-login-web-open = 開啟 Discord 登入頁面
@@ -5337,9 +5337,9 @@ network-mode-system-description = 使用 HTTP_PROXY、HTTPS_PROXY 與 ALL_PROXY 
 network-mode-auto = 自動
 network-mode-auto-description = 啟動時依序嘗試直接連線、DPI 繞過，以及已在執行的 Cloudflare WARP 代理伺服器。
 network-mode-dpi = DPI 繞過
-network-mode-dpi-description = 分割 TLS ClientHello 並透過 HTTPS 解析網域名稱，僅在 Serein 內生效。不需要驅動程式或系統管理員權限。
+network-mode-dpi-description = 分割 TLS ClientHello 並透過 HTTPS 解析網域名稱，僅在 Melon Discord 內生效。不需要驅動程式或系統管理員權限。
 network-mode-warp = Cloudflare WARP
-network-mode-warp-description = 使用 WARP 的本機代理模式。請自行將 WARP 切換為代理模式；Serein 絕不會更改它。
+network-mode-warp-description = 使用 WARP 的本機代理模式。請自行將 WARP 切換為代理模式；Melon Discord 絕不會更改它。
 network-mode-custom = 自訂代理伺服器
 network-mode-custom-description = 使用 SOCKS5 或 HTTP(S) 代理伺服器。
 network-auto-group = 自動檢查
@@ -5350,7 +5350,7 @@ network-probe-checking = 正在檢查連上 Discord 的方式…
 network-probe-direct = 已直接連線。
 network-probe-dpi = 已透過 DPI 繞過連線（{ $size } B 分段）。
 network-probe-warp = 已透過 Cloudflare WARP 連線。
-network-probe-failed = 檢查未能透過任何路由連上 Discord。Serein 會保留正在使用的路由；若沒有，則使用「直接連線」。
+network-probe-failed = 檢查未能透過任何路由連上 Discord。Melon Discord 會保留正在使用的路由；若沒有，則使用「直接連線」。
 network-dpi-group = DPI 繞過
 network-dpi-split = 分割 TLS ClientHello
 network-dpi-split-description = 將第一次 TLS 交握拆成兩個記錄與 TCP 區段傳送。這可能繞過部分 SNI 過濾器，但不會隱藏伺服器名稱。
@@ -5379,7 +5379,7 @@ network-auth-busy = 請等待目前的憑證變更完成。
 network-auth-invalid = 使用者名稱須為 1 到 256 位元組且不含冒號，密碼不得超過 1024 位元組，且皆不可包含控制字元。SOCKS5 要求兩者各不超過 255 位元組，且必須設定密碼。
 network-apply = 套用
 network-revert = 還原
-network-isolation-note = 只有 Serein 自身的連線會使用此路由，不會變更其他應用程式或系統網路設定。語音與視訊媒體仍直接使用 UDP。
+network-isolation-note = 只有 Melon Discord 自身的連線會使用此路由，不會變更其他應用程式或系統網路設定。語音與視訊媒體仍直接使用 UDP。
 network-error-too-long = 位址過長。
 network-error-chunk = 分段大小必須介於 1 到 64 位元組之間。
 network-error-proxy-missing = 請輸入代理伺服器位址。
@@ -5388,7 +5388,7 @@ network-error-proxy-scheme = 請使用 socks5://、socks5h://、http:// 或 http
 network-error-proxy-port = 連接埠必須介於 1 到 65535 之間。
 network-error-doh = DNS over HTTPS 伺服器必須以 https:// 開頭。
 network-error-saved = 已儲存的網路設定無效。在你套用新設定之前，Discord 請求將暫停。
-network-error-relay = Serein 無法啟動本機代理伺服器中繼，正在重試。在其啟動前，Discord 請求會失敗；選擇「直接連線」即可不經中繼連線。
+network-error-relay = Melon Discord 無法啟動本機代理伺服器中繼，正在重試。在其啟動前，Discord 請求會失敗；選擇「直接連線」即可不經中繼連線。
 network-captcha-unavailable = 網路路由暫時無法使用，因此未開啟驗證頁面。請檢查「網路」設定後再試一次。
 
 server-privacy-title = 隱私設定

@@ -54,7 +54,7 @@ pub enum Status {
 impl Status {
 	pub fn label(self) -> &'static str {
 		match self {
-			Self::Disabled => "System notifications are off in Serein settings.",
+			Self::Disabled => "System notifications are off in Melon Discord settings.",
 			Self::Enabling => "Checking system notification permission…",
 			Self::Ready => "",
 			Self::Denied => "System notifications are disabled in your OS settings.",
@@ -193,7 +193,7 @@ impl Notifications {
 	/// Queue a privacy-preserving generic alert. False means disabled, unavailable or overloaded.
 	pub fn notify(&self) -> bool {
 		self.enqueue(Alert {
-			title: "Serein".into(),
+			title: "Melon Discord".into(),
 			body: GENERIC_BODY.into(),
 			image_path: None,
 		})
@@ -410,7 +410,7 @@ fn authorize() -> Status {
 	{
 		use windows::{UI::Notifications::ToastNotificationManager, core::HSTRING};
 		let notifier = ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(
-			"cz.viceverse.serein",
+			"shop.melondev.melondiscord",
 		));
 		match notifier {
 			Ok(notifier) => windows_setting_status(notifier.Setting(), windows_shortcut_exists()),
@@ -518,7 +518,7 @@ fn show(alert: &Alert, activation: Activation) -> Result<NotificationHandle, ()>
 	#[cfg(target_os = "windows")]
 	{
 		use tauri_winrt_notification::{IconCrop, Toast};
-		let mut toast = Toast::new("cz.viceverse.serein")
+		let mut toast = Toast::new("shop.melondev.melondiscord")
 			.title(&alert.title)
 			.text1(&alert.body)
 			.on_activated(move |_| {
@@ -543,7 +543,7 @@ fn show(alert: &Alert, activation: Activation) -> Result<NotificationHandle, ()>
 fn notification(alert: &Alert) -> notify_rust::Notification {
 	let mut notification = notify_rust::Notification::new();
 	notification
-		.appname("Serein")
+		.appname("Melon Discord")
 		.summary(&alert.title)
 		.body(&alert.body)
 		.timeout(5_000);
@@ -558,7 +558,7 @@ fn notification(alert: &Alert) -> notify_rust::Notification {
 	#[cfg(target_os = "linux")]
 	notification
 		.hint(notify_rust::Hint::DesktopEntry(
-			"cz.viceverse.serein".into(),
+			"shop.melondev.melondiscord".into(),
 		))
 		.hint(notify_rust::Hint::SuppressSound(true));
 	notification
@@ -574,7 +574,7 @@ fn close(outstanding: &mut Option<NotificationHandle>) {
 	if outstanding.take().is_some() {
 		use windows::{UI::Notifications::ToastNotificationManager, core::HSTRING};
 		let _ = ToastNotificationManager::History()
-			.and_then(|history| history.ClearWithId(&HSTRING::from("cz.viceverse.serein")));
+			.and_then(|history| history.ClearWithId(&HSTRING::from("shop.melondev.melondiscord")));
 	}
 }
 
@@ -668,11 +668,11 @@ mod tests {
 	#[test]
 	fn disabled_is_lazy_and_fixed_queue_is_bounded_and_invalidated() {
 		let alert = notification(&Alert {
-			title: "Serein".into(),
+			title: "Melon Discord".into(),
 			body: GENERIC_BODY.into(),
 			image_path: None,
 		});
-		assert_eq!(alert.summary, "Serein");
+		assert_eq!(alert.summary, "Melon Discord");
 		assert_eq!(alert.body, "You have a new message.");
 		let mut notifications = Notifications::new(|| {}, || {});
 		assert_eq!(notifications.status(), Status::Disabled);

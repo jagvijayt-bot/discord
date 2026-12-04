@@ -1340,7 +1340,7 @@ impl MessagingUi {
 					voice_channel: None,
 					channel: None,
 					embed: model::Embed {
-						title: Some("Serein community".into()),
+						title: Some("Melon Discord community".into()),
 						..Default::default()
 					},
 				})),
@@ -4647,12 +4647,18 @@ impl MessagingUi {
                             })
                             .inner;
                         let send = enter || send_button.clicked();
-                        if count_before + 200 >= max_content {
-                            ui.label(
-                                RichText::new(format!("{}", max_content.saturating_sub(count_before)))
-                                    .size(11.0)
-                                    .color(if count_before >= max_content { colors.danger } else { colors.muted }),
-                            );
+                        // Vencord CharacterCounter: show the typed length once there is text,
+                        // with a warning colour as the limit approaches.
+                        if count_before > 0 {
+                            let ratio = count_before as f32 / max_content.max(1) as f32;
+                            let color = if ratio >= 0.9 {
+                                colors.danger
+                            } else if ratio >= 0.75 {
+                                colors.warning
+                            } else {
+                                colors.muted
+                            };
+                            ui.label(RichText::new(format!("{count_before}")).size(11.0).color(color));
                         }
                         let pick = ui
                             .add_enabled_ui(!application_command && !self.ime_active && !ime_this_frame, |ui| {
@@ -10325,7 +10331,8 @@ mod composer_tests {
 				if composer {
 					text == "View original"
 				} else if loaded {
-					text == "@Alex  Spoiler"
+					// ReplyTimestamp: the author is followed by the replied message's clock.
+					text.starts_with("@Alex  [") && text.ends_with("] Spoiler")
 				} else {
 					text == "Earlier message \u{b7} View original"
 				}

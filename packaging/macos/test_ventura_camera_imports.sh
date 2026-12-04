@@ -3,7 +3,7 @@
 set -eu
 
 if [ "$#" -ne 1 ]; then
-	printf 'Usage: %s path/to/Serein.app/Contents/MacOS/serein\n' "$0" >&2
+	printf 'Usage: %s path/to/Melon Discord.app/Contents/MacOS/serein\n' "$0" >&2
 	exit 2
 fi
 

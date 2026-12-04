@@ -1214,16 +1214,8 @@ impl Desktop {
 			Qr::Code(texture) => {
 				ui.painter()
 					.image(texture.id(), tile.shrink(6.0), whole, egui::Color32::WHITE);
-				let mark = egui::Rect::from_center_size(tile.center(), egui::Vec2::splat(34.0));
-				ui.painter()
-					.rect_filled(mark.expand(4.0), 10, egui::Color32::WHITE);
-				ui.painter().rect_filled(mark, 8, p.accent);
-				ui::icons::paint(
-					ui.painter(),
-					ui::icons::Icon::Serein,
-					mark.shrink(8.0),
-					p.accent_text,
-				);
+				let mark = egui::Rect::from_center_size(tile.center(), egui::Vec2::splat(40.0));
+				ui::icons::paint_brand(ui.painter(), mark);
 			}
 			// As on Discord's page: the code fades behind whoever scanned it, and a ring turns
 			// around them until the phone has answered.

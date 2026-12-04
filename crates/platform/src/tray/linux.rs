@@ -380,13 +380,13 @@ mod tests {
 	#[test]
 	fn flatpak_id_selects_the_exported_symbolic_icon() {
 		assert_eq!(
-			symbolic_icon_name(Some("cz.viceverse.serein"), false).as_deref(),
-			Some("cz.viceverse.serein-symbolic")
+			symbolic_icon_name(Some("shop.melondev.melondiscord"), false).as_deref(),
+			Some("shop.melondev.melondiscord-symbolic")
 		);
 		// An installed native icon must not replace a valid Flatpak id.
 		assert_eq!(
-			symbolic_icon_name(Some("cz.viceverse.serein"), true).as_deref(),
-			Some("cz.viceverse.serein-symbolic")
+			symbolic_icon_name(Some("shop.melondev.melondiscord"), true).as_deref(),
+			Some("shop.melondev.melondiscord-symbolic")
 		);
 	}
 

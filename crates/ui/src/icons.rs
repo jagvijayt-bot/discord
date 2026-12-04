@@ -9,12 +9,39 @@ use egui::{Color32, ColorImage, Rect, Response, Sense, TextureHandle, Vec2};
 use std::sync::OnceLock;
 
 const ATLAS: &[u8] = include_bytes!("../../../assets/icons/atlas.png");
+const BRAND: &[u8] = include_bytes!("../../../assets/brand/melon-icon-rounded-1024.png");
+const BRAND_KEY: &str = "melon-brand";
 const INDEX: &str = include_str!("../../../assets/icons/index.tsv");
 const COLUMNS: usize = 8;
 const CELL: f32 = 64.0;
 const GLYPH: f32 = 56.0;
 const LAYER_CELLS: [u32; 4] = [16, 24, 32, 64];
 const TEXTURE_KEY: &str = "phosphor-icons";
+
+/// Paints the Melon Discord mark in colour. The bundled icon keeps its own rounded
+/// background, so callers pass the full square they want it to occupy.
+pub fn paint_brand(painter: &egui::Painter, rect: Rect) {
+	let ctx = painter.ctx();
+	let id = egui::Id::new(BRAND_KEY);
+	let texture = ctx
+		.data_mut(|data| data.get_temp::<TextureHandle>(id))
+		.unwrap_or_else(|| {
+			let image = image::load_from_memory(BRAND)
+				.expect("bundled Melon mark is a valid PNG")
+				.to_rgba8();
+			let size = [image.width() as usize, image.height() as usize];
+			let pixels = egui::ColorImage::from_rgba_unmultiplied(size, image.as_raw());
+			let handle = ctx.load_texture(BRAND_KEY, pixels, egui::TextureOptions::LINEAR);
+			ctx.data_mut(|data| data.insert_temp(id, handle.clone()));
+			handle
+		});
+	painter.image(
+		texture.id(),
+		rect,
+		Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+		Color32::WHITE,
+	);
+}
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Icon {

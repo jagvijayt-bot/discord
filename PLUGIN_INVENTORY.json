@@ -690,9 +690,9 @@
       ],
       "default_enabled": null,
       "internal": false,
-      "serein_equivalent": null,
-      "status": "Not started",
-      "limitation": null
+      "serein_equivalent": "Native server folders in guild_folders.rs.",
+      "status": "Existing equivalent",
+      "limitation": "Folder UI already ships; not a Vencord port."
     },
     {
       "id": "better-forwards",
@@ -1265,9 +1265,9 @@
       ],
       "default_enabled": null,
       "internal": false,
-      "serein_equivalent": null,
-      "status": "Not started",
-      "limitation": null
+      "serein_equivalent": "Native call elapsed label in crates/ui/src/voice.rs.",
+      "status": "Existing equivalent",
+      "limitation": "Shows duration while waiting/connected."
     },
     {
       "id": "channel-badges",
@@ -1434,9 +1434,9 @@
       ],
       "default_enabled": null,
       "internal": false,
-      "serein_equivalent": "extensions/plugins/offline-composer-tools (action: character-count; manual composer panel)",
-      "status": "Existing equivalent",
-      "limitation": null
+      "serein_equivalent": "Built-in composer counter: typed length shown once text exists, muted/warning/danger by ratio. The extension action remains available.",
+      "status": "Implemented",
+      "limitation": "Native counter verified by the UI test build; no separate visual capture."
     },
     {
       "id": "clean-channel-name",
@@ -4135,9 +4135,9 @@
       ],
       "default_enabled": null,
       "internal": false,
-      "serein_equivalent": null,
-      "status": "Not started",
-      "limitation": null
+      "serein_equivalent": "Native attachment viewer with wheel zoom, pan and fit.",
+      "status": "Existing equivalent",
+      "limitation": "crates/ui/src/attachments.rs zoom/pan path."
     },
     {
       "id": "implicit-relationships",
@@ -4910,9 +4910,9 @@
       ],
       "default_enabled": null,
       "internal": false,
-      "serein_equivalent": null,
-      "status": "Not started",
-      "limitation": null
+      "serein_equivalent": "Recent local history and deleted-message retention exist; no edit history, search or export.",
+      "status": "Partially compatible",
+      "limitation": "Deleted protector and bounded SQLite history; edit revisions are not stored."
     },
     {
       "id": "message-logger-enhanced",
@@ -5757,9 +5757,9 @@
       ],
       "default_enabled": null,
       "internal": false,
-      "serein_equivalent": null,
-      "status": "Not started",
-      "limitation": null
+      "serein_equivalent": "Reply composer has a mention switch.",
+      "status": "Existing equivalent",
+      "limitation": "crates/ui/src/lib.rs reply.mention."
     },
     {
       "id": "no-role-headers",
@@ -6315,9 +6315,9 @@
       ],
       "default_enabled": null,
       "internal": false,
-      "serein_equivalent": null,
-      "status": "Not started",
-      "limitation": null
+      "serein_equivalent": "Native pinned DMs: context menu Pin DM/Unpin, saved on this device, shown in shortcuts.",
+      "status": "Existing equivalent",
+      "limitation": "Verified in user_menu.rs, group_menu.rs and shortcuts."
     },
     {
       "id": "pin-icon",
@@ -6418,9 +6418,9 @@
       ],
       "default_enabled": null,
       "internal": false,
-      "serein_equivalent": null,
-      "status": "Not started",
-      "limitation": null
+      "serein_equivalent": "Presence badge shows a phone when online from a phone; desktop/web/vr glyphs are not shown.",
+      "status": "Partially compatible",
+      "limitation": "ClientPlatforms data is parsed; only mobile has a badge."
     },
     {
       "id": "polish-wording",
@@ -6984,9 +6984,9 @@
       "options": [],
       "default_enabled": null,
       "internal": false,
-      "serein_equivalent": null,
-      "status": "Not started",
-      "limitation": null
+      "serein_equivalent": "Replied-message previews show [HH:MM] on the same day and the date otherwise.",
+      "status": "Implemented",
+      "limitation": "Covered by the updated reply-preview UI test."
     },
     {
       "id": "reveal-all-spoilers",
@@ -7410,9 +7410,9 @@
       ],
       "default_enabled": null,
       "internal": false,
-      "serein_equivalent": null,
-      "status": "Not started",
-      "limitation": null
+      "serein_equivalent": "@time picker inserts Discord timestamp syntax.",
+      "status": "Existing equivalent",
+      "limitation": "crates/ui/src/timestamp_picker.rs."
     },
     {
       "id": "server-info",
@@ -7606,9 +7606,9 @@
       ],
       "default_enabled": null,
       "internal": false,
-      "serein_equivalent": null,
-      "status": "Not started",
-      "limitation": null
+      "serein_equivalent": "Profile cards render connections in crates/ui/src/profiles.rs.",
+      "status": "Existing equivalent",
+      "limitation": "Profile connections already load and render."
     },
     {
       "id": "show-hidden-channels",
@@ -8137,9 +8137,9 @@
       ],
       "default_enabled": null,
       "internal": false,
-      "serein_equivalent": null,
-      "status": "Not started",
-      "limitation": null
+      "serein_equivalent": "Spotify activity is shown from presence; playback controls need Spotify authorization.",
+      "status": "Partially compatible",
+      "limitation": "apps/desktop/src/spotify.rs presence path only."
     },
     {
       "id": "spotify-crack",

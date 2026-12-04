@@ -3,7 +3,7 @@
 language-system = システム設定に従う
 language-group = 言語
 language-label = 表示言語
-language-description = Sereinの言語を選択してください。 Discord のコンテンツは翻訳されません。
+language-description = Melon Discordの言語を選択してください。 Discord のコンテンツは翻訳されません。
 section-user = ユーザー設定
 section-app = アプリの設定
 section-customization = カスタマイズ
@@ -25,16 +25,16 @@ page-themes = テーマ
 description-account = このデバイスにログインしているDiscordアカウント。
 description-profile = Discordでのプロフィールの表示を設定します。
 description-general = 起動、ウィンドウ、グラフィックスの動作を設定します。
-description-network = このデバイスで Serein 自身の接続に使うプロキシと DPI 回避を設定します。
+description-network = このデバイスで Melon Discord 自身の接続に使うプロキシと DPI 回避を設定します。
 description-appearance = テーマ、色、ウィンドウ効果、レイアウト。
 description-chat = メッセージ、メディア、リンク、スクロールの動作。
 description-messaging-permissions = 誰があなたに連絡できるか、メッセージをどう振り分けるかを設定します。
 description-notifications = 受信する通知とその表示方法を選択します。
-description-registered-games = プレイ中のゲームを共有し、Serein が検出したゲームを修正・追加します。
+description-registered-games = プレイ中のゲームを共有し、Melon Discord が検出したゲームを修正・追加します。
 description-voice = マイク、スピーカー、カメラ、音声処理。
-description-keybinds = Sereinのキーボードショートカット。
-description-storage = Serein がこのデバイスに保存しているもの。
-description-updates = このデバイスのSereinを最新の状態に保ちます。
+description-keybinds = Melon Discordのキーボードショートカット。
+description-storage = Melon Discord がこのデバイスに保存しているもの。
+description-updates = このデバイスのMelon Discordを最新の状態に保ちます。
 description-extensions = コミュニティプラグインを管理します。
 description-themes = コミュニティのテーマを選択します。
 theme-maker = テーマメーカー
@@ -47,39 +47,39 @@ log-out = ログアウト
 unofficial = 非公式・Discordによって承認されていません
 offline-preview = オフライン プレビュー · 変更はこのセッションに残り、送信されることはありません。
 general-startup = 起動設定
-general-open-at-startup = PCの起動時にSereinを開く
-general-open-at-startup-description = Serein がサインインし、バックグラウンドで接続します。
+general-open-at-startup = PCの起動時にMelon Discordを開く
+general-open-at-startup-description = Melon Discord がサインインし、バックグラウンドで接続します。
 general-start-minimized = 最小化して起動
 general-start-minimized-description = バックグラウンドで起動します。
 general-startup-unavailable = 自動起動は Windows と macOS で利用できます。
 general-window = ウィンドウ
 general-hide-decorations = タイトルバーなし
-general-hide-decorations-description = タイル型ウィンドウ マネージャー向け: Serein 独自のものを含め、すべてのタイトルバーと境界線を削除します。Serein の移動、サイズ変更、終了はウィンドウ マネージャーで行います。
+general-hide-decorations-description = タイル型ウィンドウ マネージャー向け: Melon Discord 独自のものを含め、すべてのタイトルバーと境界線を削除します。Melon Discord の移動、サイズ変更、終了はウィンドウ マネージャーで行います。
 general-custom-title-bar = カスタムタイトルバー
-general-custom-title-bar-description = システムのタイトルバーを Serein 独自の GTK 4 風ヘッダーバーに置き換えます。
-general-hide-title-bar = Sereinのタイトルバーを非表示にする
+general-custom-title-bar-description = システムのタイトルバーを Melon Discord 独自の GTK 4 風ヘッダーバーに置き換えます。
+general-hide-title-bar = Melon Discordのタイトルバーを非表示にする
 general-hide-title-bar-description = 代わりに、システムのタイトルバーとウィンドウ ボタンを使用してください。
-general-keep-menu-bar = Sereinをメニューバーに常駐させる
-general-keep-system-tray = Sereinをシステムトレイに常駐させる
-general-menu-bar-description = ウィンドウを閉じると、Serein がメニュー バーに表示されたままになります。終了するにはメニューから終了してください。
-general-linux-tray-description = ウィンドウを閉じてもSereinは動作し続けます。トレイから表示、最小化、終了できます。
-general-windows-tray-description = ウィンドウを閉じると、Serein が通知領域に表示されたままになります。終了するにはメニューから終了してください。
+general-keep-menu-bar = Melon Discordをメニューバーに常駐させる
+general-keep-system-tray = Melon Discordをシステムトレイに常駐させる
+general-menu-bar-description = ウィンドウを閉じると、Melon Discord がメニュー バーに表示されたままになります。終了するにはメニューから終了してください。
+general-linux-tray-description = ウィンドウを閉じてもMelon Discordは動作し続けます。トレイから表示、最小化、終了できます。
+general-windows-tray-description = ウィンドウを閉じると、Melon Discord が通知領域に表示されたままになります。終了するにはメニューから終了してください。
 general-tray-unavailable = このプラットフォームではトレイを使用できません。
 general-graphics = グラフィックス
 general-render-with = レンダラー
-general-gpu-restart = 次回Serein起動時に有効となります。
+general-gpu-restart = 次回Melon Discord起動時に有効となります。
 general-gpu-current-prefix = 使用中のレンダラー：
 general-steady-refresh-rate = リフレッシュレートを固定
-general-steady-refresh-rate-description = Serein がアクティブなウィンドウの間は、ディスプレイのリフレッシュレートで描画するため、可変リフレッシュレート (VRR、G-SYNC、FreeSync) のディスプレイでもちらつかずに一定のレートを保てます。消費電力が増えます。
+general-steady-refresh-rate-description = Melon Discord がアクティブなウィンドウの間は、ディスプレイのリフレッシュレートで描画するため、可変リフレッシュレート (VRR、G-SYNC、FreeSync) のディスプレイでもちらつかずに一定のレートを保てます。消費電力が増えます。
 steady-refresh-prompt-title = G-SYNC ディスプレイを検出しました
-steady-refresh-prompt-body = Serein は変化があったときだけ再描画するため、Serein がアクティブなウィンドウの間、G-SYNC ディスプレイがちらつくことがあります。「リフレッシュレートを固定」をオンにすると、ディスプレイのリフレッシュレートで描画してちらつきを防ぎますが、消費電力が増えます。オンにしますか？
+steady-refresh-prompt-body = Melon Discord は変化があったときだけ再描画するため、Melon Discord がアクティブなウィンドウの間、G-SYNC ディスプレイがちらつくことがあります。「リフレッシュレートを固定」をオンにすると、ディスプレイのリフレッシュレートで描画してちらつきを防ぎますが、消費電力が増えます。オンにしますか？
 steady-refresh-prompt-turn-on = オンにする
 steady-refresh-prompt-keep-off = いいえ
 steady-refresh-prompt-settings = あとで設定の { $page } > { $group } から変更できます。
 gpu-automatic = 自動
 gpu-high-performance = 高性能
 gpu-power-saving = 省電力
-gpu-automatic-description = Serein にこのウィンドウを描画できる GPU を選択させます。
+gpu-automatic-description = Melon Discord にこのウィンドウを描画できる GPU を選択させます。
 gpu-high-performance-description = 専用グラフィックス カードが利用可能な場合は、それを使用してください。
 gpu-power-saving-description = 内蔵グラフィックスを使用してバッテリーを節約します。
 direct-messages = ダイレクトメッセージ
@@ -230,7 +230,7 @@ account-menu-custom-status-editor-clear-after = 後クリア
 # Context: custom_status_editor
 account-menu-custom-status-editor-no-custom-status = カスタムステータスなし
 # Context: custom_status_editor
-account-menu-custom-status-editor-serein-clears-it = Sereinがクリアする
+account-menu-custom-status-editor-serein-clears-it = Melon Discordがクリアする
 # Context: custom_status_editor
 account-menu-custom-status-editor-status-text = ステータステキスト
 # Context: custom_status_editor
@@ -1579,7 +1579,7 @@ keybinds-show-voice-enable-global-keybinds = グローバルキーバインド�
 # Context: show_voice
 keybinds-show-voice-global-availability = グローバルな可用性
 # Context: show_voice
-keybinds-show-voice-use-voice-shortcuts-while-another-app-is-focused-when-off = 別のアプリがフォーカスされているときに音声ショートカットを使用します。オフの場合、ショートカットは Serein がフォーカスされている間のみ機能します。
+keybinds-show-voice-use-voice-shortcuts-while-another-app-is-focused-when-off = 別のアプリがフォーカスされているときに音声ショートカットを使用します。オフの場合、ショートカットは Melon Discord がフォーカスされている間のみ機能します。
 
 ## crates/ui/src/lib.rs
 # Context: account_card
@@ -1657,7 +1657,7 @@ main-restoring-checking-your-saved-login = 保存されたログイン情報を�
 # Context: restoring
 main-restoring-connecting-to-discord = Discordに接続中…
 # Context: restoring_screen
-main-restoring-screen-serein = Serein
+main-restoring-screen-serein = Melon Discord
 # Context: restoring_screen
 main-restoring-screen-use-a-different-account = 別のアカウントを使用する
 # Context: restoring_screen
@@ -1665,7 +1665,7 @@ main-restoring-screen-welcome-back = おかえりなさい
 # Context: sign_in_accounts
 main-sign-in-accounts-saved-accounts = 保存されたアカウント
 # Context: sign_in_disclosures
-main-sign-in-disclosures-about-serein = Sereinについて
+main-sign-in-disclosures-about-serein = Melon Discordについて
 # Context: sign_in_disclosures
 main-sign-in-disclosures-connect-with-this-token = このトークンで接続します
 # Context: sign_in_disclosures
@@ -1679,7 +1679,7 @@ main-sign-in-header-sign-in-with-your-discord-account-to-get-started = 始める
 # Context: sign_in_header
 main-sign-in-header-welcome-back = おかえりなさい
 # Context: sign_in_header
-main-sign-in-header-welcome-to-serein = Sereinへようこそ
+main-sign-in-header-welcome-to-serein = Melon Discordへようこそ
 # Context: sign_in_preview
 main-sign-in-status-copy-failure-details = エラーの詳細をコピー
 main-sign-in-preview-explore-the-offline-preview = オフライン プレビューを確認する
@@ -1688,7 +1688,7 @@ main-sign-in-preview-sample-conversations-no-discord-connection = 会話例。 D
 # Context: sign_in_screen
 main-sign-in-screen-independent-and-open-source-not-affiliated-with-discord = 独立したオープンソース。 Discordとは関係ありません。
 # Context: sign_in_screen
-main-sign-in-screen-serein = Serein
+main-sign-in-screen-serein = Melon Discord
 # Context: ui
 main-ui-cancel = キャンセル
 # Context: ui
@@ -2314,13 +2314,13 @@ screen-body-refresh = リフレッシュ
 # Context: body
 screen-body-screen-or-window = スクリーンまたはウィンドウ
 # Context: body
-screen-body-send-what-your-mac-plays-along-with-the-screen-serein = Mac で再生しているものを画面とともに送信します。Serein自身の通話音声は省略されています。
+screen-body-send-what-your-mac-plays-along-with-the-screen-serein = Mac で再生しているものを画面とともに送信します。Melon Discord自身の通話音声は省略されています。
 # Context: body
-screen-body-share-sound-from-other-apps-even-when-sharing-one-window = 1 つのウィンドウを共有している場合でも、他のアプリのサウンドを共有します。 Serein 自身の音声は省略されています。
+screen-body-share-sound-from-other-apps-even-when-sharing-one-window = 1 つのウィンドウを共有している場合でも、他のアプリのサウンドを共有します。 Melon Discord 自身の音声は省略されています。
 # Context: body
 screen-body-share-system-audio = システムオーディオを共有する
 # Context: body
-screen-body-share-the-shared-apps-sound-or-other-apps-for-a-screen = 共有中のアプリの音声を共有します。画面を共有する場合は他のすべてのアプリの音声を共有します。Serein 自身の音声は含まれません。
+screen-body-share-the-shared-apps-sound-or-other-apps-for-a-screen = 共有中のアプリの音声を共有します。画面を共有する場合は他のすべてのアプリの音声を共有します。Melon Discord 自身の音声は含まれません。
 # Context: body
 screen-body-show-cursor = カーソルを表示
 # Context: body
@@ -3479,7 +3479,7 @@ settings-activity-added-games = 追加済みのゲーム
 # Context: activity_settings
 settings-activity-no-games-added = 追加されたゲームはありません
 # Context: activity_settings
-settings-activity-hidden = 非表示。Serein はこのゲームを検出しません。
+settings-activity-hidden = 非表示。Melon Discord はこのゲームを検出しません。
 # Context: activity_settings
 settings-activity-detected = 自動検出
 # Context: activity_settings
@@ -3501,7 +3501,7 @@ settings-activity-click-to-rename = クリックして名前を変更
 # Context: activity_settings
 settings-activity-add-a-game = ゲームを追加
 # Context: activity_settings
-settings-activity-choose-program = 実行中のプログラムを選んでください。実行されるたびに Serein がゲームとして表示します。
+settings-activity-choose-program = 実行中のプログラムを選んでください。実行されるたびに Melon Discord がゲームとして表示します。
 # Context: activity_settings
 settings-activity-search-programs = 実行中のプログラムを検索
 # Context: activity_settings
@@ -3523,7 +3523,7 @@ settings-appearance-settings-primary-color = 原色
 # Context: appearance_settings
 settings-appearance-settings-reset = リセット
 # Context: appearance_settings
-settings-appearance-settings-restart-serein-after-changing-this-themes-can-customize-effects-while = これを変更した後、Serein を再起動します。テーマは有効になっている間、効果をカスタマイズできます。
+settings-appearance-settings-restart-serein-after-changing-this-themes-can-customize-effects-while = これを変更した後、Melon Discord を再起動します。テーマは有効になっている間、効果をカスタマイズできます。
 # Context: appearance_settings
 settings-appearance-settings-the-active-theme-brings-its-own-accent-it-takes-over = アクティブなテーマが独自のアクセントをもたらします。テーマの使用中はそれが引き継がれます。
 # Context: appearance_settings
@@ -3560,11 +3560,11 @@ settings-storage-page-clear-cache = キャッシュをクリアする
 # Context: storage_page
 settings-storage-page-local-storage = ローカルストレージ
 # Context: storage_page
-settings-storage-page-messages-and-drafts-are-cached-on-this-device-inside-bounded = メッセージと下書きは、このデバイス上の制限されたアカウント分離ファイル内にキャッシュされます。キャッシュ データは Serein によって暗号化されません。保存されたログイン トークンは OS 資格情報ストアを使用します。
+settings-storage-page-messages-and-drafts-are-cached-on-this-device-inside-bounded = メッセージと下書きは、このデバイス上の制限されたアカウント分離ファイル内にキャッシュされます。キャッシュ データは Melon Discord によって暗号化されません。保存されたログイン トークンは OS 資格情報ストアを使用します。
 # Context: storage_page
 settings-storage-page-removes-cached-messages-and-media-drafts-and-your-login-stay = キャッシュされたメッセージとメディアを削除します。下書きとログインはそのまま残ります。
 # Context: storage_page
-settings-storage-page-serein-does-not-collect-telemetry-or-upload-diagnostics-discord-retains = Serein はテレメトリを収集したり、診断をアップロードしたりしません。 Discord は、独自のポリシーに従ってサービス側のデータを保持します。
+settings-storage-page-serein-does-not-collect-telemetry-or-upload-diagnostics-discord-retains = Melon Discord はテレメトリを収集したり、診断をアップロードしたりしません。 Discord は、独自のポリシーに従ってサービス側のデータを保持します。
 # Context: storage_page
 settings-storage-page-your-privacy = あなたのプライバシー
 # Context: cosmetic_settings
@@ -4016,7 +4016,7 @@ updates-update-settings-could-not-load-or-save-update-preferences-changes-may-no
 # Context: update_settings
 updates-update-settings-download-update = アップデートをダウンロード
 # Context: update_settings
-updates-update-settings-download-updates-in-the-background-restart-when-you-are-ready = バックグラウンドでアップデートをダウンロードします。準備ができたら再起動します。 Serein は起動時と、これがオフの場合でも定期的にチェックします。
+updates-update-settings-download-updates-in-the-background-restart-when-you-are-ready = バックグラウンドでアップデートをダウンロードします。準備ができたら再起動します。 Melon Discord は起動時と、これがオフの場合でも定期的にチェックします。
 # Context: update_settings
 updates-update-settings-early-builds-with-the-newest-changes-nightly-releases-can-be = 最新の変更を加えた初期のビルド。夜間リリースは信頼性が低くなる可能性があります。
 # Context: update_settings
@@ -4042,7 +4042,7 @@ updates-update-settings-release-channel = リリースチャンネル
 # Context: update_settings
 updates-update-settings-restart-to-update = 更新するには再起動してください
 # Context: update_settings
-updates-update-settings-serein-was-installed-via-your-distribution-run-this-in-a = Serein はディストリビューション経由でインストールされました。ターミナルでこれを実行して更新します。
+updates-update-settings-serein-was-installed-via-your-distribution-run-this-in-a = Melon Discord はディストリビューション経由でインストールされました。ターミナルでこれを実行して更新します。
 # Context: update_settings
 updates-update-settings-save-diagnostics = 診断を保存
 # Context: update_settings
@@ -4064,7 +4064,7 @@ updates-update-settings-log-warnings = エラーと警告
 # Context: update_settings
 updates-update-settings-open-folder = フォルダーを開く
 # Context: update_settings
-updates-update-settings-the-log-folder-could-not-be-written = ログフォルダーに書き込めませんでした。Serein のデータフォルダーを確認して、もう一度お試しください。
+updates-update-settings-the-log-folder-could-not-be-written = ログフォルダーに書き込めませんでした。Melon Discord のデータフォルダーを確認して、もう一度お試しください。
 # Context: update_settings
 updates-update-settings-timings-stages-and-failures-in-one-local-file-no-account-channel-or = タイミング、段階、失敗を 1 つのローカルログファイルに記録します。アカウント、チャンネル、メッセージ、認証情報は書き込まれず、どこにも送信されません。
 # Context: update_log
@@ -4132,7 +4132,7 @@ verification-show-verification-required = 要検証
 # Context: show
 verification-show-verify = 確認する
 # Context: show
-verification-show-safer-in-the-official-discord-app = この確認は公式のDiscordアプリで行う方が安全です。Sereinで確認を完了すると、Discordが新しいアカウントに電話番号の認証を求めることがあります。
+verification-show-safer-in-the-official-discord-app = この確認は公式のDiscordアプリで行う方が安全です。Melon Discordで確認を完了すると、Discordが新しいアカウントに電話番号の認証を求めることがあります。
 # Context: show
 verification-show-open-discord = Discordを開く
 
@@ -4519,7 +4519,7 @@ onboarding-rules-heading = サーバールール
 # Context: rules
 onboarding-rules-review = チャットする前に、モデレーターがこれらの回答を確認します。
 # Context: field
-onboarding-field-unsupported = このサーバーには Serein がまだ表示できない質問があります。Discord アプリで参加を完了してください。
+onboarding-field-unsupported = このサーバーには Melon Discord がまだ表示できない質問があります。Discord アプリで参加を完了してください。
 # Context: field
 onboarding-field-agree = ルールを読み、同意します
 
@@ -4667,7 +4667,7 @@ reading-double-click-reaction = ダブルクリックでリアクション
 
 ## crates/platform/src/app_menu.rs
 # Context: macos_menu_bar
-app-menu-about = Sereinについて
+app-menu-about = Melon Discordについて
 # Context: macos_menu_bar
 app-menu-updates = アップデートを確認…
 # Context: macos_menu_bar
@@ -4675,13 +4675,13 @@ app-menu-settings = 設定…
 # Context: macos_menu_bar
 app-menu-services = サービス
 # Context: macos_menu_bar
-app-menu-hide = Sereinを非表示
+app-menu-hide = Melon Discordを非表示
 # Context: macos_menu_bar
 app-menu-hide-others = ほかを非表示
 # Context: macos_menu_bar
 app-menu-show-all = すべてを表示
 # Context: macos_menu_bar
-app-menu-quit = Sereinを終了
+app-menu-quit = Melon Discordを終了
 # Context: macos_menu_bar
 app-menu-file = ファイル
 # Context: macos_menu_bar
@@ -4723,7 +4723,7 @@ app-menu-bring-all-to-front = すべてを手前に移動
 # Context: macos_menu_bar
 app-menu-help = ヘルプ
 # Context: macos_menu_bar
-app-menu-github = GitHubのSerein
+app-menu-github = GitHubのMelon Discord
 # Context: macos_menu_bar
 app-menu-report-issue = 問題を報告…
 
@@ -4996,9 +4996,9 @@ network-mode-system-description = 環境変数 HTTP_PROXY、HTTPS_PROXY、ALL_PR
 network-mode-auto = 自動
 network-mode-auto-description = 起動時に直接接続、DPI 回避、実行中の Cloudflare WARP プロキシの順に試します。
 network-mode-dpi = DPI 回避
-network-mode-dpi-description = TLS ClientHello を分割し、HTTPS で名前解決します。Serein 内だけで動作し、ドライバーや管理者権限は不要です。
+network-mode-dpi-description = TLS ClientHello を分割し、HTTPS で名前解決します。Melon Discord 内だけで動作し、ドライバーや管理者権限は不要です。
 network-mode-warp = Cloudflare WARP
-network-mode-warp-description = WARP のローカルプロキシモードを使用します。WARP のプロキシモードはご自身で設定してください。Serein が変更することはありません。
+network-mode-warp-description = WARP のローカルプロキシモードを使用します。WARP のプロキシモードはご自身で設定してください。Melon Discord が変更することはありません。
 network-mode-custom = カスタムプロキシ
 network-mode-custom-description = SOCKS5 または HTTP(S) プロキシを使用します。
 network-auto-group = 自動チェック
@@ -5009,7 +5009,7 @@ network-probe-checking = Discord への接続方法を確認しています…
 network-probe-direct = 直接接続しました。
 network-probe-dpi = DPI 回避で接続しました（{ $size } B のフラグメント）。
 network-probe-warp = Cloudflare WARP 経由で接続しました。
-network-probe-failed = 確認ではどの経路でも Discord に接続できませんでした。Serein はそれまでの経路を使い続けます（なければ「直接」）。
+network-probe-failed = 確認ではどの経路でも Discord に接続できませんでした。Melon Discord はそれまでの経路を使い続けます（なければ「直接」）。
 network-dpi-group = DPI 回避
 network-dpi-split = TLS ClientHello を分割
 network-dpi-split-description = 最初の TLS ハンドシェイクを 2 つのレコードと TCP セグメントに分けて送信します。一部の SNI フィルターを回避できる場合がありますが、サーバー名は隠せません。
@@ -5038,7 +5038,7 @@ network-auth-busy = 現在の認証情報の変更が完了するまでお待ち
 network-auth-invalid = ユーザー名はコロンを含まない 1〜256 バイト、パスワードは 1024 バイト以内にしてください。制御文字は使用できません。SOCKS5 ではそれぞれ 255 バイトまでで、パスワードが必須です。
 network-apply = 適用
 network-revert = 元に戻す
-network-isolation-note = この経路を使うのは Serein 自身の接続だけです。他のアプリやシステムのネットワーク設定は変更されません。音声とビデオのメディアは引き続き直接 UDP で送受信されます。
+network-isolation-note = この経路を使うのは Melon Discord 自身の接続だけです。他のアプリやシステムのネットワーク設定は変更されません。音声とビデオのメディアは引き続き直接 UDP で送受信されます。
 network-error-too-long = アドレスが長すぎます。
 network-error-chunk = フラグメントサイズは 1〜64 バイトにしてください。
 network-error-proxy-missing = プロキシアドレスを入力してください。
@@ -5047,7 +5047,7 @@ network-error-proxy-scheme = socks5://、socks5h://、http://、https:// のい�
 network-error-proxy-port = ポートは 1〜65535 にしてください。
 network-error-doh = DNS over HTTPS サーバーは https:// で始まる必要があります。
 network-error-saved = 保存されたネットワーク設定が無効です。新しい設定を適用するまで Discord へのリクエストは一時停止されます。
-network-error-relay = Serein のローカルプロキシリレーを開始できず、再試行しています。開始されるまで Discord へのリクエストは失敗します。リレーなしで接続するには「直接」を選択してください。
+network-error-relay = Melon Discord のローカルプロキシリレーを開始できず、再試行しています。開始されるまで Discord へのリクエストは失敗します。リレーなしで接続するには「直接」を選択してください。
 network-captcha-unavailable = ネットワーク経路がまだ使用できないため、認証ページを開きませんでした。「ネットワーク」設定を確認してから、もう一度お試しください。
 # Context: folded_messages
 timeline-folded-blocked-messages = ブロックしたメッセージ{ $count }件
@@ -5061,7 +5061,7 @@ timeline-folded-messages-hide = メッセージを非表示
 ## Additional localized messages
 general-hide-title-bar-driver-required = WindowsでIntelのOpenGLを使用する場合、ウィンドウの内容を枠に合わせるために必要です。
 general-graphics-api = グラフィックスAPI
-general-graphics-api-description = Sereinの再起動後に適用されます。選択したAPIで描画できない場合は、自動選択に切り替わります。
+general-graphics-api-description = Melon Discordの再起動後に適用されます。選択したAPIで描画できない場合は、自動選択に切り替わります。
 general-graphics-api-env-override = 今回の起動では環境変数 WGPU_BACKEND がAPIを指定しています。この設定を使用するには環境変数による上書きを解除してください。
 archives-show-no-older-thread-matches-this-search = 検索条件に一致する古いスレッドはありません。
 attachments-viewer-zoom-in = 拡大
@@ -5228,7 +5228,7 @@ public-upload-host-catbox = 最大200 MB（GIFは20 MB） · 2年間アクセス
 public-upload-host-litterbox = 最大1 GB · 一時保存（72時間後に削除）
 public-upload-over-limit = { $size } · Discordのアップロード上限（{ $limit }）を超えています
 public-upload-uploading = { $host } にアップロード中 · { $sent } / { $total }
-public-upload-privacy = リンクを知っている人は誰でもこのファイルを開けます。ファイルはメタデータも含めて変更せずにDiscord外部へアップロードされ、後からSereinで削除することはできません。
+public-upload-privacy = リンクを知っている人は誰でもこのファイルを開けます。ファイルはメタデータも含めて変更せずにDiscord外部へアップロードされ、後からMelon Discordで削除することはできません。
 public-upload-review = まだメッセージは送信されていません。リンクを下書きに追加するかコピーし、ご自身で送信してください。
 public-upload-return = リンクを追加するには元の会話に戻ってください。
 public-upload-preparing = 公開アップロードを準備中…
@@ -5286,9 +5286,9 @@ typing-badge-typing = 入力中…
 setup-appearance-title = 外観をカスタマイズ
 setup-appearance-body = 選んだテーマや色はすぐに反映されます
 setup-window-title = ウィンドウの透過
-setup-window-body = Sereinのパネルの背後にデスクトップを表示します
+setup-window-body = Melon Discordのパネルの背後にデスクトップを表示します
 setup-window-transparency-description = 有効なときは、テーマで効果を調整できます。
-setup-window-restart = 透過の有効・無効を切り替えるにはSereinの再起動が必要です。設定は今すぐ保存されます。
+setup-window-restart = 透過の有効・無効を切り替えるにはMelon Discordの再起動が必要です。設定は今すぐ保存されます。
 setup-desktop-title = デスクトップ設定
 setup-desktop-body = 自動起動、タイトルバー、システムトレイの設定
 setup-profiles-title = プロフィールの装飾
@@ -5375,8 +5375,8 @@ native-login-qr-not-me = 自分ではない場合はやり直す
 native-login-settings = 設定
 native-login-more-token = セッショントークン
 native-login-more-web = Webログイン
-native-login-token-detail = 別のSerein環境などで取得済みのセッショントークンを貼り付けてください。
-native-login-about-risk = Sereinのような非公式クライアントの利用にはDiscordアカウントへのリスクがあります。
+native-login-token-detail = 別のMelon Discord環境などで取得済みのセッショントークンを貼り付けてください。
+native-login-about-risk = Melon Discordのような非公式クライアントの利用にはDiscordアカウントへのリスクがあります。
 native-login-about-storage = メッセージや下書きはこのデバイスにキャッシュされます。ログイン情報はOSの資格情報ストアに保存されます。
 native-login-web-detail = Discordのログインページを一時ウィンドウで開きます。セキュリティキーやパスキーを利用する場合に必要です。
 native-login-web-open = Discordのログインページを開く

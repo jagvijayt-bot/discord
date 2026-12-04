@@ -19,6 +19,10 @@ mod delta;
 mod install;
 
 const RELEASES: &str = "https://api.github.com/repos/ViceVerse-cz/Serein/releases";
+/// The upstream updater must never install a Serein release over Melon Discord. Updates for
+/// this personal build are produced locally; the network check stays off until a Melon
+/// release channel exists.
+const UPDATES_ENABLED: bool = false;
 const MAX_METADATA: usize = 2 * 1024 * 1024;
 const MAX_DOWNLOAD: u64 = 512 * 1024 * 1024;
 const CHECK_INTERVAL: Duration = Duration::from_secs(60 * 60);
@@ -147,6 +151,17 @@ impl Updater {
 			view.busy = false;
 			view.progress = None;
 			view.supported = true;
+			return false;
+		}
+		if !UPDATES_ENABLED {
+			view.supported = false;
+			view.busy = false;
+			view.available = false;
+			view.ready = false;
+			view.progress = None;
+			view.status =
+				"Melon Discord updates are built locally. The upstream Serein updater is disabled."
+					.into();
 			return false;
 		}
 		let supported = (cfg!(any(target_os = "macos", windows)) && !install::nix_session())

@@ -796,7 +796,7 @@ mod tests {
 		let settings = Settings {
 			enabled: false,
 			languages: vec!["ro_RO".into(), "../bad".into()],
-			words: ["Serein".to_owned()].into(),
+			words: ["Melon Discord".to_owned()].into(),
 			excluded: ["en_US".to_owned(), "../bad".to_owned()].into(),
 		};
 		write(&root, &settings);
@@ -804,7 +804,7 @@ mod tests {
 		std::fs::remove_dir_all(&root).unwrap();
 		assert!(!read.enabled);
 		assert_eq!(read.languages, ["ro_RO"]);
-		assert!(read.words.contains("Serein"));
+		assert!(read.words.contains("Melon Discord"));
 		assert_eq!(read.excluded, ["en_US".to_owned()].into());
 	}
 }

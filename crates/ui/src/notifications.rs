@@ -339,18 +339,8 @@ impl MessagingUi {
 					rail_motion(ui),
 					egui::emath::easing::cubic_out,
 				);
-				let radius = egui::lerp(16.0..=11.0, lit).round() as u8;
-				ui.painter().rect_filled(
-					rect,
-					radius,
-					colors.raised.lerp_to_gamma(colors.accent, lit),
-				);
-				crate::icons::paint(
-					ui.painter(),
-					crate::icons::Icon::Serein,
-					rect.shrink(9.0),
-					colors.text.lerp_to_gamma(colors.accent_text, lit),
-				);
+				let _radius = egui::lerp(16.0..=11.0, lit).round() as u8;
+				crate::icons::paint_brand(ui.painter(), rect.shrink(2.0));
 				rail_indicator(ui, response.id, rect, home, hovered, false);
 				let (friends, messages) = if crate::interface_tweaks::on(
 					ui.ctx(),

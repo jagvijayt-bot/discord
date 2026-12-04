@@ -43,6 +43,7 @@ impl Desktop {
 		self.uploads.cancel();
 		self.uploads.forget_parked();
 		self.login = None;
+		self.login_window_size = None;
 		self.native.close();
 		self.messaging.close_settings();
 		self.state.interrupt_gif_favorites();
@@ -184,6 +185,7 @@ impl Desktop {
 		let was_demo = self.state.demo;
 		self.clear_avatars(ctx);
 		self.login = None;
+		self.login_window_size = None;
 		self.native.close();
 		self.connection = None;
 		self.pending_save = None;
@@ -732,8 +734,9 @@ impl Desktop {
 			Ok(login) => {
 				self.login = Some(login);
 				// Wry's child view can make the host window collapse to its minimum on
-				// macOS 26. Put the window back where it was; the webview resizes to it
-				// on the next frame.
+				// macOS 26. Remember the pre-login size; the frame loop re-asserts it if
+				// the collapse happens after the page loads.
+				self.login_window_size = Some(before);
 				let _ = self.window.request_inner_size(before);
 				self.state.auth = AuthState::Authenticating;
 				self.state.status = "Waiting for Discord login";
@@ -1260,14 +1263,6 @@ fn settings_button(ui: &mut egui::Ui, hint: &str, update: bool) -> egui::Respons
 
 /// The Serein mark on a solid accent tile; one shape at every size, no halo.
 fn app_mark(ui: &mut egui::Ui, size: f32) {
-	let p = ui::design::palette(ui);
 	let (mark, _) = ui.allocate_exact_size(egui::Vec2::splat(size), egui::Sense::hover());
-	ui.painter()
-		.rect_filled(mark, (size * 0.25).round() as u8, p.accent);
-	ui::icons::paint(
-		ui.painter(),
-		ui::icons::Icon::Serein,
-		mark.shrink(size * 0.24),
-		p.accent_text,
-	);
+	ui::icons::paint_brand(ui.painter(), mark);
 }

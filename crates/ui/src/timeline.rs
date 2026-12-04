@@ -4034,6 +4034,26 @@ impl TimelineView {
 																..Default::default()
 															},
 														);
+														// Vencord ReplyTimestamp: the replied message's
+														// time, or its date when it is another day.
+														let reply_at = timestamp(original.id);
+														let base_at = timestamp(message.id);
+														let stamp = if reply_at.date()
+															== base_at.date()
+														{
+															crate::local_time::clock(reply_at)
+														} else {
+															crate::local_time::header(reply_at)
+														};
+														preview.append(
+															&format!("[{stamp}] "),
+															0.0,
+															egui::TextFormat {
+																font_id: egui::FontId::proportional(13.0),
+																color: colors.muted,
+																..Default::default()
+															},
+														);
 														if crate::embeds::has_spoilers(original) {
 															preview.append(
 																"Spoiler",
