@@ -13,8 +13,8 @@ Status values are deliberately strict: `Verified` means the real app was exercis
 | App icon / tray mark | Applied | `MelonDiscord.icns`; `melon-tray.png` menu-bar template; colour mark in sign-in/loading |
 | Web login page | Verified | WKWebView loaded `https://discord.com/login`; Discord page rendered |
 | Web login handoff | Verified | `token received` logged; temp account reached the app |
-| Login across restart | In progress | stable `ddkfi` signature; Keychain service `shop.melondev.melondiscord`; agent verifying no Mac-password prompt |
-| Window sizing | In progress | current app at 1120×760; webview collapse fix being hardened |
+| Login across restart | Implemented, live restart pending | build uses `local-file-login` (private 0600 file, no Keychain); unit test `opted_in_private_file_login_never_touches_the_keychain` passes; one live login still needed |
+| Window sizing | Verified | AppKit 1120×760; saved collapsed sizes replaced; regression test `a_collapsed_saved_size_restores_the_default_instead_of_replaying_it` passes |
 | Native email/password | Existing, unverified live | native form, MFA and captcha paths exist |
 | QR sign-in | Blocked (Discord) | ticket exchange `400` captcha then `404` code `20042`; external clients report the same |
 | Multiple accounts | Existing (serial) | account roster and switching exist; one active gateway at a time |
@@ -23,7 +23,7 @@ Status values are deliberately strict: `Verified` means the real app was exercis
 | Vencord/Equicord inventory | Verified (static) | 377 entries; 33 existing equivalents, 13 partial, 2 implemented |
 | CharacterCounter | Implemented | composer count with threshold colours; UI suite passes |
 | ReplyTimestamp | Implemented | `[HH:MM]` / date on reply previews; focused UI test passes |
-| Platform indicators | Existing (partial) | mobile, desktop and web glyphs in presence badge; VR/multi-icon missing |
+| Platform indicators | Implemented | phone/monitor/globe badge with priority and geometry tests; 24 profile tests pass |
 | Voice/video | Existing, unverified live | code paths and docs present; call timer exists |
 | Spotify | Presence only | playback controls need a verified token scope |
 | Notifications | Existing, branded | native notification path title now Melon Discord |

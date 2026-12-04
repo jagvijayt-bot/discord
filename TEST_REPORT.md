@@ -79,16 +79,20 @@ code. QR is not the primary sign-in path.
 
 ## Automated tests
 
-Not run yet. Planned before the auth commit:
+Passed on 2026-12-04:
 
-```sh
-cargo fmt --all -- --check
-cargo clippy --workspace --all-targets --locked -- -D warnings
-cargo test --locked -p discord-api -p discord-gateway
-node tests/login-handoff.cjs
-```
+| Command | Result |
+|---|---|
+| `cargo test -p discord-api -p discord-gateway` | 70 passed |
+| `node tests/login-handoff.cjs` | passed (incl. localStorage handoff) |
+| `cargo test -p ui --lib` | 629 passed, 4 ignored |
+| `cargo test -p ui --lib profiles` | 24 passed |
+| `cargo test -p platform opted_in_private_file_login_never_touches_the_keychain` | 1 passed |
+| `RUSTFLAGS="-L native=…/swift/macosx" cargo test -p serein --bin serein a_collapsed_saved_size` | 1 passed |
+| `scripts/build-melon.sh --open` | build, bundle, `ddkfi` sign and strict verify passed |
 
-The full `cargo xtask check` has not been run on this machine.
+Not run: full `cargo xtask check`, release packaging, a live login in the final
+`local-file-login` build, and a restart after that login.
 
 ## Limitations
 
