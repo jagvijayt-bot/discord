@@ -45,6 +45,13 @@ mod login_linux;
 #[cfg(target_os = "linux")]
 pub use login_linux::LoginView;
 
+// The private-file login store is a local development tradeoff. Refuse to compile it
+// into a release build so a packaged app cannot silently ship plaintext credentials.
+#[cfg(all(feature = "local-file-login", not(debug_assertions)))]
+compile_error!(
+	"local-file-login is for local debug builds only; do not enable it for a release or packaged build"
+);
+
 /// Logical height of the native header the desktop app draws above the login webview.
 pub const LOGIN_HEADER_HEIGHT: f32 = 56.0;
 const SERVICE: &str = "shop.melondev.melondiscord";
@@ -215,7 +222,7 @@ pub(crate) fn ensure_webkit_locale() -> Result<(), &'static str> {
 		|| std::env::var_os("FLATPAK_ID").is_some();
 	if flatpak && !gtk4::glib::charset().0 {
 		return Err(
-			"Serein Flatpak login/verification requires a UTF-8 locale. Repair runtime languages and restart Serein; see Flatpak troubleshooting.",
+			"Melon Discord Flatpak login/verification requires a UTF-8 locale. Repair runtime languages and restart Melon Discord; see Flatpak troubleshooting.",
 		);
 	}
 	Ok(())
@@ -291,7 +298,8 @@ mod flatpak_locale_tests {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Saved {
 	CredentialStore,
-	/// No OS credential store exists, so the login went to a private file instead.
+	/// The login went to a bounded private file: either no OS credential store exists or
+	/// this build explicitly opted into file storage.
 	Plaintext,
 }
 /// The entry restored on launch. Switching accounts rewrites it from the per-account entry.
@@ -323,29 +331,69 @@ pub fn forget_account_session(account: model::Id) -> Result<(), CredentialError>
 /// A fallback file is authoritative until a confirmed OS save removes it. A marker
 /// remains after deletion to prevent an older (or late) keyring write restoring it.
 fn load_login(name: &str) -> Result<Option<SessionSecret>, CredentialError> {
-	if let Some(directory) = plaintext_login::configuration() {
-		if let Some(secret) = plaintext_login::load(&directory, name)? {
+	let directory = plaintext_login::configuration();
+	load_login_with(
+		directory.as_deref(),
+		name,
+		file_login(),
+		login_keyring::load,
+	)
+}
+/// An explicit build-time opt-in, never a reaction to a keychain failure. A self-signed
+/// macOS build has no Team ID, so the file-keychain partition list pins each build's
+/// cdhash and asks for the login password again after every rebuild. This mode keeps the
+/// login in the bounded private-file store instead and never reads the OS keychain.
+fn file_login() -> bool {
+	cfg!(feature = "local-file-login")
+}
+fn load_login_with(
+	directory: Option<&std::path::Path>,
+	name: &str,
+	file_login: bool,
+	keyring: impl FnOnce(&str) -> Result<Option<SessionSecret>, CredentialError>,
+) -> Result<Option<SessionSecret>, CredentialError> {
+	if let Some(directory) = directory {
+		if let Some(secret) = plaintext_login::load(directory, name)? {
 			return Ok(Some(secret));
 		}
-		if plaintext_login::keyring_stale(&directory, name)? {
+		if file_login {
+			// A missing file is a missing login, not a reason to touch a keychain the
+			// owner opted out of.
 			return Ok(None);
 		}
+		if plaintext_login::keyring_stale(directory, name)? {
+			return Ok(None);
+		}
+	} else if file_login {
+		// Nowhere to keep the opted-in private file. Report the missing store instead of
+		// silently using the keychain.
+		return Err(CredentialError::NoStore);
 	}
-	login_keyring::load(name)
+	keyring(name)
 }
 /// Plain files are only a fallback for systems with no OS keyring at all. A keyring that
 /// exists but is locked or refuses the write keeps the login out of plain files.
 fn save_login(name: &str, secret: &SessionSecret) -> Result<Saved, CredentialError> {
-	save_login_with(plaintext_login::configuration(), name, secret, || {
-		login_keyring::save(name, secret)
-	})
+	save_login_with(
+		plaintext_login::configuration(),
+		name,
+		secret,
+		file_login(),
+		|| login_keyring::save(name, secret),
+	)
 }
 fn save_login_with(
 	directory: Option<std::path::PathBuf>,
 	name: &str,
 	secret: &SessionSecret,
+	file_login: bool,
 	keyring: impl FnOnce() -> Result<(), CredentialError>,
 ) -> Result<Saved, CredentialError> {
+	if file_login {
+		let directory = directory.ok_or(CredentialError::NoStore)?;
+		plaintext_login::save(&directory, name, secret)?;
+		return Ok(Saved::Plaintext);
+	}
 	// Fence the entry and retire any fallback before native IO: until the keyring confirms the
 	// new token, neither an older keyring entry nor an older plain file may restore. The new
 	// token reaches a plain file only once no store is confirmed.
@@ -369,14 +417,30 @@ fn save_login_with(
 	}
 }
 fn forget_login(name: &str) -> Result<(), CredentialError> {
-	let directory = plaintext_login::configuration();
-	// Fence even a late default-backend save before attempting native deletion. An
-	// unavailable/full native queue must never resurrect a logged-out launch entry.
+	forget_login_with(plaintext_login::configuration(), name, file_login(), || {
+		login_keyring::forget(name)
+	})
+}
+fn forget_login_with(
+	directory: Option<std::path::PathBuf>,
+	name: &str,
+	file_login: bool,
+	keyring: impl FnOnce() -> Result<(), CredentialError>,
+) -> Result<(), CredentialError> {
+	if file_login {
+		let directory = directory.ok_or(CredentialError::NoStore)?;
+		// Remove the private file, but keep the stale marker: an older keychain item
+		// must not restore if a later build uses the keychain again. The marker holds
+		// no token and is cleared by a confirmed keychain save or deletion.
+		plaintext_login::mark_stale(&directory, name)?;
+		plaintext_login::forget(&directory, name)?;
+		return Ok(());
+	}
 	let local = directory.as_ref().map_or(Ok(()), |directory| {
 		plaintext_login::mark_stale(directory, name)?;
 		plaintext_login::forget(directory, name)
 	});
-	let stored = login_keyring::forget(name);
+	let stored = keyring();
 	local?;
 	// Forgotten roster slots can be released when no OS store exists. The launch
 	// marker stays until confirmed deletion, preventing wrong-account restoration.
@@ -654,7 +718,7 @@ mod tests {
 		let directory = root.path().join("login");
 		let secret = SessionSecret::from_owner_input("SYNTHETIC_SAVED_LOGIN".into()).unwrap();
 		let save = |keyring: Result<(), CredentialError>| {
-			save_login_with(Some(directory.clone()), ACCOUNT, &secret, || keyring)
+			save_login_with(Some(directory.clone()), ACCOUNT, &secret, false, || keyring)
 		};
 		// A keyring that exists but is locked or refuses the write never gets a plain file,
 		// and its older entry must not restore once it recovers.
@@ -693,6 +757,62 @@ mod tests {
 				.is_none()
 		);
 		assert!(!plaintext_login::keyring_stale(&directory, ACCOUNT).unwrap());
+	}
+	#[test]
+	fn opted_in_private_file_login_never_touches_the_keychain() {
+		use std::cell::Cell;
+		let root = tempfile::tempdir().unwrap();
+		let directory = root.path().join("login");
+		let secret = SessionSecret::from_owner_input("SYNTHETIC_SAVED_LOGIN".into()).unwrap();
+		let keyring_called = Cell::new(false);
+		let keyring = || -> Result<(), CredentialError> {
+			keyring_called.set(true);
+			Ok(())
+		};
+		assert_eq!(
+			save_login_with(Some(directory.clone()), ACCOUNT, &secret, true, keyring),
+			Ok(Saved::Plaintext)
+		);
+		assert!(!keyring_called.get());
+		let load = load_login_with(Some(directory.as_path()), ACCOUNT, true, |_| {
+			keyring_called.set(true);
+			Ok(None)
+		})
+		.unwrap()
+		.unwrap();
+		assert_eq!(load.expose(), secret.expose());
+		assert!(!keyring_called.get());
+		forget_login_with(Some(directory.clone()), ACCOUNT, true, || {
+			keyring_called.set(true);
+			Ok(())
+		})
+		.unwrap();
+		assert!(!keyring_called.get());
+		assert!(
+			plaintext_login::load(&directory, ACCOUNT)
+				.unwrap()
+				.is_none()
+		);
+		// The marker stays so a later keychain build cannot restore the old item.
+		assert!(plaintext_login::keyring_stale(&directory, ACCOUNT).unwrap());
+		// Without a data directory the opted-in build reports the missing store; it never
+		// silently falls back to a keychain the owner excluded.
+		assert_eq!(
+			save_login_with(None, ACCOUNT, &secret, true, || {
+				keyring_called.set(true);
+				Ok(())
+			}),
+			Err(CredentialError::NoStore)
+		);
+		assert_eq!(
+			load_login_with(None, ACCOUNT, true, |_| {
+				keyring_called.set(true);
+				Ok(None)
+			})
+			.err(),
+			Some(CredentialError::NoStore)
+		);
+		assert!(!keyring_called.get());
 	}
 	#[test]
 	fn handoff_accepts_only_our_discord_origin() {

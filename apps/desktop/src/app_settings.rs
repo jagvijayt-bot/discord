@@ -3,6 +3,64 @@ use local_store::AppPreferences;
 pub const MIN_WINDOW_SIZE: [u32; 2] = [600, 520];
 pub const DEFAULT_WINDOW_SIZE: [u32; 2] = [1120, 760];
 
+/// Whether a logical size is one the user can actually resize the window to. A smaller size is
+/// a collapsed or interrupted window, not a placement to restore or save.
+pub fn window_size_is_usable(size: [u32; 2]) -> bool {
+	size[0] >= MIN_WINDOW_SIZE[0] && size[1] >= MIN_WINDOW_SIZE[1]
+}
+
+/// A saved placement must never replay a collapse: a webview that shrank the window, or a
+/// window manager that reported a thumbnail-sized inner rectangle, leaves a size below the
+/// app's minimum. Replace only that size, keeping the position and maximized state.
+pub fn saved_window_geometry(geometry: local_store::WindowGeometry) -> local_store::WindowGeometry {
+	if window_size_is_usable(geometry.size) {
+		geometry
+	} else {
+		local_store::WindowGeometry {
+			size: DEFAULT_WINDOW_SIZE,
+			..geometry
+		}
+	}
+}
+
+/// The smallest inner size the window can currently have, in physical pixels. The monitor can
+/// be smaller than the usual minimum, so this uses the same clamp as the minimum update.
+pub fn minimum_inner_size(window: &winit::window::Window) -> winit::dpi::PhysicalSize<u32> {
+	let scale = window.scale_factor();
+	let inner = window.inner_size();
+	let outer = window.outer_size();
+	let frame = [
+		outer.width.saturating_sub(inner.width),
+		outer.height.saturating_sub(inner.height),
+	];
+	let fallback = winit::dpi::LogicalSize::new(MIN_WINDOW_SIZE[0], MIN_WINDOW_SIZE[1])
+		.to_physical::<u32>(scale);
+	let Some(monitor) = window.current_monitor() else {
+		return fallback;
+	};
+	let available = monitor.size();
+	if available.width == 0 || available.height == 0 {
+		return fallback;
+	}
+	window_minimum(available, frame, scale)
+}
+
+/// Requests the saved inner size only while the platform has the window below the smallest
+/// size a user could resize it to. At or above that size the window belongs to the user, so a
+/// deliberate resize is never undone. Returns whether a restore was requested.
+pub fn restore_collapsed_window(
+	window: &winit::window::Window,
+	target: winit::dpi::LogicalSize<u32>,
+) -> bool {
+	let minimum = minimum_inner_size(window);
+	let size = window.inner_size();
+	if size.width >= minimum.width && size.height >= minimum.height {
+		return false;
+	}
+	let _ = window.request_inner_size(target);
+	true
+}
+
 #[derive(Default)]
 pub struct Settings {
 	pub current: AppPreferences,
@@ -172,6 +230,7 @@ pub fn restore_window_geometry(
 	window: &winit::window::Window,
 	geometry: local_store::WindowGeometry,
 ) {
+	let geometry = saved_window_geometry(geometry);
 	let saved_monitor = geometry.position.and_then(|position| {
 		window.available_monitors().find(|monitor| {
 			let origin = monitor.position();
@@ -214,13 +273,6 @@ pub fn restore_window_geometry(
 	let requested = winit::dpi::LogicalSize::new(geometry.size[0], geometry.size[1])
 		.to_physical::<u32>(scale_factor);
 	let minimum = window_minimum(available, frame, scale_factor);
-	eprintln!(
-		"[melon-window] saved={:?} scale={scale_factor} requested={:?} minimum={:?} current={:?}",
-		geometry.size,
-		requested,
-		minimum,
-		window.inner_size()
-	);
 	let position = position.or_else(|| {
 		window
 			.outer_position()
@@ -889,6 +941,28 @@ mod tests {
 			Some(winit::dpi::PhysicalSize::new(660, 572))
 		);
 		assert_eq!(applied, Some(winit::dpi::PhysicalSize::new(660, 572)));
+	}
+
+	#[test]
+	fn a_collapsed_saved_size_restores_the_default_instead_of_replaying_it() {
+		let collapsed = local_store::WindowGeometry {
+			size: [124, 149],
+			position: Some([16, 168]),
+			maximized: false,
+		};
+		assert_eq!(
+			saved_window_geometry(collapsed),
+			local_store::WindowGeometry {
+				size: DEFAULT_WINDOW_SIZE,
+				..collapsed
+			}
+		);
+		let normal = local_store::WindowGeometry {
+			size: [1120, 760],
+			position: Some([100, 100]),
+			maximized: true,
+		};
+		assert_eq!(saved_window_geometry(normal), normal);
 	}
 
 	#[test]

@@ -729,7 +729,26 @@ impl Desktop {
 		self.native.close();
 		self.credential_status = "";
 		let wake = ctx.clone();
-		let before = self.window.inner_size();
+		let scale = self.window.scale_factor();
+		let current = self.window.inner_size().to_logical::<u32>(scale);
+		// Never adopt a collapsed size as the target. If the window is already below the
+		// minimum, the saved or default size is the user's placement.
+		let before = if crate::app_settings::window_size_is_usable([current.width, current.height])
+		{
+			current
+		} else {
+			self.app_settings
+				.current
+				.window_geometry
+				.map(crate::app_settings::saved_window_geometry)
+				.map(|geometry| winit::dpi::LogicalSize::new(geometry.size[0], geometry.size[1]))
+				.unwrap_or_else(|| {
+					winit::dpi::LogicalSize::new(
+						crate::app_settings::DEFAULT_WINDOW_SIZE[0],
+						crate::app_settings::DEFAULT_WINDOW_SIZE[1],
+					)
+				})
+		};
 		match platform::LoginView::open(self.window.clone(), move || wake.request_repaint()) {
 			Ok(login) => {
 				self.login = Some(login);

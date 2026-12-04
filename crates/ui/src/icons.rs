@@ -27,7 +27,7 @@ const TEXTURE_KEY: &str = "phosphor-icons";
 /// background, so callers pass the full square they want it to occupy.
 pub fn paint_brand(painter: &egui::Painter, rect: Rect) {
 	let ctx = painter.ctx();
-	let id = egui::Id::new(BRAND_KEY);
+	let id = egui::Id::unique(BRAND_KEY);
 	let texture = ctx
 		.data_mut(|data| data.get_temp::<TextureHandle>(id))
 		.unwrap_or_else(|| {

@@ -7,6 +7,14 @@ APP="$ROOT/dist/Melon Discord.app"
 BINARY="$ROOT/target/debug/serein"
 JOBS=${MELON_JOBS:-4}
 IDENTITY=${MELON_SIGNING_IDENTITY:-ddkfi}
+if [ -z "${MELON_LOGIN_STORE:-}" ]; then
+  case $IDENTITY in
+    ddkfi) LOGIN_STORE=file ;;
+    *) LOGIN_STORE=keychain ;;
+  esac
+else
+  LOGIN_STORE=$MELON_LOGIN_STORE
+fi
 ENTITLEMENTS="$ROOT/packaging/macos/voice.entitlements"
 OPEN_AFTER=0
 
@@ -22,6 +30,7 @@ dist/Melon Discord.app, signs it, and verifies the signature.
 Environment:
   MELON_JOBS               cargo parallelism (default: 4)
   MELON_SIGNING_IDENTITY   codesign identity (default: ddkfi)
+  MELON_LOGIN_STORE        file (default for ddkfi) or keychain; see scripts/README.md
 EOF
 }
 
@@ -43,6 +52,12 @@ case $JOBS in
 esac
 [ "$JOBS" -gt 0 ] || fail "MELON_JOBS must be a positive integer, got '$JOBS'"
 
+case $LOGIN_STORE in
+  file) FEATURES=demo,local-file-login ;;
+  keychain) FEATURES=demo ;;
+  *) fail "MELON_LOGIN_STORE must be 'file' or 'keychain', got '$LOGIN_STORE'" ;;
+esac
+
 [ -f "$ENTITLEMENTS" ] || fail "missing $ENTITLEMENTS"
 [ -f "$ROOT/packaging/macos/Info.plist" ] || fail "missing packaging/macos/Info.plist"
 [ -f "$ROOT/packaging/macos/MelonDiscord.icns" ] || fail "missing packaging/macos/MelonDiscord.icns"
@@ -52,8 +67,11 @@ esac
 command -v cargo >/dev/null 2>&1 || fail "cargo not found; install Rust 1.100.1 (see scripts/README.md)"
 
 cd "$ROOT"
+if [ "$LOGIN_STORE" = file ]; then
+  echo "Saved logins: private 0600 file, not encrypted. Set MELON_LOGIN_STORE=keychain for the OS keychain."
+fi
 echo "Building serein (debug, demo feature, -j $JOBS)..."
-cargo rustc -p serein --locked --features demo -j "$JOBS" -- \
+cargo rustc -p serein --locked --features "$FEATURES" -j "$JOBS" -- \
   -L native=/Library/Developer/CommandLineTools/usr/lib/swift/macosx
 
 [ -x "$BINARY" ] || fail "cargo did not produce $BINARY"

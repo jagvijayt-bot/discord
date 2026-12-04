@@ -982,6 +982,18 @@ snapshot cannot erase a new saved login. Forgotten per-account slots can also cl
 when no OS store exists. Forget removes the plaintext copy and retains the bounded
 markers. Deletion is not forensic erasure. Proxy credentials remain OS-store-only.
 
+A local development build can opt into the same private-file store at build time with the
+`local-file-login` Cargo feature; `scripts/build-melon.sh` enables it for the default
+self-signed `ddkfi` identity, and `MELON_LOGIN_STORE=keychain` leaves it off. This is not
+an automatic fallback: that build never reads the OS keychain. It exists because macOS
+pins a file-keychain item's partition list to the per-build `cdhash` when the signing
+certificate has no Apple Team ID, so a self-signed development build would otherwise ask
+for the login password after every rebuild. The file bounds and failure rules above apply,
+and the token is unencrypted. Distributed builds leave the feature off and use the OS
+keychain. File mode does not read or remove a keychain item created by an earlier build;
+it leaves the entry's empty authority marker so a later keychain build cannot restore that
+item. Remove the item manually if its token should not remain.
+
 Login credential IO uses one worker for local operations and one native keyring
 worker, with at most one active and one queued native request. Each native request
 has a five-second wait budget; an unresponsive provider can retain those bounded

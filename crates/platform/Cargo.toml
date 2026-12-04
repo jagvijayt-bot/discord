@@ -7,6 +7,9 @@ license.workspace = true
 [features]
 default = []
 development-data = []
+# Explicit local-development opt-in: keep saved logins in the bounded private-file store
+# instead of the OS keychain. Never enable this for a distributed build.
+local-file-login = []
 
 [dependencies]
 client-core.workspace = true

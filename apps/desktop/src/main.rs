@@ -566,6 +566,9 @@ fn main() -> eframe::Result {
 			cfg!(target_os = "linux") && value.custom_title_bar,
 		)
 	};
+	// A previous version could save a collapsed window. Never replay it: the builder and the
+	// restore both see the user's default size instead.
+	let window_geometry = window_geometry.map(app_settings::saved_window_geometry);
 	#[cfg(feature = "demo")]
 	let transparency_available =
 		transparency_available || demo && std::env::args().any(|arg| arg == "--demo-transparency");
@@ -653,6 +656,10 @@ fn main() -> eframe::Result {
 			desktop.instance = instance;
 			if let Some(geometry) = window_geometry {
 				app_settings::restore_window_geometry(&desktop.window, geometry);
+				desktop.startup_window_size = Some(winit::dpi::LogicalSize::new(
+					geometry.size[0],
+					geometry.size[1],
+				));
 				desktop.maximize_after_show =
 					geometry.maximized && app_settings::maximize_after_show(&desktop.window);
 			}
@@ -1096,9 +1103,10 @@ struct Desktop {
 	start_screen: ui::StartScreenView,
 	extension_close_pending: bool,
 	login: Option<platform::LoginView>,
-	/// The size the window had before the hosted-login webview opened. Wry's child view
-	/// can collapse the host window after the page loads, so the frame loop re-asserts it.
-	login_window_size: Option<winit::dpi::PhysicalSize<u32>>,
+	/// The logical size the window had before the hosted-login webview opened. Wry's child
+	/// view or the window server can report a collapsed size while it is open, so the frame
+	/// loop re-asserts this only when the window falls below its resize minimum.
+	login_window_size: Option<winit::dpi::LogicalSize<u32>>,
 	native: native_login::NativeLogin,
 	captcha: captcha::Captcha,
 	connection: Option<connection::Connection>,
@@ -1137,6 +1145,9 @@ struct Desktop {
 	cached_history_request: Option<(model::Id, u64)>,
 	/// The saved maximized state still has to be re-applied once the window is shown.
 	maximize_after_show: bool,
+	/// The saved inner size still has to be re-applied after the window is shown, in case the
+	/// platform dropped it while the window was hidden.
+	startup_window_size: Option<winit::dpi::LogicalSize<u32>>,
 	monitor_geometry: Option<MonitorKey>,
 	monitor_period: Option<Duration>,
 	frame_metrics: FrameMetrics,
@@ -2856,6 +2867,7 @@ impl Desktop {
 			window,
 			cached_history_request: None,
 			maximize_after_show: false,
+			startup_window_size: None,
 			monitor_geometry: None,
 			monitor_period: None,
 			frame_metrics: FrameMetrics::new(frame_sample),
@@ -5646,7 +5658,7 @@ impl Desktop {
 							"Login saved in the OS credential store"
 						}
 						platform::Saved::Plaintext => {
-							"No OS keyring found. The login is saved in a private file in Serein's data folder."
+							"The login is saved in a private file in Melon Discord's data folder."
 						}
 					}
 				}
@@ -6379,6 +6391,17 @@ impl eframe::App for Desktop {
 			self.maximize_after_show = false;
 			self.window.set_maximized(true);
 		}
+		// A hidden window can lose its size before it is shown. Below the resize minimum the
+		// size cannot be the user's, so re-apply the saved placement until it takes hold.
+		if let Some(target) = self.startup_window_size
+			&& self.window.is_visible() == Some(true)
+			&& self.window.is_minimized() != Some(true)
+			&& !self.plugin_size.active()
+		{
+			if !app_settings::restore_collapsed_window(&self.window, target) {
+				self.startup_window_size = None;
+			}
+		}
 		// Only this frame's sample may schedule the next placement wake.
 		self.geometry_rest.begin_frame();
 		// Read native size independently of viewport rectangles: Wayland has no global position,
@@ -6386,6 +6409,7 @@ impl eframe::App for Desktop {
 		if !self.fixture_only
 			&& !self.state.demo
 			&& self.app_settings.loaded
+			&& self.login.is_none()
 			&& !self.maximize_after_show
 			&& !self.plugin_size.active()
 			&& let Some(viewport) = raw_input.viewports.get(&raw_input.viewport_id)
@@ -6394,15 +6418,16 @@ impl eframe::App for Desktop {
 			&& !viewport.close_requested()
 			&& self.window.is_visible() != Some(false)
 		{
+			let physical = self.window.inner_size();
+			let minimum = self
+				.window_minimum
+				.unwrap_or_else(|| app_settings::minimum_inner_size(&self.window));
 			// While maximized, keep the normal geometry so un-maximizing after a restart returns to it.
 			let geometry = if viewport.maximized == Some(true) {
 				self.geometry_rest
 					.maximized_geometry(self.app_settings.current.window_geometry)
 			} else {
-				let size = self
-					.window
-					.inner_size()
-					.to_logical::<u32>(self.window.scale_factor());
+				let size = physical.to_logical::<u32>(self.window.scale_factor());
 				local_store::WindowGeometry {
 					size: [size.width, size.height],
 					position: self
@@ -6413,7 +6438,12 @@ impl eframe::App for Desktop {
 					maximized: false,
 				}
 			};
-			if geometry.is_valid() {
+			// A size below the platform's own minimum is a collapse, not a user placement.
+			// Letting it rest would replace the saved geometry with the collapsed one.
+			if geometry.is_valid()
+				&& physical.width >= minimum.width
+				&& physical.height >= minimum.height
+			{
 				match self.geometry_rest.observe(
 					geometry,
 					self.app_settings.current.window_geometry,
@@ -6427,8 +6457,11 @@ impl eframe::App for Desktop {
 				}
 			}
 		} else if !self.fixture_only && !self.state.demo && self.app_settings.loaded {
-			// A window that closes or hides before it rests still keeps its last placement.
-			if let Some(geometry) = self.geometry_rest.take_pending() {
+			// A window that closes or hides before it rests still keeps its last placement,
+			// unless that sample is a collapse.
+			if let Some(geometry) = self.geometry_rest.take_pending()
+				&& app_settings::window_size_is_usable(geometry.size)
+			{
 				self.app_settings.current.window_geometry = Some(geometry);
 				self.app_settings.state.dirty = true;
 			}
@@ -7375,13 +7408,10 @@ impl eframe::App for Desktop {
 					});
 				});
 			if let Some(login) = &self.login {
-				// The collapse can arrive after the page load, so keep restoring until
-				// the window is above the app's minimum again.
+				// The webview can collapse the host after the page load. Restore only below the
+				// platform's resize minimum, so a deliberate resize during login is kept.
 				if let Some(target) = self.login_window_size {
-					let size = self.window.inner_size();
-					if size.width < 600 || size.height < 520 {
-						let _ = self.window.request_inner_size(target);
-					}
+					app_settings::restore_collapsed_window(&self.window, target);
 				}
 				login.resize(&self.window);
 			}
