@@ -1,5 +1,32 @@
 # Known issues
 
+## Windows x64
+
+### KI-W01 — Unsigned executable and Smart App Control
+
+The local build is not code-signed. Windows SmartScreen may warn on first launch, and Smart App
+Control can block unsigned build scripts and unsigned executables. The build machine needs Smart
+App Control off while compiling; the final binary still carries no publisher signature.
+
+### KI-W02 — GNU runtime DLLs must stay beside the executable
+
+A GNU-toolchain build imports `WebView2Loader.dll`, `libstdc++-6.dll`, `libgcc_s_seh-1.dll` and
+`libwinpthread-1.dll`. Missing any of them makes the process exit before it creates a window.
+The Windows payload and the NSIS installer include all four.
+
+### KI-W03 — WebView2 Runtime is required for the hosted login window
+
+The temporary Discord login page uses Microsoft Edge WebView2. Windows 11 includes it; Windows
+10 may need the Evergreen Runtime from Microsoft. The rest of the native client does not use
+WebView2.
+
+### KI-W04 — Full live sign-in not completed here
+
+The Windows smoke test verifies the process, native window, and the opening of the temporary
+Discord login window. It does not claim a completed account sign-in or live voice call.
+
+## Earlier macOS issues
+
 ## KI-001 — Discord rejects the QR ticket after captcha (code 20042)
 
 - **Symptom:** scan QR, approve on phone, solve hCaptcha, then "Discord answered sign-in with
