@@ -7,7 +7,7 @@ This folder builds the per-user Windows installer and the portable PowerShell se
 
 | Artifact | Path |
 | --- | --- |
-| Executable | `dist-win/serein.exe` |
+| Executable | `dist-win/Melon Discord.exe` |
 | Portable setup | `packaging/windows/setup.ps1` |
 | NSIS installer | `dist-installer/melon-discord-<version>-setup.exe` |
 
@@ -31,7 +31,7 @@ Create the Windows payload:
 
 ```powershell
 New-Item -ItemType Directory -Force dist-win | Out-Null
-Copy-Item target/release/serein.exe dist-win/
+Copy-Item target/release/serein.exe "dist-win/Melon Discord.exe"
 Copy-Item README.md, LICENSE-MIT, LICENSE-APACHE, THIRD_PARTY_NOTICES.md dist-win/
 Copy-Item packaging/windows/install-notifications.ps1 dist-win/
 Copy-Item packaging/windows/WebView2Loader.dll, `
@@ -41,7 +41,7 @@ Copy-Item packaging/windows/WebView2Loader.dll, `
 ```
 
 The four DLLs matter for the GNU build. `WebView2Loader.dll` loads the WebView2 runtime, and
-the other three are the MinGW C++ runtime. Keep them beside `serein.exe`.
+the other three are the MinGW C++ runtime. Keep them beside `Melon Discord.exe`.
 
 Build the installer with NSIS:
 
@@ -61,7 +61,7 @@ From the repository root:
 powershell -ExecutionPolicy Bypass -File packaging/windows/setup.ps1
 ```
 
-`setup.ps1` uses `dist-win/serein.exe` when run from this folder, or `../..\dist-win` when run
+`setup.ps1` uses `dist-win/Melon Discord.exe` when run from this folder, or `../..\dist-win` when run
 from `packaging/windows`. It creates the same per-user install and Start Menu shortcut.
 
 To remove a portable install:

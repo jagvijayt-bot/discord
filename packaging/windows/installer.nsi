@@ -16,7 +16,7 @@ SetCompressor /SOLID lzma
 !define PRODUCT_NAME "Melon Discord"
 !define PRODUCT_PUBLISHER "Melon Discord"
 !define PRODUCT_WEB_SITE "https://melondev.shop"
-!define APP_EXE "serein.exe"
+!define APP_EXE "Melon Discord.exe"
 !define APP_ID "shop.melondev.melondiscord"
 
 !ifndef VERSION

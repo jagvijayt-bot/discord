@@ -310,6 +310,10 @@ fn package() -> Result<(), String> {
 		std::fs::copy("packaging/macos/Info.plist", app.join("Info.plist"))
 			.map_err(|e| e.to_string())?;
 		app.join("MacOS").join(exe)
+	} else if cfg!(windows) {
+		// Cargo always emits `serein.exe`; the Windows package and Task Manager name
+		// the app Melon Discord.
+		root.join("Melon Discord.exe")
 	} else {
 		root.join(exe)
 	};

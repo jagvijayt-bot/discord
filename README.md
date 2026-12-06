@@ -133,7 +133,8 @@ $env:RUSTUP_TOOLCHAIN = "1.100.1-x86_64-pc-windows-gnu"
 cargo build --release --locked --no-default-features
 ```
 
-Copy these files next to `serein.exe`:
+Cargo emits `target/release/serein.exe`. Rename it to `Melon Discord.exe` in the package so
+Task Manager and the installer show the app name. Copy these files next to it:
 
 ```text
 packaging/windows/WebView2Loader.dll
@@ -160,9 +161,9 @@ makensis /NOCD `
   packaging/windows/installer.nsi
 ```
 
-The Windows payload needs `serein.exe`, the four DLLs above, `README.md`, the license texts, and
-`THIRD_PARTY_NOTICES.md`. `packaging/windows/setup.ps1` provides a portable per-user install
-without NSIS.
+The Windows payload needs `Melon Discord.exe`, the four DLLs above, `README.md`, the license
+texts, and `THIRD_PARTY_NOTICES.md`. `packaging/windows/setup.ps1` provides a portable per-user
+install without NSIS.
 
 ## Layout
 

@@ -17,7 +17,7 @@ $uninstallKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\$appN
 $shortcut = Join-Path ([Environment]::GetFolderPath('Programs')) "$appName.lnk"
 
 # Check if Melon Discord is currently running
-$running = Get-Process serein -ErrorAction SilentlyContinue
+$running = Get-Process "Melon Discord" -ErrorAction SilentlyContinue
 if ($running) {
     if ($Quiet) {
         $running | Stop-Process -Force
@@ -48,19 +48,15 @@ if ($Uninstall) {
 
 # Install
 $distDir = $PSScriptRoot
-$executable = Join-Path $distDir 'serein.exe'
+$executable = Join-Path $distDir 'Melon Discord.exe'
 if (!(Test-Path -LiteralPath $executable)) {
     $candidateDir = Join-Path $distDir '..\..\dist-win'
-    $candidate = Join-Path $candidateDir 'serein.exe'
-    if (!(Test-Path -LiteralPath $candidate)) {
-        $candidateDir = Join-Path $distDir '..\..\dist'
-        $candidate = Join-Path $candidateDir 'serein.exe'
-    }
+    $candidate = Join-Path $candidateDir 'Melon Discord.exe'
     if (Test-Path -LiteralPath $candidate) {
         $distDir = (Resolve-Path $candidateDir).Path
         $executable = $candidate
     } else {
-        throw "serein.exe not found in $distDir or dist-win. Build the project first."
+        throw "Melon Discord.exe not found in $distDir or dist-win. Build the project first."
     }
 }
 
@@ -81,7 +77,7 @@ if (Test-Path -LiteralPath $notificationScript) {
 # Determine version
 $version = '0.1.0'
 try {
-    $versionInfo = (Get-Item -LiteralPath (Join-Path $installDir 'serein.exe')).VersionInfo.ProductVersion
+    $versionInfo = (Get-Item -LiteralPath (Join-Path $installDir 'Melon Discord.exe')).VersionInfo.ProductVersion
     if ($versionInfo) { $version = $versionInfo }
 } catch {}
 
@@ -94,7 +90,7 @@ $uninstallCmd = "powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$inst
 Set-ItemProperty -LiteralPath $uninstallKey -Name 'DisplayName' -Value $appName
 Set-ItemProperty -LiteralPath $uninstallKey -Name 'DisplayVersion' -Value $version
 Set-ItemProperty -LiteralPath $uninstallKey -Name 'Publisher' -Value $publisher
-Set-ItemProperty -LiteralPath $uninstallKey -Name 'DisplayIcon' -Value "$installDir\serein.exe,0"
+Set-ItemProperty -LiteralPath $uninstallKey -Name 'DisplayIcon' -Value "$installDir\Melon Discord.exe,0"
 Set-ItemProperty -LiteralPath $uninstallKey -Name 'InstallLocation' -Value $installDir
 Set-ItemProperty -LiteralPath $uninstallKey -Name 'UninstallString' -Value $uninstallCmd
 Set-ItemProperty -LiteralPath $uninstallKey -Name 'QuietUninstallString' -Value "$uninstallCmd -Quiet"
