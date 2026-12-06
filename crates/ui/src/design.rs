@@ -319,6 +319,30 @@ fn dark_common(
 		surface: sidebar,
 	}
 }
+/// The Melon dashboard's "Melon at night" palette: green-black grounds, a rind-deep rail and
+/// rind pale as the one action and selection colour.
+fn melon_night() -> Palette {
+	let mut p = dark_common(
+		rgb(0x16300f),
+		rgb(0x070a08),
+		rgb(0x0c110c),
+		rgb(0x111710),
+		rgb(0x141c13),
+		rgb(0x1a2618),
+		rgb(0x22301e),
+	);
+	p.text_strong = rgb(0xece8dd);
+	p.text = rgb(0xdcd8cd);
+	p.muted = rgb(0x9aa694);
+	p.link = rgb(0x7fd0e8);
+	p.accent = rgb(0x8fd14f);
+	p.accent_text = rgb(0x07100a);
+	p.positive = rgb(0x6fb03e);
+	p.warning = rgb(0xe0b25c);
+	p.mention_bg = rgba(0x8fd14f, 46);
+	p.mention_text = rgb(0xb6e38a);
+	p
+}
 /// Gradient preset with an opaque border, like the flat presets, for stable fractional-scale edges.
 fn gradient(stops: [u32; 2], border: u32) -> Palette {
 	let mut p = dark_common(
@@ -338,15 +362,7 @@ fn gradient(stops: [u32; 2], border: u32) -> Palette {
 /// Resolve a built-in preset with the current accent, before extension overrides or surface blending.
 pub fn builtin_colors(dark: bool, variant: Variant) -> Palette {
 	let palette = match variant {
-		Variant::Standard if dark => dark_common(
-			rgb(0x0e0e10),
-			rgb(0x141416),
-			rgb(0x18181b),
-			rgb(0x202023),
-			rgb(0x242427),
-			rgb(0x2e2e32),
-			rgb(0x27272a),
-		),
+		Variant::Standard if dark => melon_night(),
 		Variant::Standard => Palette {
 			base: rgb(0xe4e4e7),
 			sidebar: rgb(0xf2f2f4),
@@ -405,7 +421,17 @@ thread_local! {
 	static EXTENSION_THEME: std::cell::Cell<Option<[ExtensionPalette; 2]>> = const { std::cell::Cell::new(None) };
 	static EXTENSION_STYLE: std::cell::Cell<extensions::ThemeStyle> = std::cell::Cell::new(extensions::ThemeStyle::default());
 	static WINDOW_EFFECTS: std::cell::Cell<(bool, u8, u8)> = const { std::cell::Cell::new((false, 15, 50)) };
+	/// Liquid Glass: system backdrop blur plus a translucent aurora and glass-edged cards.
+	static LIQUID_GLASS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 	static BACKGROUND_IMAGE: std::cell::RefCell<Option<(std::sync::Arc<egui::ColorImage>, egui::TextureHandle)>> = const { std::cell::RefCell::new(None) };
+}
+
+pub fn set_liquid_glass(enabled: bool) {
+	LIQUID_GLASS.set(enabled);
+}
+
+pub fn liquid_glass() -> bool {
+	LIQUID_GLASS.get()
 }
 
 /// Transparency always covers every surface: rail, sidebars, headers, chat and composer.
@@ -428,10 +454,13 @@ pub fn window_effects() -> (bool, u8, u8) {
 		return defaults;
 	}
 	let style = EXTENSION_STYLE.get();
+	let glass = liquid_glass();
+	let transparency = style.transparency.unwrap_or(defaults.1);
+	let blur = style.blur.unwrap_or(defaults.2);
 	(
-		defaults.0 && style.transparency_blur.unwrap_or(true),
-		style.transparency.unwrap_or(defaults.1),
-		style.blur.unwrap_or(defaults.2),
+		defaults.0 && (glass || style.transparency_blur.unwrap_or(true)),
+		if glass { 32 } else { transparency },
+		if glass { 50 } else { blur },
 	)
 }
 const THEME_FIELDS: [&str; 18] = [
@@ -1011,6 +1040,10 @@ fn opaque_surfaces(mut palette: Palette) -> Palette {
 }
 /// Paint the gradient backdrop behind every panel; a no-op for opaque variants.
 pub fn paint_backdrop(ctx: &egui::Context) {
+	if liquid_glass() {
+		paint_liquid_backdrop(ctx);
+		return;
+	}
 	let dark = ctx.theme() == egui::Theme::Dark;
 	let palette = colors(dark, variant());
 	let has_image = BACKGROUND_IMAGE.with(|image| image.borrow().is_some());
@@ -1058,6 +1091,106 @@ pub fn paint_backdrop(ctx: &egui::Context) {
 			);
 		}
 	});
+}
+
+/// Liquid Glass backdrop: a slow aurora under translucent surfaces. The colours drift
+/// independently, so the glass has real parallax instead of a fixed gradient. Reduce Motion
+/// freezes the pattern instead of stopping the app from repainting forever.
+fn paint_liquid_backdrop(ctx: &egui::Context) {
+	let rect = ctx.content_rect();
+	if rect.width() <= 1.0 || rect.height() <= 1.0 {
+		return;
+	}
+	let dark = ctx.theme() == egui::Theme::Dark;
+	let accent = colors(dark, variant()).accent;
+	let animate = ctx.global_style().animation_time > 0.0
+		&& ctx.input(|input| input.focused);
+	let time = if animate {
+		ctx.input(|input| input.time) as f32
+	} else {
+		0.0
+	};
+	let (base, cyan, violet) = if dark {
+		(rgb(0x070c09), rgb(0x1e8fa3), rgb(0x5b3a9c))
+	} else {
+		(rgb(0xedf2ec), rgb(0x96dce9), rgb(0xd6bff2))
+	};
+	let blobs = [
+		(
+			0.18 + 0.12 * (time * 0.31).sin(),
+			0.14 + 0.08 * (time * 0.23).cos(),
+			0.38,
+			accent,
+			0.62,
+		),
+		(
+			0.86 + 0.10 * (time * 0.19).cos(),
+			0.24 + 0.10 * (time * 0.27).sin(),
+			0.48,
+			cyan,
+			0.42,
+		),
+		(
+			0.58 + 0.14 * (time * 0.17).sin(),
+			0.92 + 0.08 * (time * 0.21).cos(),
+			0.54,
+			violet,
+			0.46,
+		),
+	];
+	let (enabled, transparency, _) = window_effects();
+	let alpha = if enabled && transparency > 0 { 218 } else { 255 };
+	const COLUMNS: usize = 16;
+	const ROWS: usize = 10;
+	let mut mesh = egui::Mesh::default();
+	for row in 0..=ROWS {
+		let y = row as f32 / ROWS as f32;
+		for column in 0..=COLUMNS {
+			let x = column as f32 / COLUMNS as f32;
+			let mut color = base;
+			for (blob_x, blob_y, radius, blob, strength) in blobs {
+				let distance =
+					((x - blob_x).powi(2) + (y - blob_y).powi(2)) / (radius * radius);
+				let weight = (-distance * 2.6).exp() * strength;
+				color = mix(color, blob, weight.clamp(0.0, 0.72));
+			}
+			let [r, g, b, _] = color.to_srgba_unmultiplied();
+			mesh.colored_vertex(
+				egui::pos2(
+					rect.left() + x * rect.width(),
+					rect.top() + y * rect.height(),
+				),
+				Color32::from_rgba_unmultiplied(r, g, b, alpha),
+			);
+		}
+	}
+	for row in 0..ROWS {
+		for column in 0..COLUMNS {
+			let index = (row * (COLUMNS + 1) + column) as u32;
+			let right = index + 1;
+			let below = index + COLUMNS as u32 + 1;
+			mesh.add_triangle(index, right, below);
+			mesh.add_triangle(right, below + 1, below);
+		}
+	}
+	ctx.layer_painter(egui::LayerId::background())
+		.add(egui::Shape::mesh(mesh));
+	// A thin specular wash along the top edge sells the glass more than any border can.
+	let mut sheen = egui::Mesh::default();
+	let top = Color32::from_white_alpha(if dark { 22 } else { 34 });
+	let clear = Color32::TRANSPARENT;
+	let bottom = rect.top() + rect.height() * 0.24;
+	sheen.colored_vertex(rect.left_top(), top);
+	sheen.colored_vertex(rect.right_top(), top);
+	sheen.colored_vertex(egui::pos2(rect.right(), bottom), clear);
+	sheen.colored_vertex(egui::pos2(rect.left(), bottom), clear);
+	sheen.add_triangle(0, 1, 2);
+	sheen.add_triangle(0, 2, 3);
+	ctx.layer_painter(egui::LayerId::background())
+		.add(egui::Shape::mesh(sheen));
+	if animate {
+		ctx.request_repaint_after(std::time::Duration::from_millis(33));
+	}
 }
 
 pub const SEMIBOLD: &str = "semibold";
@@ -1194,8 +1327,9 @@ pub fn eyebrow(ui: &egui::Ui, text: impl Into<String>, color: Color32) -> RichTe
 	semibold(
 		ui,
 		crate::i18n::translate_if_key(&text).to_uppercase(),
-		12.0,
+		11.0,
 	)
+	.extra_letter_spacing(0.4)
 	.color(color)
 }
 
@@ -1237,13 +1371,20 @@ pub fn apply(ctx: &egui::Context) {
 		}
 	});
 	ctx.add_plugin(ClickableCursor);
+	// Unit tests find widgets by where they are painted; layer motion moves only paint, so
+	// they run without it. `motion::tests` covers the plugin itself.
+	#[cfg(not(test))]
+	crate::motion::install(ctx);
 	crate::select::install(ctx);
 	let variant = variant();
 	let metrics = EXTENSION_STYLE.get();
 	let item_spacing = metrics.item_spacing.unwrap_or([8, 8]);
 	let button_padding = metrics.button_padding.unwrap_or([12, 6]);
 	for theme in [egui::Theme::Dark, egui::Theme::Light] {
-		let p = control_colors(theme == egui::Theme::Dark, variant);
+		let dark = theme == egui::Theme::Dark;
+		let p = control_colors(dark, variant);
+		let glass = liquid_glass();
+		let window = colors(dark, variant);
 		let mut style = (*ctx.style_of(theme)).clone();
 		style.text_styles.insert(
 			egui::TextStyle::Heading,
@@ -1277,7 +1418,7 @@ pub fn apply(ctx: &egui::Context) {
 			egui::vec2(f32::from(button_padding[0]), f32::from(button_padding[1]));
 		style.spacing.interact_size.y = f32::from(metrics.control_height.unwrap_or(32));
 		style.spacing.menu_margin = egui::Margin::same(8);
-		style.visuals.panel_fill = p.chat;
+		style.visuals.panel_fill = if glass { window.chat } else { p.chat };
 		style.visuals.text_options.font_hinting = false;
 		style.visuals.text_options.subpixel_binning = true;
 		style.visuals.text_options.color_transfer_function = if theme == egui::Theme::Dark {
@@ -1286,23 +1427,29 @@ pub fn apply(ctx: &egui::Context) {
 			FontColorTransferFunction::Off
 		};
 		style.visuals.interact_cursor = Some(egui::CursorIcon::PointingHand);
-		style.visuals.window_fill = p.raised.to_opaque();
-		style.visuals.window_corner_radius = metrics.window_radius.unwrap_or(12).into();
-		style.visuals.menu_corner_radius = metrics.menu_radius.unwrap_or(12).into();
+		style.visuals.window_fill = if glass { window.raised } else { p.raised.to_opaque() };
+		style.visuals.window_corner_radius = (metrics.window_radius.unwrap_or(14)
+			+ if glass { 4 } else { 0 })
+		.into();
+		style.visuals.menu_corner_radius = (metrics.menu_radius.unwrap_or(10)
+			+ if glass { 4 } else { 0 })
+		.into();
 		style.visuals.window_stroke = Stroke::new(1.0, p.border);
+		// Two soft, offset shadows like macOS: a wide ambient one for windows and dialogs,
+		// a tighter one for menus and popovers.
+		let dark_shadow = p.backdrop.is_some() || theme == egui::Theme::Dark;
 		style.visuals.window_shadow = egui::epaint::Shadow {
-			offset: [0, 8],
-			blur: 24,
+			offset: [0, 18],
+			blur: 56,
 			spread: 0,
-			color: Color32::from_black_alpha(
-				if p.backdrop.is_some() || theme == egui::Theme::Dark {
-					120
-				} else {
-					40
-				},
-			),
+			color: Color32::from_black_alpha(if dark_shadow { 150 } else { 46 }),
 		};
-		style.visuals.popup_shadow = style.visuals.window_shadow;
+		style.visuals.popup_shadow = egui::epaint::Shadow {
+			offset: [0, 10],
+			blur: 30,
+			spread: 0,
+			color: Color32::from_black_alpha(if dark_shadow { 130 } else { 36 }),
+		};
 		style.visuals.override_text_color = Some(p.text);
 		style.visuals.weak_text_color = Some(p.muted);
 		style.visuals.hyperlink_color = p.link;
@@ -1796,14 +1943,13 @@ fn wide_button(
 		ui.allocate_exact_size(egui::vec2(ui.available_width(), 44.0), egui::Sense::click());
 	response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), &label));
 	let enabled = ui.is_enabled();
-	let fill = if !enabled {
-		fill.gamma_multiply(0.5)
-	} else if response.is_pointer_button_down_on() {
-		fill.gamma_multiply(0.85)
-	} else if response.hovered() {
-		fill.linear_multiply(1.12)
+	let fill = if enabled {
+		let hover = crate::motion::state(ui, response.id.with("hover"), response.hovered(), 0.9);
+		let press = crate::motion::press(ui, &response);
+		fill.lerp_to_gamma(fill.linear_multiply(1.12), hover)
+			.lerp_to_gamma(fill.gamma_multiply(0.85), press)
 	} else {
-		fill
+		fill.gamma_multiply(0.5)
 	};
 	let text = if enabled {
 		text
@@ -2045,7 +2191,15 @@ pub fn disclosure(ui: &mut egui::Ui, label: &str, open: bool) -> egui::Response 
 pub fn presence_dot(ui: &egui::Ui, rect: egui::Rect, status: &str, ring: Color32) {
 	let radius = (rect.width() * 0.16).clamp(4.0, 8.0);
 	let center = rect.right_bottom() - egui::vec2(radius + 0.5, radius + 0.5);
+	// A new status squeezes the dot and springs it back, so the change is seen.
+	let radius = radius * status_pop(ui.ctx(), egui::Id::unique("presence-dot"), status);
 	crate::profiles::paint_status(ui.painter(), center, radius, status, None, (ring, 2.0));
+}
+
+/// Scale for a status dot that springs when `status` changes.
+pub(crate) fn status_pop(ctx: &egui::Context, id: egui::Id, status: &str) -> f32 {
+	let key = status.bytes().fold(1u64, |hash, byte| hash.wrapping_mul(31) ^ u64::from(byte));
+	crate::motion::pop(ctx, id, key, None, 0.55)
 }
 
 /// Role mentions paint the role color at this alpha. The text sits on that tint
@@ -2526,41 +2680,79 @@ pub fn switch(
 		painter.galley(egui::pos2(rect.left(), y), detail, p.muted);
 	}
 	let pill = egui::Rect::from_center_size(
-		egui::pos2(rect.right() - 20.0, rect.top() + 8.0 + title.size().y / 2.0),
-		egui::vec2(40.0, 24.0),
+		egui::pos2(rect.right() - 22.0, rect.top() + 8.0 + title.size().y / 2.0),
+		egui::vec2(44.0, 26.0),
 	);
-	// The knob slides and the track tints over `animation_time`; settled switches are static.
-	let on = ui.ctx().animate_bool_with_time_and_easing(
-		response.id.with("switch"),
-		*enabled,
-		ui.style().animation_time * 1.25,
-		egui::emath::easing::cubic_out,
+	paint_switch(ui, &response, pill, *enabled, ui.is_enabled());
+	response
+}
+
+/// iOS-style switch: the track tints over `animation_time`, the knob springs across with a
+/// little overshoot and stretches toward its travel while pressed.
+pub(crate) fn paint_switch(
+	ui: &egui::Ui,
+	response: &egui::Response,
+	pill: egui::Rect,
+	enabled: bool,
+	usable: bool,
+) {
+	let p = palette(ui);
+	let painter = ui.painter();
+	let on = crate::motion::state(ui, response.id.with("switch"), enabled, 1.4);
+	let travel = crate::motion::spring(
+		ui.ctx(),
+		response.id.with("switch-knob"),
+		if enabled { 1.0 } else { 0.0 },
+		0.34,
 	);
-	let mut fill = p.base.lerp_to_gamma(p.accent, on);
-	if !ui.is_enabled() {
+	let hover = crate::motion::state(
+		ui,
+		response.id.with("switch-hover"),
+		response.hovered(),
+		0.8,
+	);
+	let press = crate::motion::press(ui, response);
+	let off_track = p.border.lerp_to_gamma(p.muted, 0.22 + 0.12 * hover);
+	let mut fill = off_track.lerp_to_gamma(p.accent, on);
+	if !usable {
 		fill = fill.gamma_multiply(0.4);
 	}
-	painter.rect_filled(pill, 12, fill);
-	painter.rect_stroke(
-		pill,
-		12,
-		Stroke::new(1.0, p.border.lerp_to_gamma(fill, on)),
-		egui::StrokeKind::Inside,
+	let radius = pill.height() / 2.0;
+	painter.rect_filled(pill, radius, fill);
+	let inset = 2.0;
+	let knob_d = pill.height() - 2.0 * inset;
+	let stretch = (pill.height() * 0.25) * press;
+	let left = pill.left() + inset;
+	let span = pill.width() - 2.0 * inset - knob_d - stretch;
+	let x = left + span * travel;
+	// Pressed, the knob grows toward where it is about to go.
+	let knob = egui::Rect::from_min_size(
+		egui::pos2(x, pill.top() + inset),
+		egui::vec2(knob_d + stretch, knob_d),
 	);
-	let knob = egui::pos2(
-		egui::lerp((pill.left() + 12.0)..=(pill.right() - 12.0), on),
-		pill.center().y,
+	painter.add(
+		egui::epaint::Shadow {
+			offset: [0, 2],
+			blur: 6,
+			spread: 0,
+			color: Color32::from_black_alpha(70),
+		}
+		.as_shape(knob, egui::CornerRadius::same((knob_d / 2.0) as u8)),
 	);
-	painter.circle_filled(knob, 9.0, Color32::WHITE);
+	let knob_fill = if usable {
+		Color32::WHITE
+	} else {
+		Color32::from_gray(200)
+	};
+	painter.rect_filled(knob, knob_d / 2.0, knob_fill);
 	if response.has_focus() {
 		painter.rect_stroke(
 			pill.expand(3.0),
-			15,
-			Stroke::new(2.0, p.accent),
+			radius + 3.0,
+			Stroke::new(2.0, p.accent.gamma_multiply(0.7)),
 			egui::StrokeKind::Outside,
 		);
 	}
-	response
 }
 
 /// Height of every [`button`]; dialog footers size their action row from it.
@@ -2634,15 +2826,15 @@ fn sized_button(ui: &mut egui::Ui, label: &str, kind: ButtonKind, full: bool) ->
 		ui.allocate_exact_size(egui::vec2(width, BUTTON_HEIGHT), egui::Sense::click());
 	response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), &label));
 	let hot = response.hovered() || response.has_focus();
-	let fill = if !enabled {
-		fill
-	} else if response.is_pointer_button_down_on() {
-		fill.gamma_multiply(0.82)
-	} else if hot {
-		match kind {
+	let fill = if enabled {
+		let hovered = match kind {
 			ButtonKind::Neutral | ButtonKind::Outline => p.hover,
 			_ => fill.linear_multiply(1.1),
-		}
+		};
+		let hover = crate::motion::state(ui, response.id.with("hover"), hot, 0.9);
+		let press = crate::motion::press(ui, &response);
+		fill.lerp_to_gamma(hovered, hover)
+			.lerp_to_gamma(hovered.gamma_multiply(0.75), press)
 	} else {
 		fill
 	};
@@ -2724,6 +2916,14 @@ pub fn notice(ui: &mut egui::Ui, level: Level, text: &str) {
 		Level::Warning => (colors.warning, crate::icons::Icon::ShieldWarning),
 		Level::Error => (colors.danger, crate::icons::Icon::ShieldWarning),
 	};
+	// An error shakes its head once when it appears or changes.
+	let shake = (level == Level::Error).then(|| {
+		let key = text.bytes().fold(1u64, |hash, byte| hash.wrapping_mul(31) ^ u64::from(byte));
+		(
+			crate::motion::shake(ui.ctx(), ui.next_auto_id().with("notice-shake"), key),
+			crate::motion::paint_mark(ui),
+		)
+	});
 	egui::Frame::new()
 		.fill(tint.gamma_multiply(0.13))
 		.stroke(Stroke::new(1.0, tint.gamma_multiply(0.45)))
@@ -2739,6 +2939,11 @@ pub fn notice(ui: &mut egui::Ui, level: Level, text: &str) {
 				ui.add(egui::Label::new(RichText::new(text).size(13.0).color(colors.text)).wrap());
 			});
 		});
+	if let Some((offset, mark)) = shake
+		&& offset != 0.0
+	{
+		crate::motion::slide(ui, mark, egui::vec2(offset, 0.0));
+	}
 }
 
 /// Horizontal rule between settings sections. One spacing rhythm everywhere.
@@ -2813,16 +3018,47 @@ pub fn list_height(ui: &egui::Ui, reserved: f32) -> f32 {
 /// Rounded settings card that groups related rows on the raised surface.
 pub fn card<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
 	let p = palette(ui);
-	egui::Frame::new()
-		.fill(p.raised)
-		.stroke(Stroke::new(1.0, p.border))
-		.corner_radius(8)
+	let glass = liquid_glass();
+	let dark = ui.visuals().dark_mode;
+	let edge = if glass {
+		if dark {
+			Color32::from_white_alpha(30)
+		} else {
+			Color32::from_black_alpha(26)
+		}
+	} else {
+		p.border
+	};
+	let fill = if glass {
+		window_palette(ui).raised
+	} else {
+		p.raised
+	};
+	let shown = egui::Frame::new()
+		.fill(fill)
+		.stroke(Stroke::new(1.0, edge))
+		.corner_radius(if glass { 14 } else { 10 })
 		.inner_margin(egui::Margin::symmetric(16, 12))
 		.show(ui, |ui| {
 			ui.set_width(ui.available_width());
 			add(ui)
-		})
-		.inner
+		});
+	if glass {
+		// One specular line inside the top edge; the fill stays translucent beneath it.
+		let rect = shown.response.rect;
+		let inset = 14.0;
+		ui.painter().line_segment(
+			[
+				egui::pos2(rect.left() + inset, rect.top() + 1.0),
+				egui::pos2(rect.right() - inset, rect.top() + 1.0),
+			],
+			Stroke::new(
+				1.0,
+				Color32::from_white_alpha(if dark { 42 } else { 64 }),
+			),
+		);
+	}
+	shown.inner
 }
 
 /// Shared chrome for clickable cards; callers retain their own layout and response.
@@ -2946,13 +3182,17 @@ pub fn segmented(ui: &mut egui::Ui, labels: &[&str], selected: usize) -> Option<
 		p.base.gamma_multiply(if enabled { 1.0 } else { 0.5 }),
 	);
 	let mut clicked = None;
+	// The selection slides to the chosen segment, stretching ahead of itself on the way.
+	if let Some((segment, _)) = segments.get(selected) {
+		let shown = crate::motion::glide(ui.ctx(), base.id.with("segment-glide"), *segment);
+		painter.rect_filled(shown, 8, p.selected);
+	}
 	for (index, (segment, response)) in segments.iter().enumerate() {
 		let active = index == selected;
 		let hot = enabled && (response.hovered() || response.has_focus());
-		if active {
-			painter.rect_filled(*segment, 8, p.selected);
-		} else if hot {
-			painter.rect_filled(*segment, 8, p.hover);
+		let lit = crate::motion::hover(ui, response.id.with("lit"), hot && !active, 2.0);
+		if lit > 0.0 {
+			painter.rect_filled(*segment, 8, p.hover.gamma_multiply(lit));
 		}
 		if response.has_focus() {
 			painter.rect_stroke(
@@ -3378,22 +3618,19 @@ pub fn radio_row(
 		painter.rect_filled(rect.expand2(egui::vec2(8.0, 0.0)), 8, p.hover);
 	}
 	let marker = egui::pos2(rect.left() + 10.0, rect.top() + 8.0 + title.size().y * 0.5);
-	let ring = if selected {
-		p.accent
-	} else if hot {
-		p.text
-	} else {
-		p.muted
-	};
+	let shown = ui.ctx().animate_bool(response.id.with("radio"), selected);
+	let ring = (if hot { p.text } else { p.muted }).lerp_to_gamma(p.accent, shown);
 	painter.circle_stroke(
 		marker,
 		9.0,
 		Stroke::new(2.0, ring.gamma_multiply(if enabled { 1.0 } else { 0.4 })),
 	);
-	if selected {
+	if shown > 0.0 {
+		// Pops in a little past full size, shrinks away when another row is picked.
+		let pop = if selected { 1.0 + 0.3 * (shown * std::f32::consts::PI).sin() } else { 1.0 };
 		painter.circle_filled(
 			marker,
-			4.5,
+			4.5 * shown * pop,
 			ring.gamma_multiply(if enabled { 1.0 } else { 0.4 }),
 		);
 	}
@@ -3476,7 +3713,20 @@ pub fn slider<T: egui::emath::Numeric>(
 	};
 	response.widget_info(|| egui::WidgetInfo::slider(ui.is_enabled(), current, readout.clone()));
 	let t = ((current - min) / span) as f32;
-	let knob = egui::pos2(track.left() + track.width() * t, track.center().y);
+	// The grab follows a drag tightly and springs to a clicked or keyed value.
+	let x = crate::motion::spring(
+		ui.ctx(),
+		id.with("knob"),
+		track.left() + track.width() * t,
+		if response.dragged() { 0.06 } else { 0.3 },
+	);
+	let knob = egui::pos2(x.clamp(track.left(), track.right()), track.center().y);
+	let grab = crate::motion::spring(
+		ui.ctx(),
+		id.with("grab"),
+		if response.dragged() { 9.5 } else { 8.0 },
+		0.3,
+	);
 	let hot = enabled && (response.hovered() || response.dragged() || response.has_focus());
 	let alpha = if enabled { 1.0 } else { 0.4 };
 	let painter = ui.painter();
@@ -3491,7 +3741,7 @@ pub fn slider<T: egui::emath::Numeric>(
 	}
 	painter.circle(
 		knob,
-		if response.dragged() { 9.0 } else { 8.0 },
+		grab,
 		Color32::WHITE.gamma_multiply(alpha),
 		Stroke::new(
 			1.0,

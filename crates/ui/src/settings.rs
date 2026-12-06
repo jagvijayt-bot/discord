@@ -35,8 +35,9 @@ enum Page {
 	LanguageTime,
 	Storage,
 	Updates,
-	Extensions,
 	Themes,
+	/// Built-in switches and installable plugin packages, together.
+	Plugins,
 }
 impl Page {
 	/// Every page in sidebar order; the narrow-window page picker lists them the same way.
@@ -55,8 +56,8 @@ impl Page {
 		Self::General,
 		Self::Network,
 		Self::Updates,
+		Self::Plugins,
 		Self::Themes,
-		Self::Extensions,
 	];
 	/// Sidebar sections: account-level choices first, then how this app looks and behaves,
 	/// then community add-ons.
@@ -85,7 +86,7 @@ impl Page {
 				Self::Updates,
 			],
 		),
-		("section-customization", &[Self::Themes, Self::Extensions]),
+		("section-customization", &[Self::Plugins, Self::Themes]),
 	];
 	/// The pages that make sense before signing in: how the app looks and starts, its language
 	/// and its updates. Everything else needs an account or a session.
@@ -115,8 +116,8 @@ impl Page {
 			Self::Keybinds => "page-keybinds",
 			Self::Storage => "page-storage",
 			Self::Updates => "page-updates",
-			Self::Extensions => "page-extensions",
 			Self::Themes => "page-themes",
+			Self::Plugins => "page-plugins",
 		}
 	}
 	fn label(self, language: Language) -> String {
@@ -138,8 +139,8 @@ impl Page {
 			Self::Keybinds => "description-keybinds",
 			Self::Storage => "description-storage",
 			Self::Updates => "description-updates",
-			Self::Extensions => "description-extensions",
 			Self::Themes => "description-themes",
+			Self::Plugins => "description-plugins",
 		}
 	}
 	fn description(self, language: Language) -> String {
@@ -156,7 +157,7 @@ impl Page {
 				"network bypass proxy socks socks5 socks5h http https authentication password goodbyedpi dpi sni fragmentation cloudflare warp doh dns environment system"
 			}
 			Self::Appearance => {
-				"appearance customization font typography import ttf otf primary accent hex window effects transparency blur gradient names cosmetics decorations theme dark light system mode zoom scale layout sidebar width people members member list reset colour color preset"
+				"appearance customization font typography import ttf otf primary accent hex window effects transparency blur liquid glass glassy frosted acrylic mica aurora gradient names cosmetics decorations theme dark light system mode zoom scale layout sidebar width people members member list reset colour color preset"
 			}
 			Self::Chat => {
 				"chat messages media reading animate animated gifs autoplay hide image links confirm confirmation external browser smooth scrolling scroll speed motion trackpad wheel hidden channels channel list reset emoji emojis nitro fake suggestions autocomplete locked emoticons chat box automatically convert"
@@ -183,8 +184,10 @@ impl Page {
 			Self::Keybinds => {
 				"system keybinds keyboard shortcuts custom default formatting navigation"
 			}
-			Self::Extensions => "extensions plugins shop store catalog import community tools",
 			Self::Themes => "themes shop store catalog import community appearance colors",
+			Self::Plugins => {
+				"plugins extensions vencord equicord built-in tweaks shop store catalog import community tools message logger silent typing member count server info permissions viewer show me your name hidden channels"
+			}
 		};
 		keywords.contains(query)
 			|| self.label(language).to_lowercase().contains(query)
@@ -263,7 +266,7 @@ impl MessagingUi {
 			extensions::AppView::MessagingPermissions => Page::MessagingPermissions,
 			extensions::AppView::Notifications => Page::Notifications,
 			extensions::AppView::Activity => Page::Activity,
-			extensions::AppView::Extensions => Page::Extensions,
+			extensions::AppView::Extensions => Page::Plugins,
 			extensions::AppView::Themes => Page::Themes,
 			extensions::AppView::VoiceSettings => Page::Voice,
 			extensions::AppView::Keybinds => Page::Keybinds,
@@ -357,7 +360,7 @@ impl MessagingUi {
 		}
 		match self.settings.page {
 			Page::Themes => Some(extensions::ExtensionKind::Theme),
-			Page::Extensions => Some(extensions::ExtensionKind::Plugin),
+			Page::Plugins => Some(extensions::ExtensionKind::Plugin),
 			_ => None,
 		}
 	}
@@ -536,13 +539,14 @@ impl MessagingUi {
 							))
 							.auto_shrink([false, false])
 							.show(ui, |ui| {
-								crate::dialog::page_fade(
+								let arrived = crate::dialog::page_fade(
 									ui,
 									egui::Id::unique((
 										"settings-content",
 										self.settings.page as u8,
 									)),
 								);
+								let mark = crate::motion::paint_mark(ui);
 								let scroll_padding = if self.settings.page == Page::Profile {
 									8.0
 								} else {
@@ -601,9 +605,24 @@ impl MessagingUi {
 										&mut self.keybind_capture,
 										self.global_keybind_status,
 									),
-									Page::Extensions | Page::Themes => {
-										self.extensions
-											.select_themes(self.settings.page == Page::Themes);
+									Page::Plugins => {
+										self.plugins_page(ui);
+										ui.add_space(24.0);
+										ui.label(design::semibold(
+											ui,
+											"Plugin packages",
+											16.0,
+										));
+										design::hint(
+											ui,
+											"Install reviewed plugins from the catalog, or import one from this computer.",
+										);
+										ui.add_space(10.0);
+										self.extensions.select_themes(false);
+										self.extensions.settings(ui, state);
+									}
+									Page::Themes => {
+										self.extensions.select_themes(true);
 										self.extensions.settings(ui, state);
 									}
 								}
@@ -612,6 +631,11 @@ impl MessagingUi {
 									design::hint(ui, &self.language.text("offline-preview"));
 								}
 								ui.add_space(24.0);
+								crate::motion::slide(
+									ui,
+									mark,
+									egui::vec2(0.0, 14.0 * (1.0 - arrived)),
+								);
 							});
 					});
 			});
@@ -642,6 +666,8 @@ impl MessagingUi {
 				self.settings_search(ui, signed_out);
 				ui.add_space(12.0);
 				let query = self.settings.query.to_lowercase();
+				let glide =
+					crate::motion::GlideGroup::begin(ui, egui::Id::unique("settings-nav-glide"));
 				for (heading, pages) in Page::SECTIONS {
 					let visible: Vec<Page> = pages
 						.iter()
@@ -700,6 +726,7 @@ impl MessagingUi {
 						}
 					}
 				}
+				glide.finish(ui, 8, nav_selection(&colors));
 				ui.add_space(8.0);
 				ui.separator();
 				ui.add_space(4.0);
@@ -1363,31 +1390,55 @@ impl MessagingUi {
 			ui,
 			&crate::i18n::translate("settings-appearance-settings-window-effects"),
 			|ui| {
-				design::switch(
+				let mut liquid = self.liquid_glass;
+				if design::switch(
 					ui,
-					"settings-appearance-settings-transparency-blur",
+					"Liquid Glass",
 					Some(
-						"settings-appearance-settings-restart-serein-after-changing-this-themes-can-customize-effects-while",
+						"Blurred desktop, floating glass cards and a slow aurora behind the interface. This is the closest Windows gets to macOS Liquid Glass.",
 					),
-					&mut self.transparency_blur,
-				);
-				if self.transparency_blur {
+					&mut liquid,
+				)
+				.changed()
+				{
+					// The custom transparency values stay untouched underneath the preset,
+					// so turning Liquid Glass off restores exactly what was there before.
+					self.liquid_glass = liquid;
+					ui.ctx().request_repaint();
+				}
+				if self.liquid_glass {
+					design::hint(
+						ui,
+						"Liquid Glass uses the system backdrop with a fixed glass strength. Turn it off to use the custom transparency controls.",
+					);
+				} else {
 					design::card_divider(ui);
-					design::slider_row(
+					design::switch(
 						ui,
-						"settings-appearance-settings-transparency",
-						None,
-						&mut self.transparency,
-						0..=100,
-						"%",
+						"settings-appearance-settings-transparency-blur",
+						Some(
+							"settings-appearance-settings-restart-serein-after-changing-this-themes-can-customize-effects-while",
+						),
+						&mut self.transparency_blur,
 					);
-					ui.add_space(8.0);
-					design::blur_control(
-						ui,
-						"settings-appearance-settings-blur",
-						"settings-appearance-settings-the-system-applies-its-standard-blur-strength",
-						&mut self.blur,
-					);
+					if self.transparency_blur {
+						design::card_divider(ui);
+						design::slider_row(
+							ui,
+							"settings-appearance-settings-transparency",
+							None,
+							&mut self.transparency,
+							0..=100,
+							"%",
+						);
+						ui.add_space(8.0);
+						design::blur_control(
+							ui,
+							"settings-appearance-settings-blur",
+							"settings-appearance-settings-the-system-applies-its-standard-blur-strength",
+							&mut self.blur,
+						);
+					}
 				}
 			},
 		);
@@ -1484,6 +1535,12 @@ impl MessagingUi {
 					&mut suggest,
 				);
 				self.hide_nitro_emojis = !suggest;
+				if self.built_in_on(crate::built_in_plugins::FAKE_NITRO) {
+					design::hint(
+						ui,
+						"FakeNitro is on: borrowed emoji and stickers stay available even when this is off.",
+					);
+				}
 			},
 		);
 	}
@@ -1789,6 +1846,11 @@ fn account_row(ui: &mut egui::Ui, label: &str, value: &str) {
 	});
 }
 
+/// Fill of the selected sidebar entry: the selected surface with a hint of the accent.
+pub(super) fn nav_selection(colors: &design::Palette) -> egui::Color32 {
+	colors.selected.lerp_to_gamma(colors.accent, 0.12)
+}
+
 /// Sidebar entry in the settings modal; the selected page uses the strong surface and text.
 pub(super) fn nav_item(ui: &mut egui::Ui, label: &str, selected: bool) -> egui::Response {
 	let label = crate::i18n::translate_if_key(label);
@@ -1799,38 +1861,22 @@ pub(super) fn nav_item(ui: &mut egui::Ui, label: &str, selected: bool) -> egui::
 		egui::WidgetInfo::selected(egui::Role::Button, ui.is_enabled(), selected, &label)
 	});
 	let hot = response.hovered() || response.has_focus();
-	// Hover and selection ease in instead of snapping; idle rows cost no repaint.
-	let time = ui.style().animation_time;
-	let lit = ui
-		.ctx()
-		.animate_bool_with_time(response.id.with("nav-hover"), hot, time);
-	let chosen =
-		ui.ctx()
-			.animate_bool_with_time(response.id.with("nav-selected"), selected, time * 1.5);
-	if chosen > 0.0 || lit > 0.0 {
-		let fill = colors
-			.hover
-			.gamma_multiply(lit.max(chosen))
-			.lerp_to_gamma(colors.selected, chosen);
-		ui.painter().rect_filled(rect, 8, fill);
+	// Hover eases in; the selection slides between rows inside a glide group.
+	let lit = crate::motion::hover(ui, response.id.with("nav-hover"), hot && !selected, 2.0);
+	if lit > 0.0 {
+		ui.painter()
+			.rect_filled(rect, 8, colors.hover.gamma_multiply(lit));
 	}
-	if chosen > 0.0 {
-		// Discord marks the open page with an accent rail at the left edge.
-		let height = 16.0 * egui::emath::easing::cubic_out(chosen);
-		ui.painter().rect_filled(
-			egui::Rect::from_min_size(
-				egui::pos2(rect.left(), rect.center().y - height * 0.5),
-				egui::vec2(3.0, height),
-			),
-			2,
-			colors.accent,
-		);
+	if selected && !crate::motion::glide_report(ui, rect) {
+		let chosen = crate::motion::state(ui, response.id.with("nav-selected"), selected, 1.5);
+		ui.painter()
+			.rect_filled(rect, 8, nav_selection(&colors).gamma_multiply(chosen));
 	}
 	if response.has_focus() {
 		ui.painter().rect_stroke(
 			rect.shrink(1.0),
 			8,
-			egui::Stroke::new(1.0, colors.accent),
+			egui::Stroke::new(1.5, colors.accent.gamma_multiply(0.8)),
 			egui::StrokeKind::Inside,
 		);
 	}
@@ -1862,7 +1908,7 @@ pub(super) fn nav_item(ui: &mut egui::Ui, label: &str, selected: bool) -> egui::
 	}
 }
 
-/// Discord's round close button with the "ESC" hint underneath.
+/// Settings close button with the keyboard shortcut beneath it.
 pub(super) fn close_control(ui: &mut egui::Ui) -> egui::Response {
 	let colors = design::palette(ui);
 	let (rect, response) = ui.allocate_exact_size(egui::vec2(40.0, 56.0), egui::Sense::click());
@@ -1874,26 +1920,23 @@ pub(super) fn close_control(ui: &mut egui::Ui) -> egui::Response {
 		)
 	});
 	let hot = response.hovered() || response.has_focus();
+	let hover = crate::motion::state(ui, response.id.with("close-hover"), hot, 0.9);
+	let press = crate::motion::press(ui, &response);
 	let center = egui::pos2(rect.center().x, rect.top() + 18.0);
-	ui.painter().circle(
-		center,
-		18.0,
-		if hot {
-			colors.hover
-		} else {
-			egui::Color32::TRANSPARENT
-		},
-		egui::Stroke::new(2.0, if hot { colors.text } else { colors.muted }),
+	let button = egui::Rect::from_center_size(center, egui::Vec2::splat(36.0));
+	let button = egui::Rect::from_center_size(center, button.size() * (1.0 - 0.08 * press));
+	ui.painter().rect(
+		button,
+		18,
+		colors.hover.gamma_multiply(hover.max(press)),
+		egui::Stroke::new(1.0, colors.border.lerp_to_gamma(colors.text, hover)),
+		egui::StrokeKind::Inside,
 	);
 	icons::paint(
 		ui.painter(),
 		icons::Icon::Close,
 		egui::Rect::from_center_size(center, egui::Vec2::splat(16.0)),
-		if hot {
-			colors.text_strong
-		} else {
-			colors.muted
-		},
+		colors.muted.lerp_to_gamma(colors.text_strong, hover),
 	);
 	ui.painter().text(
 		egui::pos2(rect.center().x, rect.bottom() - 6.0),

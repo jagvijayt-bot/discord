@@ -13,8 +13,7 @@ const DISABLED: &str = "Global keybinds are off. Shortcuts work while Melon Disc
 const WAYLAND_PENDING: &str = "Approve the global voice keybinds in your desktop's dialog.";
 #[cfg(target_os = "linux")]
 const WAYLAND_UNAVAILABLE: &str = "Global voice keybinds were denied or the desktop GlobalShortcuts portal is unavailable; they still work while Melon Discord is focused.";
-const UNAVAILABLE: &str =
-	"Global voice keybinds are unavailable on this system; they work while Melon Discord is focused.";
+const UNAVAILABLE: &str = "Global voice keybinds are unavailable on this system; they work while Melon Discord is focused.";
 const INVALID: &str = "One or more voice bindings cannot be registered globally; they still work while Melon Discord is focused.";
 const MODIFIER_REQUIRED: &str = "Add Ctrl, Alt, Shift, or Command to use a voice binding globally; it still works while Melon Discord is focused.";
 #[cfg(target_os = "macos")]

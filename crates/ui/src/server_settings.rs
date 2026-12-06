@@ -511,13 +511,15 @@ impl Editor {
 				// Pages that virtualize their own list own the only vertical scrollbar;
 				// wrapping them again would nest two scroll areas over one list.
 				dialog::ShellRegion::Body if self.scrolling_page() => {
-					dialog::page_fade(
+					let arrived = dialog::page_fade(
 						ui,
 						egui::Id::unique(("server-settings-content", self.page as u8)),
 					);
+					let mark = crate::motion::paint_mark(ui);
 					dialog::fixed_width(ui, |ui| {
 						self.page_body(ui, state, guild, avatars, profile, commands);
 					});
+					crate::motion::slide(ui, mark, egui::vec2(0.0, 14.0 * (1.0 - arrived)));
 				}
 				dialog::ShellRegion::Body => {
 					dialog::settings_page(ui, ("server-settings-content", self.page as u8), |ui| {
@@ -628,6 +630,7 @@ impl Editor {
 			}
 			self.navigation_header(ui, state, guild, avatars);
 			ui.add_space(12.0);
+			let glide = crate::motion::GlideGroup::begin(ui, egui::Id::unique("server-nav-glide"));
 			for page in PAGES {
 				if !page.allowed(state, guild) {
 					continue;
@@ -658,6 +661,7 @@ impl Editor {
 					self.page = page;
 				}
 			}
+			glide.finish(ui, 8, crate::settings::nav_selection(&colors));
 		}
 		if state.can_delete_server(guild) {
 			if !compact {

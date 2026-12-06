@@ -1475,14 +1475,26 @@ impl Avatars {
 			None => 0.0,
 		};
 		let painted = match &base {
-			Some(texture) => Some(paint_texture(
-				ui,
-				texture,
-				rect,
-				radius,
-				cover,
-				Color32::WHITE,
-			)),
+			Some(texture) => {
+				// A freshly loaded image fades in over its blurred placeholder instead of
+				// replacing it in one frame.
+				let shown = crate::motion::since_seen(
+					ui.ctx(),
+					egui::Id::unique(("media-shown", texture.id())),
+					2.0,
+				);
+				if shown < 1.0 {
+					self.paint_placeholder(ui, &media.placeholder, rect, radius, cover);
+				}
+				Some(paint_texture(
+					ui,
+					texture,
+					rect,
+					radius,
+					cover,
+					Color32::WHITE.gamma_multiply(shown),
+				))
+			}
 			None if surface == Surface::Tile => None,
 			None => {
 				let failed = choice.quality == Quality::Placeholder { failed: true };

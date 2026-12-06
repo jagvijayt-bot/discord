@@ -45,11 +45,31 @@ silhouette is rasterized into the shared icon atlas as `serein-mark` and painted
 client identifies itself: the loading screen, the sign-in card and its button, the login header
 and the Direct Messages tile at the top of the server rail.
 
-Server tiles keep one constant rounded-square silhouette instead of morphing between a circle and
-a squircle. Selection and unread state are shown by `notifications::rail_indicator`: a 3px accent
-underline below the tile (wide when selected, narrower on hover), a short neutral tick for unread,
-and a 2px accent ring around the selected tile. Controls use an 8px widget radius and 12px
-window/menu radius, softer than the 4px/8px pair the layout started from.
+Server tiles rest as circles and morph to a squircle (29% radius) when hovered or selected.
+Selection and unread state are shown by `notifications::rail_indicator`: a 4px accent pill at the
+rail edge that grows from an unread tick to a hover and then a selected height. Controls use an
+8px widget radius, 10px menus and 14px windows; dialogs and the settings modal use 16px, cards
+10px and the composer 12px, with soft offset shadows (windows 0/18/56, popups 0/10/30).
+
+## Motion
+
+All motion lives in `crates/ui/src/motion.rs`, moves paint only (layout, focus and hit areas
+stay put) and follows `style.animation_time` (0.15 s; 0 under Reduce Motion or
+`MELON_REDUCE_MOTION=1`, which snaps everything).
+
+- Every floating layer (menus, context menus, popovers, tooltips, windows, dialogs, toasts) grows
+  in from its anchor with an exponential ease-out: menus from their top edge at 94% scale,
+  dialogs from their centre while rising 12px, the modal backdrop fading without scaling. A
+  closed layer leaves a ghost of its last frame that fades and shrinks for 0.18 s. This is one
+  egui plugin (`motion::Layers`), so new popups get it without code.
+- The selected channel and the selected settings, server-settings and channel-settings page
+  share one highlight that springs between rows (`motion::glide`, `GlideGroup`); its leading
+  edge runs ahead of the trailing one, so it stretches in flight.
+- Hover fills light at once and trail off; presses dim and shrink icons briefly.
+- Switches are iOS-style: a rounded track tinting to the accent, a white knob with a soft
+  shadow that springs across with slight overshoot and stretches while pressed.
+- A newly opened conversation and a new settings page fade in while rising into place; live
+  messages from others rise 22px into the timeline as they arrive.
 
 ## Typography
 
@@ -145,7 +165,8 @@ pages keep their existing status treatment; pending messages suppress the welcom
 `--features demo -- --demo --demo-empty-channel` previews this state offline;
 `--demo-empty-channel-long` exercises a long Unicode name and `--demo-light` selects light mode.
 
-Loading states are static skeletons from `crates/ui/src/skeleton.rs`: one fill colour (card and
+Loading states are skeletons from `crates/ui/src/skeleton.rs` that breathe slowly (still under
+Reduce Motion): one fill colour (card and
 panel frames and form controls use fixed lighter tints of it, so the data on them stays
 legible), the real headings kept, and one accessible label per region. Action and media spinners
 remain. Avatars, server and group icons, badges, role and app icons, game covers and banners

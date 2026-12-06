@@ -428,19 +428,18 @@ fn category_header(
 	} else {
 		colors.muted
 	};
-	crate::icons::paint(
-		ui.painter(),
-		if collapsed {
-			crate::icons::Icon::ChevronRight
-		} else {
-			crate::icons::Icon::ChevronDown
-		},
-		egui::Rect::from_center_size(
-			egui::pos2(rect.left() + 7.0, rect.bottom() - 13.0),
-			egui::Vec2::splat(12.0),
-		),
-		color,
-	);
+	let expanded = crate::motion::state(ui, response.id.with("expanded"), !collapsed, 1.2);
+	let center = egui::pos2(rect.left() + 7.0, rect.bottom() - 13.0);
+	let rotation = egui::emath::Rot2::from_angle(expanded * std::f32::consts::FRAC_PI_2);
+	let chevron = [
+		egui::vec2(-1.8, -3.3),
+		egui::vec2(1.8, 0.0),
+		egui::vec2(-1.8, 3.3),
+	];
+	ui.painter().add(egui::Shape::line(
+		chevron.map(|point| center + rotation * point).to_vec(),
+		egui::Stroke::new(1.4, color),
+	));
 	let mut job = egui::text::LayoutJob::simple_singleline(
 		crate::emoji::presentation(name).to_uppercase(),
 		egui::FontId::new(text_size, crate::design::semibold_family(ui.ctx())),
@@ -798,6 +797,15 @@ impl MessagingUi {
 		ui.spacing_mut().item_spacing.y = 0.0;
 		let mut drop_rows = Vec::new();
 		let mut pinned_rows = Vec::new();
+		// Switching servers fades the new channel list in while it slides in from the rail.
+		let switched = crate::motion::destination(
+			ui,
+			egui::Id::unique("channel-list-motion"),
+			egui::Id::unique(("channel-list-guild", self.guild)),
+			2.2,
+			0.25,
+		);
+		let switch_mark = crate::motion::paint_mark(ui);
 		let output = self
 			.scroll
 			.attach(
@@ -834,7 +842,13 @@ impl MessagingUi {
 							.request_repaint_after(std::time::Duration::from_millis(16));
 					}
 				}
+				// The selected channel's highlight is one shape that springs between rows,
+				// painted under every row; rows are uniform, so it is tracked relative to the
+				// list's content top and scrolls with it.
+				let glide_slot = ui.painter().add(egui::Shape::Noop);
+				let mut glide = None;
 				for index in range {
+					let list_top = |rect: egui::Rect| rect.top() - index as f32 * row_height;
 					let Some(mut index) = index.checked_sub(banner_rows) else {
 						ui.allocate_exact_size(
 							egui::vec2(ui.available_width(), row_height),
@@ -1186,14 +1200,22 @@ impl MessagingUi {
 							} else {
 								row
 							};
-							if active {
-								ui.painter().rect_filled(highlight, 8, colors.selected);
-							} else if hovered {
+							let hover = crate::motion::hover(
+								ui,
+								response.id.with("channel-hover"),
+								hovered && !active,
+								2.0,
+							);
+							if hover > 0.0 {
 								ui.painter().rect_filled(
 									highlight,
 									8,
-									crate::design::row_highlight(ui, colors.hover, 1.0),
+									crate::design::row_highlight(ui, colors.hover, hover),
 								);
+							}
+							if active {
+								let top = list_top(rect);
+								glide = Some((top, highlight.translate(egui::vec2(0.0, -top))));
 							}
 							if active
 								&& dm_list
@@ -1644,7 +1666,20 @@ impl MessagingUi {
 						}
 					}
 				}
+				if let Some((top, target)) = glide {
+					let id = egui::Id::unique(("channel-glide", self.guild));
+					let rect =
+						crate::motion::glide(ui.ctx(), id, target).translate(egui::vec2(0.0, top));
+					let fill = crate::design::row_highlight(
+						ui,
+						colors.selected.lerp_to_gamma(colors.accent, 0.1),
+						1.0,
+					);
+					ui.painter()
+						.set(glide_slot, egui::Shape::rect_filled(rect, 8, fill));
+				}
 			});
+		crate::motion::slide(ui, switch_mark, egui::vec2(-12.0 * (1.0 - switched), 0.0));
 		self.channel_list_view = Some((output.inner_rect, output.state.unclamped_offset().y));
 		if let Some(drag) = egui::DragAndDrop::payload::<PinnedDmDrag>(ui.ctx())
 			&& drag.generation == state.generation

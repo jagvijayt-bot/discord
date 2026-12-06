@@ -132,23 +132,34 @@ impl Widget for Checkbox<'_> {
                     epaint::StrokeKind::Inside,
                 ));
 
+                // Serein: the mark draws itself on and wipes away over `animation_time`.
+                let drawn = ui
+                    .ctx()
+                    .animate_bool(response.response.id.with("check"), *checked || indeterminate);
                 if indeterminate {
-                    // Horizontal line:
+                    // Horizontal line, growing from the middle:
+                    let half = small_icon_rect.width() * 0.5 * drawn;
                     ui.painter().add(Shape::hline(
-                        small_icon_rect.x_range(),
+                        (small_icon_rect.center().x - half)..=(small_icon_rect.center().x + half),
                         small_icon_rect.center().y,
                         check_stroke,
                     ));
-                } else if *checked {
-                    // Check mark:
-                    ui.painter().add(Shape::line(
-                        vec![
-                            pos2(small_icon_rect.left(), small_icon_rect.center().y),
-                            pos2(small_icon_rect.center().x, small_icon_rect.bottom()),
-                            pos2(small_icon_rect.right(), small_icon_rect.top()),
-                        ],
-                        check_stroke,
-                    ));
+                } else if drawn > 0.0 {
+                    // Check mark, stroked from the short arm to the long one:
+                    let points = [
+                        pos2(small_icon_rect.left(), small_icon_rect.center().y),
+                        pos2(small_icon_rect.center().x, small_icon_rect.bottom()),
+                        pos2(small_icon_rect.right(), small_icon_rect.top()),
+                    ];
+                    let first = points[0].distance(points[1]);
+                    let reach = drawn * (first + points[1].distance(points[2]));
+                    let path = if reach <= first {
+                        vec![points[0], points[0].lerp(points[1], reach / first)]
+                    } else {
+                        let second = (reach - first) / points[1].distance(points[2]);
+                        vec![points[0], points[1], points[1].lerp(points[2], second)]
+                    };
+                    ui.painter().add(Shape::line(path, check_stroke));
                 }
             }
             response.response

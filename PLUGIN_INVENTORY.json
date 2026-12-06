@@ -4636,9 +4636,9 @@
       ],
       "default_enabled": null,
       "internal": false,
-      "serein_equivalent": "Member-list group headers show group counts (crates/ui/src/lib.rs) and the server settings preview shows online/member counts (crates/ui/src/server_settings.rs).",
+      "serein_equivalent": "The built-in MemberCount control displays online and total counts in the member list.",
       "status": "Partially compatible",
-      "limitation": "Online/group counts only; total members, voice activity count and the server tooltip are missing."
+      "limitation": "Voice activity counts and the server tooltip are pending."
     },
     {
       "id": "mention-avatars",
@@ -4910,9 +4910,9 @@
       ],
       "default_enabled": null,
       "internal": false,
-      "serein_equivalent": "Session-retained deleted messages and bounded local history exist in crates/client-core/src/resident.rs and crates/local-store/src/lib.rs.",
+      "serein_equivalent": "The built-in MessageLogger control shows deleted messages and up to eight prior versions of edited messages in the session.",
       "status": "Partially compatible",
-      "limitation": "Deleted-message retention only; no edit revisions, search or export."
+      "limitation": "Revision search, export and persistence across sessions are pending."
     },
     {
       "id": "message-logger-enhanced",
@@ -6235,9 +6235,9 @@
       ],
       "default_enabled": null,
       "internal": false,
-      "serein_equivalent": null,
-      "status": "Not started",
-      "limitation": null
+      "serein_equivalent": "The built-in PermissionsViewer control opens effective server permissions from the server menu.",
+      "status": "Implemented",
+      "limitation": "Shows permissions available from session data."
     },
     {
       "id": "petpet",
@@ -7436,9 +7436,9 @@
       ],
       "default_enabled": null,
       "internal": false,
-      "serein_equivalent": "Server settings preview shows the icon, name, online/member counts and founding date in crates/ui/src/server_settings.rs.",
+      "serein_equivalent": "The built-in ServerInfo control opens server creation date, owner, member totals, channel breakdown and role count.",
       "status": "Partially compatible",
-      "limitation": "Admin settings preview only; no member-visible Server Info modal with owner, features or channel/role breakdown."
+      "limitation": "Owner and counts depend on loaded session data. The upstream feature list is pending."
     },
     {
       "id": "server-list-indicators",
@@ -7722,9 +7722,9 @@
       ],
       "default_enabled": null,
       "internal": false,
-      "serein_equivalent": null,
-      "status": "Not started",
-      "limitation": null
+      "serein_equivalent": "The built-in ShowMeYourName control shows the account username beside the displayed message author name.",
+      "status": "Partially compatible",
+      "limitation": "Alternate display modes and other surfaces are pending."
     },
     {
       "id": "show-message-embeds",

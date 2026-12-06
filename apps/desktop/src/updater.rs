@@ -160,7 +160,7 @@ impl Updater {
 			view.ready = false;
 			view.progress = None;
 			view.status =
-				"Melon Discord updates are built locally. The upstream Serein updater is disabled."
+				"Melon Discord updates are built locally. Automatic updates are disabled in this personal build."
 					.into();
 			return false;
 		}
@@ -258,7 +258,8 @@ impl Updater {
 								self.armed = true;
 								self.close_requested = true;
 								self.status =
-									"Update ready. Close Melon Discord to install and restart.".into();
+									"Update ready. Close Melon Discord to install and restart."
+										.into();
 							}
 							Err(error) => {
 								self.auto_download = false;

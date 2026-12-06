@@ -23,6 +23,10 @@ const FADE: f64 = 0.45;
 /// Entry fade and slide; a handful of frames, then the toast is a still image again.
 const APPEAR: f64 = 0.18;
 const SLIDE: f32 = 10.0;
+/// Leaving toasts drift this far right while they fade; the rest of the stack glides up.
+const EXIT: f32 = 28.0;
+/// How long a toast takes to glide to its new place in the stack.
+const GLIDE: f64 = 0.32;
 /// Older notices are dropped past this. A stack of toasts is just a status line again.
 const MAX: usize = 3;
 /// Longest line before the text wraps; shorter notices shrink the card to fit.
@@ -40,6 +44,10 @@ struct Toast {
 	deadline: Option<f64>,
 	/// First frame drawn, for the entry animation.
 	shown: Option<f64>,
+	/// Vertical glide: where it started, where it is going, and when it set off.
+	glide: Option<(f32, f32, f64)>,
+	/// Dismissed: fading out, so hovering no longer holds it.
+	leaving: bool,
 }
 
 #[derive(Default)]
@@ -59,6 +67,7 @@ impl Toasts {
 			.find(|toast| toast.level == level && toast.text == text)
 		{
 			shown.deadline = None;
+			shown.leaving = false;
 			return;
 		}
 		self.items.push(Toast {
@@ -67,6 +76,8 @@ impl Toasts {
 			text,
 			deadline: None,
 			shown: None,
+			glide: None,
+			leaving: false,
 		});
 		self.next_id += 1;
 		if self.items.len() > MAX {
@@ -86,6 +97,7 @@ impl Toasts {
 		// Badge, close button and padding take about 80 points beside the text.
 		let text_width = TEXT_WIDTH.min(ctx.content_rect().width() - 96.0).max(120.0);
 		let mut appearing = false;
+		let still = ctx.global_style().animation_time <= 0.0;
 		for toast in &mut self.items {
 			let deadline = *toast.deadline.get_or_insert(now + lifetime(toast.level));
 			let remaining = deadline - now;
@@ -96,6 +108,18 @@ impl Toasts {
 			appearing |= appear < 1.0;
 			// Ease out: quick start, soft landing.
 			let appear = 1.0 - (1.0 - appear as f32).powi(3);
+			// Glide toward the slot rather than jumping when a neighbour comes or goes.
+			let (from, to, start) = *toast.glide.get_or_insert((offset, offset, now));
+			let travel = crate::motion::expo_out(((now - start) / GLIDE) as f32);
+			let y = egui::lerp(from..=to, travel);
+			if to != offset {
+				toast.glide = Some((y, offset, now));
+			}
+			let y = if still { offset } else { y };
+			appearing |= !still && (travel < 1.0 || to != offset);
+			// Out: drift right as the fade runs, and give the slot back as it goes.
+			let fading = (remaining / FADE).clamp(0.0, 1.0) as f32;
+			let exit = if still { 0.0 } else { EXIT * (1.0 - fading).powi(2) };
 			let (tint, icon) = match toast.level {
 				design::Level::Info => (colors.accent, icons::Icon::Bell),
 				design::Level::Success => (colors.positive, icons::Icon::Check),
@@ -106,7 +130,7 @@ impl Toasts {
 			let response = egui::Area::new(egui::Id::unique(("toast", toast.id)))
 				.anchor(
 					Align2::CENTER_TOP,
-					egui::vec2(0.0, offset - SLIDE * (1.0 - appear)),
+					egui::vec2(exit, y - SLIDE * (1.0 - appear)),
 				)
 				.order(egui::Order::Foreground)
 				.show(ctx, |ui| {
@@ -156,11 +180,12 @@ impl Toasts {
 						});
 				})
 				.response;
-			offset += response.rect.height() + GAP;
+			offset += (response.rect.height() + GAP) * if still { 1.0 } else { fading };
 			// Reading is not a race: rest the pointer on a toast and it waits.
 			if dismissed {
-				toast.deadline = Some(now);
-			} else if response.contains_pointer() {
+				toast.leaving = true;
+				toast.deadline = Some(now + if still { 0.0 } else { FADE });
+			} else if response.contains_pointer() && !toast.leaving {
 				toast.deadline = Some(now + lifetime(toast.level));
 			}
 		}

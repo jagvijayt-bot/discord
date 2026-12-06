@@ -178,27 +178,19 @@ pub(super) fn rail_indicator(
 	if !ui.is_rect_visible(rect.expand2(egui::vec2(16.0, 0.0))) {
 		return;
 	}
-	let time = rail_motion(ui);
-	let ease = |key: &str, on: bool| {
-		ui.ctx().animate_bool_with_time_and_easing(
-			id.with(key),
-			on,
-			time,
-			egui::emath::easing::cubic_out,
-		)
-	};
-	let height = (34.0 * ease("rail-pill-selected", selected))
-		.max(17.0 * ease("rail-pill-hover", hovered))
-		.max(7.0 * ease("rail-pill-unread", unread));
+	let ease = |key: &str, on: bool| crate::motion::state(ui, id.with(key), on, 1.15);
+	let height = (36.0 * ease("rail-pill-selected", selected))
+		.max(20.0 * ease("rail-pill-hover", hovered))
+		.max(8.0 * ease("rail-pill-unread", unread));
 	if height < 0.5 {
 		return;
 	}
 	let pill = egui::Rect::from_center_size(
-		egui::pos2(rect.left() - f32::from(RAIL_MARGIN) + 1.0, rect.center().y),
-		egui::vec2(8.0, height),
+		egui::pos2(rect.left() - f32::from(RAIL_MARGIN) + 2.0, rect.center().y),
+		egui::vec2(4.0, height),
 	);
 	ui.painter()
-		.rect_filled(pill, 4, design::palette(ui).text_strong);
+		.rect_filled(pill, 2, design::palette(ui).accent);
 }
 /// Mention badge that pops in when `count` first becomes non-zero.
 pub(super) fn rail_badge(ui: &egui::Ui, id: egui::Id, rect: egui::Rect, count: u32, ring: Color32) {
@@ -214,12 +206,14 @@ pub(super) fn rail_badge(ui: &egui::Ui, id: egui::Id, rect: egui::Rect, count: u
 	if count == 0 || shown <= 0.0 {
 		return;
 	}
+	// A count that changes bumps the badge so a new mention is noticed.
+	let bump = crate::motion::pop(ui.ctx(), id.with("rail-badge-bump"), u64::from(count), None, 1.28);
 	badge_scaled(
 		ui,
 		rect.right_bottom() - egui::vec2(8.0, 8.0),
 		count,
 		ring,
-		shown,
+		shown * bump,
 	);
 }
 /// Green speaker badge on the rail avatar of the conversation you are calling in.

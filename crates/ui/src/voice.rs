@@ -736,6 +736,16 @@ impl MessagingUi {
 		ui.push_id(
 			("voice-participant", entry.channel, entry.participant.user),
 			|ui| {
+				// Someone joining slides in from the channel's edge and fades up.
+				let joined = crate::motion::appear(
+					ui.ctx(),
+					egui::Id::unique(("voice-joined", entry.channel, entry.participant.user)),
+					2.4,
+				);
+				let joined_mark = crate::motion::paint_mark(ui);
+				if joined < 1.0 {
+					ui.multiply_opacity(egui::lerp(0.2..=1.0, joined));
+				}
 				let own = state
 					.user
 					.as_ref()
@@ -803,9 +813,12 @@ impl MessagingUi {
 						response
 					}
 				};
-				if self.is_speaking(state, entry.channel, &entry.participant) {
-					speaking_avatar(&inner, &avatar, name);
-				}
+				speaking_avatar(
+					&inner,
+					&avatar,
+					name,
+					self.is_speaking(state, entry.channel, &entry.participant),
+				);
 				let locally_muted = self.voice_user_locally_muted(entry.participant.user);
 				let shown = shown_participant(state, entry);
 				inner.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -880,6 +893,7 @@ impl MessagingUi {
 				if let Some(user) = user {
 					self.profile.person_click(ui, &row, None, user);
 				}
+				crate::motion::slide(ui, joined_mark, egui::vec2(-14.0 * (1.0 - joined), 0.0));
 			},
 		);
 	}
@@ -1533,9 +1547,31 @@ impl MessagingUi {
 		}
 	}
 
-	/// One stage tile. Returns its focus key when a video tile is clicked to enlarge or restore.
+	/// One stage tile, gliding to its slot when the grid reflows (someone joins, leaves or is
+	/// focused) and growing in when new. Paint only: clicks use the final slot.
 	#[allow(clippy::too_many_arguments)] // Placement and framing flags of one tile.
 	fn tile(
+		&mut self,
+		ui: &mut egui::Ui,
+		state: &State,
+		channel: Id,
+		tile: &Tile<'_>,
+		rect: egui::Rect,
+		frameless: bool,
+		focused: bool,
+	) -> Option<StageFocus> {
+		let id = egui::Id::unique(("voice-tile-motion", channel, tile.key()));
+		let shown = crate::motion::spring_rect(ui.ctx(), id, rect);
+		let grown = crate::motion::appear(ui.ctx(), id.with("grown"), 2.6);
+		let mark = crate::motion::paint_mark(ui);
+		let focus = self.tile_at(ui, state, channel, tile, rect, frameless, focused);
+		let shown = egui::Rect::from_center_size(shown.center(), shown.size() * egui::lerp(0.86..=1.0, grown));
+		crate::motion::place_since(ui, mark, rect, shown);
+		focus
+	}
+
+	#[allow(clippy::too_many_arguments)] // Placement and framing flags of one tile.
+	fn tile_at(
 		&mut self,
 		ui: &mut egui::Ui,
 		state: &State,
@@ -2119,10 +2155,10 @@ impl MessagingUi {
 				egui::Color32::WHITE,
 			);
 		}
+		if video.is_none() && frameless {
+			speaking_avatar(ui, &avatar, name, silenced.is_none() && speaking);
+		}
 		if silenced.is_none() && speaking {
-			if video.is_none() && frameless {
-				speaking_avatar(ui, &avatar, name);
-			}
 			if !frameless {
 				ui.painter().rect_stroke(
 					rect.shrink(1.0),
@@ -3591,19 +3627,18 @@ impl MessagingUi {
 			});
 			let (rect, response) =
 				ui.allocate_exact_size(egui::Vec2::splat(size), egui::Sense::click());
-			if response.hovered() || response.has_focus() {
-				ui.painter().rect_filled(rect, 6, colors.hover);
-			}
-			crate::icons::paint(
-				ui.painter(),
+			paint_mute_toggle(
+				ui,
+				&response,
+				rect,
 				match (deafen, active) {
 					(true, true) => crate::icons::Icon::HeadphonesSlash,
 					(true, false) => crate::icons::Icon::Headphones,
 					(false, true) => crate::icons::Icon::MicrophoneSlash,
 					(false, false) => crate::icons::Icon::Microphone,
 				},
-				rect.shrink(size * 0.2),
-				if active { colors.danger } else { colors.muted },
+				colors.muted,
+				active,
 			);
 			response.widget_info(|| {
 				egui::WidgetInfo::selected(egui::Role::Button, true, active, &label)
@@ -3637,14 +3672,9 @@ impl MessagingUi {
 			.add_enabled_ui(enabled, |ui| {
 				let (rect, response) =
 					ui.allocate_exact_size(egui::Vec2::splat(size), egui::Sense::click());
-				if response.hovered() || response.has_focus() {
-					ui.painter().rect_filled(rect, 6, colors.hover);
-				}
 				let icon = Self::mute_toggle_icon(deafen, active, ptm);
 				let color = if !enabled {
 					colors.muted.gamma_multiply(0.5)
-				} else if active {
-					colors.danger
 				} else if ptm {
 					colors.muted
 				} else if response.hovered() || response.has_focus() {
@@ -3652,7 +3682,7 @@ impl MessagingUi {
 				} else {
 					colors.muted
 				};
-				crate::icons::paint(ui.painter(), icon, rect.shrink(size * 0.2), color);
+				paint_mute_toggle(ui, &response, rect, icon, color, active && enabled);
 				response.widget_info(|| {
 					egui::WidgetInfo::selected(egui::Role::Button, enabled, active, &label)
 				});
@@ -4990,27 +5020,84 @@ fn chrome_shade(ui: &egui::Ui, stage: egui::Rect, height: f32, top: bool, reveal
 }
 
 /// Discord's ringing seat: a grey ring breathing outward from the avatar.
+/// A mute or deafen toggle: the hover fill fades, the glyph crossfades to red as it latches
+/// and squashes then springs back each time it flips, so the change reads at a glance.
+fn paint_mute_toggle(
+	ui: &egui::Ui,
+	response: &egui::Response,
+	rect: egui::Rect,
+	icon: crate::icons::Icon,
+	color: egui::Color32,
+	active: bool,
+) {
+	let colors = design::palette(ui);
+	let hover = crate::motion::hover(
+		ui,
+		response.id.with("hover"),
+		response.hovered() || response.has_focus(),
+		2.0,
+	);
+	if hover > 0.0 {
+		ui.painter()
+			.rect_filled(rect, 6, colors.hover.gamma_multiply(hover));
+	}
+	let red = crate::motion::state(ui, response.id.with("latched"), active, 1.2);
+	let squash = crate::motion::pop(ui.ctx(), response.id, u64::from(active), None, 0.72);
+	let press = crate::motion::press(ui, response);
+	let glyph = rect.shrink(rect.width() * 0.2);
+	let glyph = egui::Rect::from_center_size(glyph.center(), glyph.size() * squash * (1.0 - 0.1 * press));
+	crate::icons::paint(ui.painter(), icon, glyph, color.lerp_to_gamma(colors.danger, red));
+}
+
 fn ringing_pulse(ui: &egui::Ui, avatar: egui::Rect) {
 	const PERIOD: f64 = 1.6;
-	let phase = (ui.input(|input| input.time) % PERIOD / PERIOD) as f32;
-	ui.painter().circle_stroke(
-		avatar.center(),
-		avatar.width() * 0.5 + 4.0 + phase * 14.0,
-		egui::Stroke::new(3.0, STAGE_MUTED.gamma_multiply(0.9 * (1.0 - phase))),
-	);
+	// Three staggered ripples spread from the avatar while it rings; Reduce Motion keeps one
+	// still ring.
+	let moving = ui.style().animation_time > 0.0;
+	for ring in 0..if moving { 3 } else { 1 } {
+		let offset = f64::from(ring) / 3.0 * PERIOD;
+		let phase = if moving {
+			((ui.input(|input| input.time) + offset) % PERIOD / PERIOD) as f32
+		} else {
+			0.3
+		};
+		let eased = crate::motion::expo_out(phase);
+		ui.painter().circle_stroke(
+			avatar.center(),
+			avatar.width() * 0.5 + 4.0 + eased * 18.0,
+			egui::Stroke::new(
+				3.0 * (1.0 - phase) + 0.5,
+				STAGE_MUTED.gamma_multiply(0.9 * (1.0 - phase)),
+			),
+		);
+	}
 	// The pulse only needs a smooth 30 fps while someone is being rung.
 	ui.ctx()
 		.request_repaint_after(std::time::Duration::from_millis(33));
 }
 
-fn speaking_avatar(ui: &egui::Ui, avatar: &egui::Response, name: &str) {
+fn speaking_avatar(ui: &egui::Ui, avatar: &egui::Response, name: &str, speaking: bool) {
 	let colors = design::palette(ui);
+	// The ring lights the moment someone speaks and fades softly after they stop, so short
+	// pauses do not flicker it; a faint halo breathes just outside.
+	let lit = crate::motion::hover(ui, avatar.id.with("speaking"), speaking, 2.4);
+	if lit <= 0.0 {
+		return;
+	}
 	// Inset the centered stroke so the ring stays inside the avatar.
 	ui.painter().circle_stroke(
 		avatar.rect.center(),
 		avatar.rect.width() * 0.5 - 1.5,
-		egui::Stroke::new(3.0, colors.positive),
+		egui::Stroke::new(3.0, colors.positive.gamma_multiply(lit)),
 	);
+	ui.painter().circle_stroke(
+		avatar.rect.center(),
+		avatar.rect.width() * 0.5 + 1.5 * lit,
+		egui::Stroke::new(2.0, colors.positive.gamma_multiply(0.28 * lit)),
+	);
+	if !speaking {
+		return;
+	}
 	let label = format!("{name} · Speaking");
 	// Callers own the avatar's tooltip; a second one here would stack under it.
 	avatar.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, &label));
@@ -5487,12 +5574,16 @@ fn live_badge(ui: &mut egui::Ui) {
 	let width = (galley.size().x + 8.0).max(32.0);
 	let (rect, response) = ui.allocate_exact_size(egui::vec2(width, 16.0), egui::Sense::hover());
 	let colors = design::palette(ui);
+	// A stream going live pops its badge in once.
+	let scale = crate::motion::pop(ui.ctx(), response.id.with("live"), 0, Some(0.5), 1.0);
+	let mark = crate::motion::paint_mark(ui);
 	ui.painter().rect_filled(rect, 4, colors.badge_fill());
 	ui.painter().galley(
 		rect.center() - galley.size() * 0.5,
 		galley,
 		egui::Color32::WHITE,
 	);
+	crate::motion::scale_since(ui, mark, rect.center(), scale);
 	response.widget_info(|| {
 		egui::WidgetInfo::labeled(
 			egui::Role::Label,

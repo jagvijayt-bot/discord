@@ -417,6 +417,9 @@ enum Used {
 pub(crate) struct Picker {
 	/// Lock custom emoji that need Nitro instead of offering them through image sharing.
 	pub hide_nitro_emojis: bool,
+	/// FakeNitro: Nitro-only artwork stays selectable and external-emoji permission is not
+	/// required, because the picker shares it as an image or named link.
+	pub fake_nitro: bool,
 	/// Device preference: resting on the GIF button loads the picker home before it opens.
 	pub preload: bool,
 	stickers: crate::stickers::Browser,
@@ -447,6 +450,7 @@ impl Default for Picker {
 		// Initialize the static catalog during application creation, outside rendering.
 		Self {
 			hide_nitro_emojis: false,
+			fake_nitro: false,
 			preload: false,
 			stickers: crate::stickers::Browser::default(),
 			reaction: None,
@@ -998,7 +1002,8 @@ impl Picker {
 		state: &State,
 		custom: Option<(&model::Guild, &model::CustomEmoji)>,
 	) -> bool {
-		self.hide_nitro_emojis
+		!self.fake_nitro
+			&& self.hide_nitro_emojis
 			&& custom.is_some_and(|(guild, emoji)| {
 				self.channel.is_some_and(|channel| {
 					state.custom_emoji_requires_nitro(channel, guild.id, emoji)
@@ -1026,9 +1031,12 @@ impl Picker {
 				emoji.id.is_none()
 					|| custom.is_some_and(|(guild, emoji)| {
 						self.channel.is_some_and(|channel| {
-							state
-								.custom_emoji_unavailable_reason(channel, guild.id, emoji)
-								.is_none()
+							let reason = if self.fake_nitro {
+								state.custom_emoji_fake_nitro_reason(channel, guild.id, emoji)
+							} else {
+								state.custom_emoji_unavailable_reason(channel, guild.id, emoji)
+							};
+							reason.is_none()
 						})
 					})
 			}
@@ -1829,12 +1837,19 @@ impl Picker {
 															};
 															let unavailable = custom_emoji
 																.and_then(|(guild, custom)| {
-																	state
-																		.custom_emoji_unavailable_reason(
+																	let reason = if self.fake_nitro {
+																		state.custom_emoji_fake_nitro_reason(
 																			channel, guild.id,
 																			custom,
 																		)
-																		.map(str::to_owned)
+																	} else {
+																		state
+																			.custom_emoji_unavailable_reason(
+																				channel, guild.id,
+																				custom,
+																			)
+																	};
+																	reason.map(str::to_owned)
 																})
 																.or_else(|| {
 																	self.nitro_locked(
@@ -2811,9 +2826,19 @@ fn cell(
 		},
 	);
 	if ui.is_rect_visible(rect) {
-		if response.hovered() || response.has_focus() {
+		let hot = response.hovered() || response.has_focus();
+		if hot {
 			ui.painter().rect_filled(rect, 6, colors.hover);
 		}
+		// Dock-style magnify: the artwork springs up under the pointer and squeezes on press.
+		let grow = crate::motion::spring(
+			ui.ctx(),
+			response.id.with("grow"),
+			if hot { 1.0 } else { 0.0 },
+			0.26,
+		);
+		let press = crate::motion::press(ui, &response);
+		let mark = crate::motion::paint_mark(ui);
 		let inner = rect.shrink(4.0);
 		match image {
 			Some(image) => {
@@ -2835,6 +2860,12 @@ fn cell(
 				);
 			}
 		}
+		crate::motion::scale_since(
+			ui,
+			mark,
+			rect.center(),
+			1.0 + 0.09 * grow - 0.06 * press,
+		);
 	}
 	response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, name));
 	response
@@ -3485,6 +3516,11 @@ mod tests {
 		picker.hide_nitro_emojis = true;
 		assert!(picker.nitro_locked(&state, Some((source, custom))));
 		assert!(!picker.can_pick(&state, &emoji, Some((source, custom))));
+		// FakeNitro keeps borrowed artwork selectable despite the opt-out.
+		picker.fake_nitro = true;
+		assert!(!picker.nitro_locked(&state, Some((source, custom))));
+		assert!(picker.can_pick(&state, &emoji, Some((source, custom))));
+		picker.fake_nitro = false;
 		let still = model::CustomEmoji {
 			animated: false,
 			..custom.clone()

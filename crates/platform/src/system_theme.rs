@@ -4,6 +4,37 @@
 //! Wayland and X11 report nothing, so Linux reads the freedesktop Settings portal, keeps
 //! listening for changes, and falls back to a bounded one-shot `gsettings` query.
 
+/// Whether the desktop requests that clients disable interface animations.
+#[allow(unsafe_code)]
+pub fn reduce_motion() -> bool {
+	#[cfg(target_os = "macos")]
+	{
+		objc2_app_kit::NSWorkspace::sharedWorkspace().accessibilityDisplayShouldReduceMotion()
+	}
+	#[cfg(target_os = "windows")]
+	{
+		use windows::Win32::UI::WindowsAndMessaging::{
+			SPI_GETCLIENTAREAANIMATION, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SystemParametersInfoW,
+		};
+		let mut enabled = windows::core::BOOL(1);
+		// SPI_GETCLIENTAREAANIMATION writes one BOOL into the supplied buffer.
+		unsafe {
+			SystemParametersInfoW(
+				SPI_GETCLIENTAREAANIMATION,
+				0,
+				Some((&raw mut enabled).cast()),
+				SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
+			)
+			.is_ok()
+				&& !enabled.as_bool()
+		}
+	}
+	#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+	{
+		false
+	}
+}
+
 /// Latest desktop color-scheme preference, updated off the UI thread.
 pub struct SystemTheme {
 	#[cfg(target_os = "linux")]

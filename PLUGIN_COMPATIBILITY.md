@@ -30,6 +30,18 @@ are inventoried as Equicord-only.
 - The six internal `_api`/`_core` directories (two in each root) are collapsed into two
   internal entries, each with three source references.
 
+## Melon built-in controls
+
+Settings → Customization → Plugins lists 28 bundled controls. Current implementations include:
+
+- **PermissionsViewer** and **ServerInfo** expose read-only effective permissions
+  and server details from the server menu.
+- **ShowMeYourName** shows the username beside the message author’s display name.
+- **MemberCount** shows online and total counts in the member list. Voice counts
+  and a server tooltip are pending.
+- **MessageLogger** displays up to eight prior versions of an edited message from
+  the session cache. Revision search and export are pending.
+
 ## Status summary
 
 Counts below exclude the two internal module entries. The `All` column includes them.
@@ -37,9 +49,9 @@ Counts below exclude the two internal module entries. The `All` column includes 
 | Status | Public | All |
 | --- | ---: | ---: |
 | Existing equivalent | 33 | 33 |
-| Partially compatible | 13 | 13 |
-| Implemented | 2 | 2 |
-| Not started | 263 | 263 |
+| Partially compatible | 14 | 14 |
+| Implemented | 3 | 3 |
+| Not started | 261 | 261 |
 | Unsupported | 29 | 29 |
 | Excluded | 35 | 37 |
 | **Total** | **375** | **377** |
@@ -132,7 +144,7 @@ All 375 public entries, including every reason, are in the JSON.
 | 14 | NoBlockedMessages | Accessibility | Existing equivalent | Built-in tweak: hidden messages from blocked users. |
 | 15 | BiggerStreamPreview | Media | Existing equivalent | Built-in tweak: larger stream preview. |
 | 16 | SilentTyping | Privacy | Existing equivalent | `InterfaceTweak::SilentTyping` suppresses outbound typing; typing is sent by default. |
-| 17 | MessageLogger | Messages | Partially compatible | Session-retained deleted messages and bounded local history in `crates/client-core/src/resident.rs`; edit revisions, search and export are missing. |
+| 17 | MessageLogger | Messages | Partially compatible | The built-in MessageLogger control shows deleted messages and up to eight prior versions of edited messages in the session. Revision search, export and persistence across sessions are pending. |
 | 18 | BetterFolders | Appearance | Existing equivalent | `crates/ui/src/guild_folders.rs`: native server folders in the guild rail. |
 | 19 | BetterSettings | Appearance | Existing equivalent | `crates/ui/src/settings.rs`: native settings modal with sidebar sections and page search. |
 | 20 | SpotifyControls | Media | Partially compatible | `apps/desktop/src/spotify.rs`: linked Spotify activity is shown; playback controls are missing. |
@@ -258,18 +270,18 @@ entries.
 | GifProviderSwitcher | Not started | Klipy is hardcoded (`crates/discord-api/src/lib.rs`, `crates/model/src/gifs.rs`); no Tenor/Giphy selector. |
 | HideAttachments (HideMedia) | Not started | Only a global media-link preference exists; no per-message hide action in `crates/ui/src/timeline.rs`. |
 | ImageFilename | Partially compatible | `crates/ui/src/attachments.rs` shows filenames in cards and the viewer, but not as an embed/GIF hover tooltip. |
-| MemberCount | Partially compatible | `crates/ui/src/lib.rs` shows member-list group counts and `crates/ui/src/server_settings.rs` shows a preview; total, voice count and server tooltip are missing. |
-| MessageLogger | Partially compatible | `crates/client-core/src/resident.rs` and `crates/local-store/src/lib.rs` retain deleted rows and local history; no edit revisions, search or export. |
+| MemberCount | Partially compatible | The built-in MemberCount control displays online and total counts in the member list. Voice activity counts and the server tooltip are pending. |
+| MessageLogger | Partially compatible | The built-in MessageLogger control shows deleted messages and up to eight prior versions of edited messages in the session. Revision search, export and persistence across sessions are pending. |
 | NoMosaic | Not started | `crates/ui/src/embeds.rs` groups related image embeds into a gallery; no ungroup switch. |
 | NoProfileThemes | Partially compatible | `crates/ui/src/profiles.rs` (`PlainProfiles`) hides all profile themes, including your own. |
-| PermissionsViewer | Not started | `crates/ui/src/channel_permissions.rs` and `crates/ui/src/server_roles.rs` edit permissions; no read-only effective-permission viewer. |
+| PermissionsViewer | Implemented | The built-in PermissionsViewer control opens effective server permissions from the server menu. Shows permissions available from session data. |
 | PlatformIndicators | Partially compatible | `crates/ui/src/profiles.rs` paints mobile, desktop and web glyphs; VR, multiple simultaneous icons and message decorations are missing. |
 | QuickMention | Not started | Shift-clicking a member inserts a mention (`crates/ui/src/lib.rs`), but there is no message-action mention button. |
 | QuickReply | Not started | `EditLastMessage` exists (`crates/model/src/keybinds.rs`); no Ctrl+Up/Down reply/edit navigation. |
 | RevealAllSpoilers | Not started | `crates/ui/src/markdown.rs` and `crates/ui/src/timeline.rs` reveal one spoiler at a time; no bulk reveal. |
 | RoleColorEverywhere | Partially compatible | `crates/ui/src/role_names.rs`, `crates/ui/src/markdown.rs` and `crates/ui/src/typing.rs` cover names, mentions, typing and voice; reactor/poll colours and whole-message tint are missing. |
-| ServerInfo | Partially compatible | `crates/ui/src/server_settings.rs` previews icon, name, counts and founding date; no member-visible modal with owner, features or channel/role breakdown. |
-| ShowMeYourName | Not started | `crates/ui/src/lib.rs` and `crates/ui/src/timeline.rs` use nick else display name; no username+nick modes. |
+| ServerInfo | Partially compatible | The built-in ServerInfo control opens server creation date, owner, member totals, channel breakdown and role count. Owner and counts depend on loaded session data. The upstream feature list is pending. |
+| ShowMeYourName | Partially compatible | The built-in ShowMeYourName control shows the account username beside the displayed message author name. Alternate display modes and other surfaces are pending. |
 | ShowHiddenChannels | Excluded | Reveals channels the account cannot access by bypassing permission checks. |
 | SilentMessageToggle | Partially compatible | `crates/model/src/message_options.rs` and `crates/discord-api/src/lib.rs` handle `@silent` and `SUPPRESS_NOTIFICATIONS`; no chat-bar toggle button. |
 | SpotifyControls | Partially compatible | `apps/desktop/src/spotify.rs` reads and shows linked playback; play/pause/seek controls are missing. |

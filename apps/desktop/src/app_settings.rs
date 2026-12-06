@@ -130,6 +130,7 @@ impl Settings {
 			transparency_blur: ui.transparency_blur,
 			transparency: ui.transparency,
 			blur: ui.blur,
+			liquid_glass: ui.liquid_glass,
 			voice_noise_suppression: ui.voice_processing.effective().suppression
 				!= model::voice_settings::NoiseSuppression::Off,
 			voice_processing: Some(ui.voice_processing),
@@ -154,6 +155,12 @@ impl Settings {
 			network_bypass: ui.network_bypass.clone(),
 			grouped_plugins: ui.extensions.grouped().iter().cloned().collect(),
 			plugin_bar_left: ui.extensions.bar_left,
+			// Safe mode switches everything off for one run without replacing the saved list.
+			built_in_plugins: if ui.safe_mode {
+				self.current.built_in_plugins.clone()
+			} else {
+				Some(ui.built_in_plugin_ids())
+			},
 		};
 		if value != self.current {
 			self.state.touched = true;
@@ -195,6 +202,7 @@ impl Settings {
 		ui.transparency_blur = value.transparency_blur;
 		ui.transparency = value.transparency;
 		ui.blur = value.blur;
+		ui.liquid_glass = value.liquid_glass;
 		ui.voice_processing = value.voice_processing.unwrap_or_else(|| {
 			model::voice_settings::VoiceProcessing::from_legacy(value.voice_noise_suppression)
 		});
@@ -220,6 +228,11 @@ impl Settings {
 		ui.extensions
 			.set_grouped(value.grouped_plugins.iter().cloned().collect());
 		ui.extensions.bar_left = value.plugin_bar_left;
+		ui.set_built_in_plugins(if ui.safe_mode {
+			Some(&[])
+		} else {
+			value.built_in_plugins.as_deref()
+		});
 		// Unreadable preferences fall back to defaults; never nag with setup on every launch.
 		ui.setup_pending = self.loaded && !value.setup_done;
 		ui::local_time::set_format(ui.time_format, ui.language);

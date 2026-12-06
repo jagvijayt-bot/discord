@@ -263,11 +263,12 @@ impl MessagingUi {
 			// Same 6 px ring as the avatar, so the dot is cut out of the banner alike.
 			let dot = avatar.right_bottom() - egui::Vec2::splat(12.0);
 			ui.painter().circle_filled(dot, 17.5, colors.raised);
+			let status = self.shown_presence_status();
 			presence_dot(
 				ui.painter(),
 				dot,
-				11.5,
-				self.shown_presence_status(),
+				11.5 * design::status_pop(ui.ctx(), egui::Id::unique("presence-dot-popout"), status.wire()),
+				status,
 				colors.raised,
 			);
 			ui.add_space((avatar.bottom() + 12.0 - ui.cursor().top()).max(0.0));

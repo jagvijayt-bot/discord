@@ -2750,14 +2750,7 @@ impl ExtensionUi {
 		response.widget_info(|| {
 			egui::WidgetInfo::selected(egui::Role::CheckBox, enabled, switched, name)
 		});
-		paint_switch(
-			ui,
-			switch,
-			response.id,
-			switched,
-			enabled,
-			response.has_focus(),
-		);
+		design::paint_switch(ui, &response, switch, switched, enabled);
 		if enabled && response.hovered() {
 			ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
 		}
@@ -4808,59 +4801,8 @@ fn permission_row(
 		egui::pos2(rect.right() - 36.0, center - 10.0),
 		egui::vec2(36.0, 20.0),
 	);
-	paint_switch(
-		ui,
-		switch,
-		response.id,
-		*granted,
-		ui.is_enabled(),
-		response.has_focus(),
-	);
+	design::paint_switch(ui, &response, switch, *granted, ui.is_enabled());
 	response.changed()
-}
-
-/// Compact on/off pill for catalog cards; the knob slides over the animation time.
-fn paint_switch(
-	ui: &egui::Ui,
-	rect: egui::Rect,
-	id: egui::Id,
-	on: bool,
-	enabled: bool,
-	focused: bool,
-) {
-	let colors = design::palette(ui);
-	let t = ui.ctx().animate_bool_with_time_and_easing(
-		id.with("switch"),
-		on,
-		ui.style().animation_time * 1.25,
-		egui::emath::easing::cubic_out,
-	);
-	let mut fill = colors.base.lerp_to_gamma(colors.accent, t);
-	if !enabled {
-		fill = fill.gamma_multiply(0.4);
-	}
-	let radius = rect.height() / 2.0;
-	let painter = ui.painter();
-	painter.rect_filled(rect, radius, fill);
-	painter.rect_stroke(
-		rect,
-		radius,
-		egui::Stroke::new(1.0, colors.border.lerp_to_gamma(fill, t)),
-		egui::StrokeKind::Inside,
-	);
-	let knob = egui::pos2(
-		egui::lerp((rect.left() + radius)..=(rect.right() - radius), t),
-		rect.center().y,
-	);
-	painter.circle_filled(knob, radius - 3.0, egui::Color32::WHITE);
-	if focused {
-		painter.rect_stroke(
-			rect.expand(3.0),
-			radius + 3.0,
-			egui::Stroke::new(2.0, colors.accent),
-			egui::StrokeKind::Outside,
-		);
-	}
 }
 
 /// `text` on one line, cut with an ellipsis at `width`.

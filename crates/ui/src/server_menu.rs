@@ -5,10 +5,17 @@ use model::Id;
 
 #[derive(Clone, Copy)]
 enum Dialog {
-	Invite { guild: Id, channel: Option<Id> },
+	Invite {
+		guild: Id,
+		channel: Option<Id>,
+	},
 	Leave(Id),
 	Notifications(Id),
 	Privacy(Id),
+	/// Built-in ServerInfo plugin.
+	Info(Id),
+	/// Built-in PermissionsViewer plugin.
+	Permissions(Id),
 }
 
 impl Dialog {
@@ -17,7 +24,9 @@ impl Dialog {
 			Self::Invite { guild, .. }
 			| Self::Leave(guild)
 			| Self::Notifications(guild)
-			| Self::Privacy(guild) => guild,
+			| Self::Privacy(guild)
+			| Self::Info(guild)
+			| Self::Permissions(guild) => guild,
 		}
 	}
 }
@@ -251,6 +260,34 @@ impl ServerMenu {
 		}
 		false
 	}
+	/// Server info and View permissions, each shown while its built-in plugin is on.
+	pub fn built_in_items(&mut self, ui: &mut egui::Ui, state: &State, guild: Id) -> bool {
+		let mut opened = false;
+		for (id, icon, label, dialog) in [
+			(
+				crate::built_in_plugins::SERVER_INFO,
+				icons::Icon::Servers,
+				"Server info",
+				Dialog::Info(guild),
+			),
+			(
+				crate::built_in_plugins::PERMISSIONS_VIEWER,
+				icons::Icon::Lock,
+				"View permissions",
+				Dialog::Permissions(guild),
+			),
+		] {
+			if crate::built_in_plugins::on(ui.ctx(), id)
+				&& menu_row(ui, icon, label, design::palette(ui).text).clicked()
+			{
+				self.dialog = Some(dialog);
+				self.generation = state.generation;
+				ui.close();
+				opened = true;
+			}
+		}
+		opened
+	}
 	/// Copies the server's raw ID, the last row of a server menu.
 	pub fn copy_id_item(&mut self, ui: &mut egui::Ui, guild: Id) {
 		if menu_row(
@@ -391,6 +428,7 @@ impl ServerMenu {
 					self.settings_item(ui, state, guild);
 					self.notifications_item(ui, state, guild);
 					self.privacy_item(ui, state, guild);
+					self.built_in_items(ui, state, guild);
 					self.channel_list_items(ui, state, guild);
 					if ui
 						.add_enabled_ui(available, |ui| {
@@ -509,6 +547,18 @@ impl ServerMenu {
 			self.dialog = if close { None } else { Some(dialog) };
 			if close {
 				self.invite = InviteDialog::default();
+			}
+			return;
+		}
+		if let Dialog::Info(_) = dialog {
+			if crate::server_info::info(ctx, state, guild) {
+				self.dialog = None;
+			}
+			return;
+		}
+		if let Dialog::Permissions(_) = dialog {
+			if crate::server_info::permissions(ctx, state, guild) {
+				self.dialog = None;
 			}
 			return;
 		}

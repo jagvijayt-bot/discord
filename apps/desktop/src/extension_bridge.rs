@@ -882,9 +882,10 @@ impl Bridge {
 						.into_iter()
 						.map(|entry| (source_id(&entry.source).to_owned(), entry))
 						.collect();
+					// Safe mode keeps every package off for this run only; nothing is saved.
 					self.disabled = installed
 						.iter()
-						.filter(|e| e.error.is_some())
+						.filter(|e| e.error.is_some() || messaging.safe_mode)
 						.map(|e| e.manifest.id.clone())
 						.collect();
 					if let Some(error) = installed.iter().find_map(|e| e.error.as_ref()) {
@@ -1433,11 +1434,12 @@ impl Bridge {
 		}
 		state.set_preserve_deleted_messages(
 			account.is_some()
-				&& self.installed.iter().any(|entry| {
-					entry.error.is_none()
-						&& !self.disabled.contains(&entry.manifest.id)
-						&& entry.preserve_deleted_messages
-				}),
+				&& (messaging.built_in_on(ui::BUILT_IN_MESSAGE_LOGGER)
+					|| self.installed.iter().any(|entry| {
+						entry.error.is_none()
+							&& !self.disabled.contains(&entry.manifest.id)
+							&& entry.preserve_deleted_messages
+					})),
 		);
 		messaging.set_interface_tweaks(self.interface_tweaks());
 		let interface = self.plugin_interface();

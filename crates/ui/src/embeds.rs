@@ -402,6 +402,7 @@ fn gallery(
 						.on_hover_text(crate::i18n::translate("embeds-gallery-open-image"))
 						.clicked()
 				{
+					crate::motion::zoom_from(ui.ctx(), image.rect);
 					download.view_embed(message, media);
 				}
 			},
@@ -625,6 +626,7 @@ fn image_preview(
 	});
 	embed_context_menu(&response, image, download, demo);
 	if response.clicked() {
+		crate::motion::zoom_from(ui.ctx(), response.rect);
 		download.view_embed(message, image);
 	}
 }
@@ -902,6 +904,7 @@ pub fn show(
 						.on_hover_text(crate::i18n::translate("embeds-show-open-image-2"))
 						.clicked()
 				{
+					crate::motion::zoom_from(ui.ctx(), painted.rect);
 					download.view_embed(message.id, image);
 				}
 				if let Some(url) = &source_url {

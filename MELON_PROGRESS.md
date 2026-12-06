@@ -20,7 +20,7 @@ Status values are deliberately strict: `Verified` means the real app was exercis
 | Multiple accounts | Existing (serial) | account roster and switching exist; one active gateway at a time |
 | Theme engine | Existing | 18-token palette, presets, theme packages, style metrics |
 | Extension runtime | Existing | sandboxed Wasm, capabilities, catalog, permissions |
-| Vencord/Equicord inventory | Verified (static) | 377 entries; 33 existing equivalents, 13 partial, 2 implemented |
+| Vencord/Equicord inventory | Verified (static) | 377 entries; 33 existing equivalents, 14 partial, 3 implemented |
 | CharacterCounter | Implemented | composer count with threshold colours; UI suite passes |
 | ReplyTimestamp | Implemented | `[HH:MM]` / date on reply previews; focused UI test passes |
 | Platform indicators | Implemented | phone/monitor/globe badge with priority and geometry tests; 24 profile tests pass |
@@ -29,7 +29,11 @@ Status values are deliberately strict: `Verified` means the real app was exercis
 | Notifications | Existing, branded | native notification path title now Melon Discord |
 | Build script | Verified (sandbox) | `scripts/build-melon.sh` builds, assembles, signs, verifies |
 | Packaging | Partial | local `.app` works; DMG/ZIP/notarization not produced |
-| Full test suite | Not run | focused UI/auth tests only |
+| Built-in plugin controls | Implemented | Settings → Customization → Plugins lists 28 switches |
+| Server tools | Implemented | Server info and effective permission dialogs render in demo |
+| Chat plugin features | Implemented, live verification pending | Usernames, member totals and bounded session edit history |
+| Performance and recovery | Implemented | Demo performance overlay rendered. Safe mode skips themes and extensions for one run |
+| UI suite | Verified | Post-restyle run passed 638 tests, 4 ignored |
 
 ## Working tree
 
@@ -45,8 +49,5 @@ Uncommitted agent work is being integrated. Committed checkpoints:
 
 ## Next
 
-1. Finish Keychain persistence and window sizing fixes.
-2. Build once with `scripts/build-melon.sh --open`.
-3. Verify one login survives a restart.
-4. Continue the remaining native Vencord gaps (PermissionsViewer, ServerInfo, ShowMeYourName, MessageLogger edit history, MemberCount).
-5. Theme editor, performance dashboard, safe mode, release packaging.
+1. Verify login persistence, safe-mode restart, member totals and edit history in an owner-controlled live session.
+2. Finish release packaging and notarization.

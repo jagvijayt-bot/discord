@@ -547,32 +547,9 @@ fn button_with_tooltip(
 	immediate: bool,
 ) -> Response {
 	let label = crate::i18n::translate_if_key(label);
-	let colors = design::palette(ui);
 	let (rect, response) = ui.allocate_exact_size(Vec2::splat(size), Sense::click());
-	if response.hovered() || response.has_focus() {
-		ui.painter().rect_filled(rect, 6, colors.hover);
-	}
-	let color = if !ui.is_enabled() {
-		colors.muted.gamma_multiply(0.5)
-	} else if icon == Icon::Trash {
-		colors
-			.danger
-			.gamma_multiply(if response.hovered() || response.has_focus() {
-				1.0
-			} else {
-				0.8
-			})
-	} else if response.hovered() || response.has_focus() {
-		colors.text_strong
-	} else {
-		colors.muted
-	};
-	paint(
-		ui.painter(),
-		icon,
-		Rect::from_center_size(rect.center(), Vec2::splat(button_glyph_size(size))),
-		color,
-	);
+	let (color, glyph) = button_paint(ui, &response, rect, icon, false);
+	paint(ui.painter(), icon, glyph, color);
 	response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), &label));
 	if immediate {
 		immediate_tooltip(response, &label)
@@ -584,26 +561,48 @@ fn button_with_tooltip(
 /// Toggleable variant: `active` keeps the icon in the strong text colour.
 pub fn toggle(ui: &mut egui::Ui, icon: Icon, size: f32, active: bool, label: &str) -> Response {
 	let label = crate::i18n::translate_if_key(label);
-	let colors = design::palette(ui);
 	let (rect, response) = ui.allocate_exact_size(Vec2::splat(size), Sense::click());
-	if response.hovered() || response.has_focus() {
-		ui.painter().rect_filled(rect, 6, colors.hover);
-	}
-	let color = if active || response.hovered() || response.has_focus() {
-		colors.text_strong
-	} else {
-		colors.muted
-	};
-	paint(
-		ui.painter(),
-		icon,
-		Rect::from_center_size(rect.center(), Vec2::splat(button_glyph_size(size))),
-		color,
-	);
+	let (color, glyph) = button_paint(ui, &response, rect, icon, active);
+	paint(ui.painter(), icon, glyph, color);
 	response.widget_info(|| {
 		egui::WidgetInfo::selected(egui::Role::Button, ui.is_enabled(), active, &label)
 	});
 	response.on_hover_text(&label)
+}
+
+fn button_paint(
+	ui: &egui::Ui,
+	response: &Response,
+	rect: Rect,
+	icon: Icon,
+	active: bool,
+) -> (Color32, Rect) {
+	let colors = design::palette(ui);
+	let hot = ui.is_enabled() && (response.hovered() || response.has_focus());
+	let hover = crate::motion::state(ui, response.id.with("hover"), hot, 0.85);
+	let press = crate::motion::press(ui, response);
+	if hover > 0.0 || press > 0.0 {
+		ui.painter()
+			.rect_filled(rect, 6, colors.hover.gamma_multiply(hover.max(press)));
+	}
+	let selected = if active { 1.0 } else { hover };
+	let color = if !ui.is_enabled() {
+		colors.muted.gamma_multiply(0.5)
+	} else if icon == Icon::Trash {
+		colors.danger.gamma_multiply(egui::lerp(0.8..=1.0, hover))
+	} else {
+		colors.muted.lerp_to_gamma(colors.text_strong, selected)
+	};
+	let scale = if ui.style().animation_time > 0.0 {
+		1.0 - 0.1 * press
+	} else {
+		1.0
+	};
+	let glyph = Rect::from_center_size(
+		rect.center(),
+		Vec2::splat(button_glyph_size(rect.width()) * scale),
+	);
+	(color, glyph)
 }
 
 /// Inline glyph used beside labels (channel kinds, section headers).

@@ -5,6 +5,12 @@ use std::collections::{BTreeMap, BTreeSet};
 pub const MAX_MESSAGES: usize = 500;
 pub const MAX_BYTES: usize = 4 * 1024 * 1024;
 pub const MAX_MUTATIONS: usize = 1024;
+/// Earlier versions kept per edited message while deleted messages are preserved.
+pub const MAX_REVISIONS: usize = 8;
+/// Longest earlier version kept, in bytes; longer text keeps its start.
+pub const MAX_REVISION_TEXT: usize = 4 * 1024;
+/// All earlier versions in one timeline; the oldest messages' versions go first.
+pub const MAX_REVISION_BYTES: usize = 256 * 1024;
 
 fn keep_author_membership(message: &mut Message, roles: &[Id], nick: Option<&str>) {
 	if message.author_roles.is_empty() && !roles.is_empty() {
@@ -32,6 +38,10 @@ pub struct Timeline {
 	older_evicted: bool,
 	replace: bool,
 	preserve_deleted_messages: bool,
+	/// Earlier versions of edited messages, oldest first; kept only while deleted messages are
+	/// preserved, for display only.
+	revisions: BTreeMap<Id, Vec<String>>,
+	revision_bytes: usize,
 	/// Nickname set while a page was loading; applied to that page's rows of `user`.
 	pending_nick: Option<(Id, Option<String>)>,
 }
@@ -142,6 +152,8 @@ impl Timeline {
 		}
 		self.preserve_deleted_messages = enabled;
 		if !enabled {
+			self.revisions.clear();
+			self.revision_bytes = 0;
 			for id in &self.deleted {
 				if let Some(old) = self.messages.get_mut(id).and_then(Option::take) {
 					self.bytes -= old.bytes();
@@ -163,6 +175,32 @@ impl Timeline {
 	}
 	pub fn is_deleted(&self, id: Id) -> bool {
 		self.deleted.contains(&id)
+	}
+	/// Earlier versions of an edited message, oldest first; display only.
+	pub fn revisions(&self, id: Id) -> &[String] {
+		self.revisions.get(&id).map_or(&[], Vec::as_slice)
+	}
+	fn remember_revision(&mut self, id: Id, mut text: String) {
+		if text.len() > MAX_REVISION_TEXT {
+			let mut end = MAX_REVISION_TEXT;
+			while !text.is_char_boundary(end) {
+				end -= 1;
+			}
+			text.truncate(end);
+		}
+		text.shrink_to_fit();
+		self.revision_bytes += text.capacity();
+		let versions = self.revisions.entry(id).or_default();
+		versions.push(text);
+		if versions.len() > MAX_REVISIONS {
+			self.revision_bytes -= versions.remove(0).capacity();
+		}
+		while self.revision_bytes > MAX_REVISION_BYTES {
+			let Some((_, oldest)) = self.revisions.pop_first() else {
+				break;
+			};
+			self.revision_bytes -= oldest.iter().map(String::capacity).sum::<usize>();
+		}
 	}
 	/// Drop a retained deleted payload while keeping the tombstone.
 	/// History cannot restore the body. A second call is a no-op.
@@ -216,6 +254,7 @@ impl Timeline {
 			+ tree_bytes::<(Id, MessagePatch)>(self.patches.len())
 			+ self.patch_bytes
 			- self.patches.len() * size_of::<MessagePatch>()
+			+ self.revision_bytes
 	}
 	pub fn begin_page(&mut self, older: bool) {
 		// Set eviction direction before live events can race the history response.
@@ -453,6 +492,13 @@ impl Timeline {
 			// Once hydrated, changed protects this record from the in-flight history page.
 			if let Some(old) = self.patches.remove(&patch.id) {
 				self.patch_bytes -= patch_bytes(&old);
+			}
+			if self.preserve_deleted_messages
+				&& let Patch::Value(content) = &patch.content
+				&& *content != message.content
+				&& !message.content.is_empty()
+			{
+				self.remember_revision(patch.id, message.content.clone());
 			}
 			apply_patch(&mut message, &patch);
 			self.insert(message, true, false)?;
@@ -764,6 +810,43 @@ mod tests {
 			embeds_suppressed: Patch::Absent,
 			attachments: Patch::Absent,
 		}
+	}
+
+	#[test]
+	fn preserved_timelines_keep_bounded_earlier_versions_of_edits() {
+		let edit = |timeline: &mut Timeline, text: String| {
+			let mut patch = empty_patch(1);
+			patch.content = Patch::Value(text);
+			timeline.patch(patch).unwrap();
+		};
+		let mut timeline = Timeline::default();
+		let mut row = message(1);
+		row.content = "first".into();
+		timeline.insert(row, false, false).unwrap();
+		edit(&mut timeline, "second".into());
+		assert!(
+			timeline.revisions(Id(1)).is_empty(),
+			"off unless preserving"
+		);
+		timeline.set_preserve_deleted_messages(true);
+		edit(&mut timeline, "third".into());
+		// A patch that leaves the text as it is records nothing.
+		edit(&mut timeline, "third".into());
+		assert_eq!(timeline.revisions(Id(1)), ["second"]);
+		for index in 0..MAX_REVISIONS + 2 {
+			edit(&mut timeline, format!("v{index}"));
+		}
+		assert_eq!(timeline.revisions(Id(1)).len(), MAX_REVISIONS);
+		assert_eq!(
+			timeline.revisions(Id(1)).last().unwrap(),
+			&format!("v{}", MAX_REVISIONS)
+		);
+		edit(&mut timeline, "é".repeat(MAX_REVISION_TEXT));
+		edit(&mut timeline, "short".into());
+		let long = timeline.revisions(Id(1)).last().unwrap();
+		assert!(long.len() <= MAX_REVISION_TEXT && long.starts_with('é'));
+		timeline.set_preserve_deleted_messages(false);
+		assert!(timeline.revisions(Id(1)).is_empty());
 	}
 
 	#[test]

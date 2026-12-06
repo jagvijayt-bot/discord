@@ -123,6 +123,10 @@ pub struct AppPreferences {
 	pub transparency_blur: bool,
 	pub transparency: u8,
 	pub blur: u8,
+	/// Liquid Glass preset: forces the blurred backdrop and paints the drifting aurora.
+	/// Older preferences load with it off.
+	#[serde(default)]
+	pub liquid_glass: bool,
 	#[serde(default)]
 	pub voice_noise_suppression: bool,
 	/// Absent in older preferences; migrate using the legacy suppression setting.
@@ -178,6 +182,9 @@ pub struct AppPreferences {
 	pub grouped_plugins: Vec<String>,
 	/// Plugin composer bar buttons sit next to the attach button instead of GIF and emoji.
 	pub plugin_bar_left: bool,
+	/// Switched-on built-in plugins (Settings > Plugins) by id. Absent in older preferences,
+	/// which then get the default set. At most 64 IDs.
+	pub built_in_plugins: Option<Vec<String>>,
 }
 impl Default for AppPreferences {
 	fn default() -> Self {
@@ -205,6 +212,7 @@ impl Default for AppPreferences {
 			transparency_blur: false,
 			transparency: 15,
 			blur: 50,
+			liquid_glass: true,
 			voice_noise_suppression: true,
 			voice_processing: Some(model::voice_settings::VoiceProcessing::default()),
 			voice_microphone_quality: Default::default(),
@@ -232,6 +240,7 @@ impl Default for AppPreferences {
 			network_bypass: Default::default(),
 			grouped_plugins: Vec::new(),
 			plugin_bar_left: false,
+			built_in_plugins: None,
 		}
 	}
 }
@@ -257,6 +266,9 @@ impl AppPreferences {
 			&& self.user_volumes.iter().all(|(_, volume)| *volume <= 200)
 			&& self.muted_users.len() <= 64
 			&& self.grouped_plugins.len() <= 64
+			&& self.built_in_plugins.as_ref().is_none_or(|ids| {
+				ids.len() <= 64 && ids.iter().all(|id| !id.is_empty() && id.len() <= 64)
+			})
 			&& self
 				.grouped_plugins
 				.iter()
@@ -363,7 +375,10 @@ fn create_data_dir(root: &Path) -> Result<()> {
 
 /// Shared root for local application data. Developers may select an isolated absolute path.
 pub fn data_dir() -> std::result::Result<PathBuf, StoreError> {
-	resolve_data_dir(std::env::var_os("MELON_DISCORD_DATA_DIR"), default_data_dir())
+	resolve_data_dir(
+		std::env::var_os("MELON_DISCORD_DATA_DIR"),
+		default_data_dir(),
+	)
 }
 
 /// Reject excess entries during parsing, before allocating a whole malformed array.
@@ -2554,6 +2569,7 @@ mod tests {
 			steady_refresh_prompted: true,
 			grouped_plugins: vec!["synthetic-words".into()],
 			plugin_bar_left: true,
+			built_in_plugins: Some(vec!["silent-typing".into()]),
 			..Default::default()
 		};
 		store.save_app_preferences(&value).unwrap();
@@ -2563,6 +2579,9 @@ mod tests {
 		value.grouped_plugins = vec![String::new()];
 		assert!(store.save_app_preferences(&value).is_err());
 		value.grouped_plugins = vec!["synthetic-words".into()];
+		value.built_in_plugins = Some((0..65).map(|index| format!("plugin-{index}")).collect());
+		assert!(store.save_app_preferences(&value).is_err());
+		value.built_in_plugins = Some(vec!["silent-typing".into()]);
 		value.text_sizes.chat = 126;
 		assert!(store.save_app_preferences(&value).is_err());
 		assert_eq!(store.app_preferences().unwrap().text_sizes.chat, 120);

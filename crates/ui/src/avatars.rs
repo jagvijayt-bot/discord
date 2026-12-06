@@ -2009,8 +2009,8 @@ impl Avatars {
 			);
 			let face =
 				egui::Rect::from_center_size(rect.center(), rect.size() * (1.0 - 0.05 * press));
-			// Rests rounder and morphs to the squircle when hovered or selected, like Discord.
-			let radius = egui::lerp(size * 0.4..=squircle, lit).round() as u8;
+			// Rests round and morphs to the squircle when hovered or selected.
+			let radius = egui::lerp(size * 0.5..=squircle, lit).round() as u8;
 			self.paint_guild_face(ui, guild, face, demo, lit, radius);
 		}
 		response.widget_info(|| {

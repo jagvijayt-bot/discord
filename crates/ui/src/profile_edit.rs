@@ -749,7 +749,9 @@ impl Editor {
 		let user_id = profile.user.id;
 		let mut action = None;
 		let width = ui.available_width();
-		let show_nitro_hint = state.premium_type != 2 && !state.demo;
+		let show_nitro_hint = state.premium_type != 2
+			&& !state.demo
+			&& !crate::built_in_plugins::on(ui.ctx(), crate::built_in_plugins::NO_NITRO_UPSELL);
 		let preview_profile = server_preview_profile(profile, state.own_profile.data.as_ref());
 		if let Some(form_width) = columns(width) {
 			let pending_picture = self.server_pending_picture.as_ref();

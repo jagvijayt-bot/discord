@@ -50,6 +50,7 @@ with #8885, so those three patches were dropped when moving to this revision.
 | 0029 | Serein | `eframe`, `egui-wgpu`, `egui-winit` | Bounds deferred native input and applies managed texture updates and frees while hidden. |
 | 0030 | Serein | `egui` | With no widget focused, the label holding a text selection is reported as AccessKit focus, and `Context::register_accesskit_parent` is public; described below. |
 | 0031 | [#8881](https://github.com/emilk/egui/pull/8881) | `egui`, `egui-winit` | On macOS a smooth-scrolling mouse (no gesture phase) is a `Wheel`, not a `Trackpad`: no rubber-banding, no second easing, and one `Line` event scrolls at most a page. |
+| 0032 | Serein | `egui` | A `Checkbox` check draws itself on and wipes away, and a `RadioButton` dot pops in, over `animation_time`. At 0 (Reduce Motion) both snap as before. |
 
 ## Serein patch: RTL shaping metadata
 

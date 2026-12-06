@@ -1047,11 +1047,13 @@ impl Dialog {
 				.truncate(),
 			);
 			ui.add_space(12.0);
+			let glide = crate::motion::GlideGroup::begin(ui, egui::Id::unique("channel-nav-glide"));
 			for (page, label) in &pages {
 				if crate::settings::nav_item(ui, label, self.page == *page).clicked() {
 					self.page = *page;
 				}
 			}
+			glide.finish(ui, 8, crate::settings::nav_selection(&design::palette(ui)));
 			ui.add_space(16.0);
 			ui.separator();
 			ui.add_space(12.0);

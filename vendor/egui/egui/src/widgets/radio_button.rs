@@ -95,10 +95,19 @@ impl Widget for RadioButton<'_> {
                     stroke: visuals.bg_stroke,
                 });
 
-                if checked {
+                // Serein: the dot pops in with a little overshoot and shrinks away.
+                let shown = ui
+                    .ctx()
+                    .animate_bool(response.response.id.with("radio"), checked);
+                if shown > 0.0 {
+                    let pop = if checked {
+                        1.0 + 0.25 * (shown * std::f32::consts::PI).sin()
+                    } else {
+                        shown
+                    };
                     painter.add(epaint::CircleShape {
                         center: small_icon_rect.center(),
-                        radius: small_icon_rect.width() / 3.0,
+                        radius: small_icon_rect.width() / 3.0 * pop * shown,
                         fill: visuals.fg_stroke.color, // Intentional to use stroke and not fill
                         // fill: ui.visuals().selection.stroke.color, // too much color
                         stroke: Default::default(),

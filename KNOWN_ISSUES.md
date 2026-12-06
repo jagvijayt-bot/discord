@@ -70,7 +70,7 @@
 
 ## KI-009 — Corrupt local store degrades silently
 
-- **Status:** open; safe mode, quarantine and reset need implementation.
+- **Status:** safe mode is implemented for a single run. Corrupt-store quarantine and reset remain open.
 
 ## KI-010 — Temporary diagnostics in the auth path
 

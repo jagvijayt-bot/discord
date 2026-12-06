@@ -774,6 +774,9 @@ pub fn install(ctx: &Context) {
 		std::sync::Arc::new(|ui| crate::design::sync_on_accent(ui.ctx())),
 	);
 	ctx.data_mut(|data| data.insert_temp(egui::Id::unique(DEFINITIONS_KEY), shared.clone()));
+	// The default palette may already need the twins; publishing them now spares the first
+	// frames a font change that would lay every text out again.
+	crate::design::sync_on_accent(ctx);
 	let installed = std::sync::atomic::AtomicBool::new(false);
 	let scan = Mutex::new(CjkScan::default());
 	ctx.on_end_pass(
@@ -1538,6 +1541,9 @@ mod tests {
 		// Declared first so it is released after `_restore` puts the accent back.
 		let _accent = accent_lock();
 		let _restore = Restore(crate::design::primary_color());
+		// A dark accent takes light text, which runs with dark mode. (The house accent is
+		// light, so it is chosen explicitly here.)
+		crate::design::set_primary_color(Some([0x1a, 0x72, 0xe8]));
 		let ctx = Context::default();
 		ctx.set_theme(egui::ThemePreference::Dark);
 		install(&ctx);

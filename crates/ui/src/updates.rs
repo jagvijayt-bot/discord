@@ -384,8 +384,12 @@ impl MessagingUi {
 					ui.vertical(|ui| {
 						ui.spacing_mut().item_spacing.y = 2.0;
 						ui.label(
-							design::semibold(ui, format!("Melon Discord {}", self.build.version), 17.0)
-								.color(colors.text_strong),
+							design::semibold(
+								ui,
+								format!("Melon Discord {}", self.build.version),
+								17.0,
+							)
+							.color(colors.text_strong),
 						);
 						ui.add(
 							egui::Label::new(

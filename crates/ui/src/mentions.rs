@@ -32,6 +32,8 @@ pub struct Menu {
 	follow: bool,
 	/// Leave custom emoji that need Nitro out of `:` suggestions.
 	pub hide_nitro_emojis: bool,
+	/// FakeNitro: suggest borrowed artwork and do not require external-emoji permission.
+	pub fake_nitro: bool,
 	pub editing: bool,
 }
 pub struct Pick {
@@ -651,6 +653,7 @@ impl Menu {
 		let Some((range, query, kind)) = cursor.and_then(|cursor| query(draft, cursor)) else {
 			*self = Self {
 				hide_nitro_emojis: self.hide_nitro_emojis,
+				fake_nitro: self.fake_nitro,
 				editing: self.editing,
 				..Self::default()
 			};
@@ -800,11 +803,20 @@ impl Menu {
 					for emoji in guild.emojis.iter().flatten() {
 						if let Some(rank) = rank(&query, &emoji.name, Id(0)).or(source_match)
 							&& emoji.valid()
-							&& (state.can_send(channel)
-								|| state
-									.custom_emoji_unavailable_reason(channel, guild.id, emoji)
-									.is_none())
+							&& if self.fake_nitro {
+								state
+									.custom_emoji_fake_nitro_reason(channel, guild.id, emoji)
+									.is_none()
+							} else {
+								state.can_send(channel)
+									|| state
+										.custom_emoji_unavailable_reason(
+											channel, guild.id, emoji,
+										)
+										.is_none()
+							}
 							&& !(self.hide_nitro_emojis
+								&& !self.fake_nitro
 								&& state.custom_emoji_requires_nitro(channel, guild.id, emoji))
 						{
 							push_emoji(&mut out, (rank, 0, emoji.id.0), || Candidate::Custom {

@@ -39,11 +39,21 @@ fn reaction_button(
 	emoji: &ReactionEmoji,
 	count: u32,
 	demo: bool,
+	hide_count: bool,
 ) -> egui::Button<'static> {
 	let label = emoji.label();
-	let count = count.to_string();
+	let mut count = egui::RichText::new(count.to_string());
+	// While the count rolls, the chip keeps its width and the roll paints the digits.
+	if hide_count {
+		count = count.color(egui::Color32::TRANSPARENT);
+	}
 	match emoji.id {
-		None => crate::emoji::button(ctx, &label, count),
+		None => match crate::emoji::image(ctx, &label, 18.0) {
+			Some(image) => {
+				egui::Button::image_and_text(image, count).image_tint_follows_text_color(false)
+			}
+			None => crate::emoji::button(ctx, &label, count.text().to_owned()),
+		},
 		Some(id) => {
 			let image = avatars
 				.custom_image(ctx, id, 18.0, demo)
@@ -128,10 +138,38 @@ pub fn show(
 		}
 		let copy_markup =
 			crate::interface_tweaks::on(ui.ctx(), extensions::InterfaceTweak::CopyEmojiMarkup);
+		// Chips that appear on a message already on screen pop in; the first render does not.
+		let seen = egui::Id::unique(("reactions-seen", message));
+		let message_seen = ui.ctx().data(|data| data.get_temp::<bool>(seen).is_some());
+		ui.ctx().data_mut(|data| data.insert_temp(seen, true));
 		for reaction in reactions {
 			let label = format!("{} {}", reaction.emoji.label(), reaction.count);
-			let button =
-				reaction_button(ui.ctx(), media.0, &reaction.emoji, reaction.count, media.1);
+			let chip = egui::Id::unique((
+				"reaction-chip",
+				message,
+				reaction.emoji.id,
+				reaction.emoji.name.clone(),
+			));
+			let rolling = (reaction.emoji.id.is_some()
+				|| crate::emoji::image(ui.ctx(), &reaction.emoji.label(), 18.0).is_some())
+			.then(|| crate::motion::roll(ui.ctx(), chip, u64::from(reaction.count)))
+			.flatten();
+			let scale = crate::motion::pop(
+				ui.ctx(),
+				chip,
+				u64::from(reaction.count) << 1 | u64::from(reaction.me),
+				message_seen.then_some(0.4),
+				1.16,
+			);
+			let button = reaction_button(
+				ui.ctx(),
+				media.0,
+				&reaction.emoji,
+				reaction.count,
+				media.1,
+				rolling.is_some(),
+			);
+			let mark = crate::motion::paint_mark(ui);
 			let response = ui.add_enabled(
 				!writing
 					&& !refreshing
@@ -151,6 +189,38 @@ pub fn show(
 					&label,
 				)
 			});
+			if let Some((previous, t)) = rolling {
+				let visuals = ui.style().interact_selectable(&response, reaction.me);
+				let font = egui::TextStyle::Button.resolve(ui.style());
+				let width = ui
+					.painter()
+					.layout_no_wrap(previous.max(u64::from(reaction.count)).to_string(), font.clone(), visuals.text_color())
+					.size()
+					.x;
+				let padding = ui.spacing().button_padding.x;
+				let slot = egui::Rect::from_min_max(
+					egui::pos2(response.rect.right() - padding - width, response.rect.top()),
+					egui::pos2(response.rect.right() - padding, response.rect.bottom()),
+				);
+				crate::motion::paint_roll(
+					ui.painter(),
+					slot,
+					(previous, u64::from(reaction.count)),
+					t,
+					font,
+					visuals.text_color(),
+				);
+			}
+			// Your own reaction bursts a ring of accent dots as the chip bounces.
+			crate::motion::burst(
+				ui,
+				chip,
+				u64::from(reaction.me),
+				response.rect.center(),
+				response.rect.height() * 0.6,
+				crate::design::palette(ui).accent,
+			);
+			crate::motion::scale_since(ui, mark, response.rect.center(), scale);
 			let matching = details
 				.filter(|value| value.message == message && value.emoji.same(&reaction.emoji));
 			if response.hovered() && matching.is_none() && action.is_none() {
@@ -275,7 +345,7 @@ pub fn show_frozen(
 		for reaction in reactions.unwrap_or_default() {
 			let label = format!("{} {}", reaction.emoji.label(), reaction.count);
 			let button =
-				reaction_button(ui.ctx(), media.0, &reaction.emoji, reaction.count, media.1);
+				reaction_button(ui.ctx(), media.0, &reaction.emoji, reaction.count, media.1, false);
 			let response = ui.add_enabled(
 				false,
 				button
@@ -327,12 +397,18 @@ pub fn quick_button(ui: &mut egui::Ui, emoji: &str, reacted: bool) -> egui::Resp
 			},
 		);
 	}
-	let base = if response.hovered() && ui.is_enabled() {
-		24.0
-	} else {
-		22.0
-	};
-	let size = (base * crate::design::icon_scale()).min(26.0);
+	// Dock-style magnify: the hovered emoji springs up past its size and settles; a press
+	// squeezes it.
+	let hot = response.hovered() && ui.is_enabled();
+	let grow = crate::motion::spring(
+		ui.ctx(),
+		response.id.with("magnify"),
+		if hot { 1.0 } else { 0.0 },
+		0.3,
+	);
+	let press = crate::motion::press(ui, &response);
+	let base = 22.0 * (1.0 + 0.22 * grow) * (1.0 - 0.12 * press);
+	let size = (base * crate::design::icon_scale()).min(28.0);
 	let target = egui::Rect::from_center_size(rect.center(), egui::Vec2::splat(size));
 	let tint = if ui.is_enabled() {
 		egui::Color32::WHITE
@@ -421,6 +497,7 @@ pub fn show_users(
 								&reaction.emoji,
 								reaction.count,
 								state.demo,
+									false,
 							)
 							.selected(selected),
 						)

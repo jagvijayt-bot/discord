@@ -21,6 +21,7 @@ page-keybinds = Keybinds
 page-storage = Data & Privacy
 page-updates = Updates
 page-extensions = Extensions
+page-plugins = Plugins
 page-themes = Themes
 description-account = The Discord account signed in on this device.
 description-profile = Choose how you appear across Discord.
@@ -36,6 +37,7 @@ description-keybinds = Keyboard shortcuts for Melon Discord.
 description-storage = What Melon Discord keeps on this device.
 description-updates = Keep Melon Discord up to date on this device.
 description-extensions = Manage community plugins.
+description-plugins = Turn built-in features on or off, and install plugin packages.
 description-themes = Choose a community theme.
 theme-maker = Theme maker
 theme-maker-description = Make it yours. Preview changes in your conversations.
@@ -5003,7 +5005,7 @@ app-menu-bring-all-to-front = Bring All to Front
 # Context: macos_menu_bar
 app-menu-help = Help
 # Context: macos_menu_bar
-app-menu-github = Serein on GitHub
+app-menu-github = Melon Discord on GitHub
 # Context: macos_menu_bar
 app-menu-report-issue = Report an Issue…
 

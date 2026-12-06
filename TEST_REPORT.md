@@ -94,6 +94,13 @@ Passed on 2026-12-04:
 Not run: full `cargo xtask check`, release packaging, a live login in the final
 `local-file-login` build, and a restart after that login.
 
+## Melon restyle verification
+
+- `cargo test --locked -p ui --lib -j 4` passed 638 tests with 4 ignored.
+- Inspected the performance overlay in the offscreen synthetic workspace render.
+- Rebuilt the local bundle with `scripts/build-melon.sh`. Signature verification passed.
+- Live restart, safe-mode relaunch, member counts and edit revisions remain unverified.
+
 ## Limitations
 
 - No screen capture permission for the terminal, so screenshots are user-provided.

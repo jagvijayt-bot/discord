@@ -16,6 +16,10 @@ pub struct Trail {
 const MAX_PLACES: usize = 32;
 
 impl Trail {
+	/// Position in the history; it grows on new places and forward steps, shrinks going back.
+	pub fn cursor(&self) -> usize {
+		self.cursor
+	}
 	pub fn can_go_back(&self) -> bool {
 		self.cursor > 0
 	}

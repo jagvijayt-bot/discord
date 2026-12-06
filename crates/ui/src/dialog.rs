@@ -425,12 +425,16 @@ pub fn settings_page<R>(
 		.id_salt(id_salt)
 		.auto_shrink([false, false])
 		.show(ui, |ui| {
-			page_fade(ui, page);
-			fixed_width(ui, |ui| {
+			let arrived = page_fade(ui, page);
+			let mark = crate::motion::paint_mark(ui);
+			let inner = fixed_width(ui, |ui| {
 				let inner = add(ui);
 				ui.add_space(24.0);
 				inner
-			})
+			});
+			// The new page rises the last few points into place while it fades in.
+			crate::motion::slide(ui, mark, egui::vec2(0.0, 14.0 * (1.0 - arrived)));
+			inner
 		})
 		.inner
 }
@@ -439,26 +443,8 @@ pub fn settings_page<R>(
 /// Only one settings layer is visible at a time, so one shared slot is enough; the first
 /// page of a freshly opened layer appears immediately. Follows `animation_time`, so a zero
 /// animation time disables the motion.
-pub fn page_fade(ui: &mut egui::Ui, page: egui::Id) {
-	let ctx = ui.ctx().clone();
-	let now = ctx.input(|input| input.time);
-	let duration = f64::from(ui.style().animation_time) * 1.5;
-	let start = ctx.data_mut(|data| {
-		let slot = data.get_temp_mut_or_insert_with(egui::Id::unique("settings-page-fade"), || {
-			(page, f64::NEG_INFINITY)
-		});
-		if slot.0 != page {
-			*slot = (page, now);
-		}
-		slot.1
-	});
-	if duration <= 0.0 || now - start >= duration {
-		return;
-	}
-	let t = ((now - start) / duration).clamp(0.0, 1.0) as f32;
-	// Opacity only: the layout never moves, so click targets stay put while it settles.
-	ui.multiply_opacity(egui::lerp(0.35..=1.0, egui::emath::easing::cubic_out(t)));
-	ctx.request_repaint();
+pub fn page_fade(ui: &mut egui::Ui, page: egui::Id) -> f32 {
+	crate::motion::destination(ui, egui::Id::unique("settings-page-fade"), page, 2.2, 0.35)
 }
 
 /// Destructive entry at the bottom of a settings sidebar, such as "Delete Server".

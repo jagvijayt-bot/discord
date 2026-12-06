@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-Installs or uninstalls Serein for the current Windows user without elevation.
+Installs or uninstalls Melon Discord for the current Windows user without elevation.
 Preserves write permissions for seamless in-app autoupdates.
 #>
 param(
@@ -9,20 +9,20 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$appName = 'Serein'
-$publisher = 'Serein contributors'
-$website = 'https://github.com/ViceVerse-cz/Serein'
+$appName = 'Melon Discord'
+$publisher = 'Melon Discord'
+$website = 'https://melondev.shop'
 $installDir = Join-Path $env:LOCALAPPDATA "Programs\$appName"
 $uninstallKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\$appName"
 $shortcut = Join-Path ([Environment]::GetFolderPath('Programs')) "$appName.lnk"
 
-# Check if Serein is currently running
+# Check if Melon Discord is currently running
 $running = Get-Process serein -ErrorAction SilentlyContinue
 if ($running) {
     if ($Quiet) {
         $running | Stop-Process -Force
     } else {
-        throw "Serein is currently running. Please close Serein before running setup."
+        throw "Melon Discord is currently running. Please close it before running setup."
     }
 }
 
@@ -41,7 +41,7 @@ if ($Uninstall) {
         Remove-Item -LiteralPath $installDir -Recurse -Force
     }
     if (!$Quiet) {
-        Write-Host "Serein was successfully uninstalled."
+        Write-Host "Melon Discord was successfully uninstalled."
     }
     return
 }
@@ -55,7 +55,7 @@ if (!(Test-Path -LiteralPath $executable)) {
         $distDir = (Resolve-Path (Join-Path $distDir '..\..\dist')).Path
         $executable = $candidate
     } else {
-        throw "serein.exe not found in $distDir. Run this script from the release package directory or build the project first."
+        throw "serein.exe not found in $distDir. Run this script from the Melon Discord package directory or build the project first."
     }
 }
 
@@ -98,5 +98,5 @@ Set-ItemProperty -LiteralPath $uninstallKey -Name 'NoModify' -Value 1 -Type DWor
 Set-ItemProperty -LiteralPath $uninstallKey -Name 'NoRepair' -Value 1 -Type DWord
 
 if (!$Quiet) {
-    Write-Host "Serein $version installed successfully to $installDir"
+    Write-Host "Melon Discord $version installed successfully to $installDir"
 }

@@ -1094,7 +1094,7 @@ fn install_stored(
 	let parent = manifest_scope(root, &stored.package.manifest, account)?;
 	let directory = parent.join(&stored.package.manifest.id);
 	if parent.with_extension("disabled").exists() {
-		return Err("Account extension cleanup is incomplete; reopen Extensions to retry".into());
+		return Err("Account extension cleanup is incomplete; reopen Plugins to retry".into());
 	}
 	if stored.package.manifest.kind == ExtensionKind::Plugin
 		&& !parent.exists()
@@ -1558,7 +1558,7 @@ fn remove_file(path: &Path) -> Result<(), String> {
 	match fs::remove_file(path) {
 		Ok(()) => Ok(()),
 		Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
-		Err(_) => Err("Extension cleanup failed; retry or reopen Extensions".into()),
+		Err(_) => Err("Extension cleanup failed; retry or reopen Plugins".into()),
 	}
 }
 

@@ -576,6 +576,7 @@ pub(crate) fn show_subset(
 									star
 								});
 								surface.keep(&response);
+								let thumb = response.rect;
 								if !star
 									.as_ref()
 									.is_some_and(|star| star.hovered() || star.clicked())
@@ -588,6 +589,7 @@ pub(crate) fn show_subset(
 										)
 										.clicked()
 								{
+									crate::motion::zoom_from(ui.ctx(), thumb);
 									*viewing = Some((message.id, attachment.id));
 								}
 							});
@@ -1494,6 +1496,8 @@ pub fn viewer(
 			let limit = ((drawn - shown_in.size()) * 0.5).max(egui::Vec2::ZERO);
 			pan = pan.clamp(-limit, limit);
 			let zoomed = Rect::from_center_size(shown_in.center() + pan, drawn);
+			// The opening thumbnail grows into this rect, and closing shrinks back into it.
+			crate::motion::zoom_to(ui.ctx(), ui.layer_id(), zoomed.intersect(shown_in));
 			let pannable = drawn.x > shown_in.width() + 0.5 || drawn.y > shown_in.height() + 0.5;
 			let show_hint = !pannable;
 			let quality = {

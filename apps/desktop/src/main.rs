@@ -559,7 +559,7 @@ fn main() -> eframe::Result {
 		(
 			value.gpu_preference,
 			value.graphics_api,
-			value.transparency_blur,
+			value.transparency_blur || value.liquid_glass,
 			value.hide_title_bar,
 			value.hide_window_decorations || value.custom_title_bar,
 			value.window_geometry,
@@ -570,8 +570,11 @@ fn main() -> eframe::Result {
 	// restore both see the user's default size instead.
 	let window_geometry = window_geometry.map(app_settings::saved_window_geometry);
 	#[cfg(feature = "demo")]
-	let transparency_available =
-		transparency_available || demo && std::env::args().any(|arg| arg == "--demo-transparency");
+	let transparency_available = transparency_available
+		|| demo
+			&& std::env::args().any(|arg| {
+				arg == "--demo-transparency" || arg == "--demo-liquid-glass"
+			});
 	#[cfg(target_os = "windows")]
 	let icon = include_bytes!("../../../packaging/windows/serein.png").as_slice();
 	#[cfg(target_os = "linux")]
@@ -593,6 +596,7 @@ fn main() -> eframe::Result {
 						&& window_geometry.is_some_and(|geometry| geometry.maximized),
 				)
 				.with_min_inner_size(app_settings::MIN_WINDOW_SIZE.map(|size| size as f32))
+				.with_title("Melon Discord")
 				.with_active(!start_minimized)
 				.with_app_id("shop.melondev.melondiscord");
 			#[cfg(any(target_os = "windows", target_os = "linux"))]
@@ -673,7 +677,7 @@ fn main() -> eframe::Result {
 	// Quitting mid-share drops media workers that are still closing their encoders, and
 	// NVIDIA's exit handlers crash or deadlock if the process exits during that teardown.
 	if !discord_voice::wait_for_media_threads(std::time::Duration::from_secs(5)) {
-		eprintln!("Screen or camera capture was still closing when Serein exited.");
+		eprintln!("Screen or camera capture was still closing when Melon Discord exited.");
 	}
 	result
 }
@@ -1176,7 +1180,6 @@ struct Desktop {
 	cache_status: &'static str,
 	appearance: egui::ThemePreference,
 	appearance_changed: bool,
-	transparency_available: bool,
 	window_blur: Option<platform::window_effects::Blur>,
 	window_transparent: bool,
 	reading: reading_settings::ReadingSettings,
@@ -1203,6 +1206,8 @@ struct Desktop {
 	tray_error: Option<&'static str>,
 	tray_window: tray_window::State,
 	restart_on_exit: bool,
+	/// Relaunch into safe mode (`true`) or out of it (`false`); `None` keeps the arguments.
+	restart_safe_mode: Option<bool>,
 	/// Native menu bar, retitled whenever the interface language changes.
 	#[cfg(target_os = "macos")]
 	app_menu: Option<(platform::app_menu::AppMenu, ui::i18n::Language)>,
@@ -2095,6 +2100,8 @@ impl Desktop {
 			};
 		}
 		messaging.minimize_to_tray = tray_setting.enabled;
+		messaging.safe_mode = std::env::args().any(|arg| arg == "--safe-mode")
+			|| std::env::var_os("MELON_SAFE_MODE").is_some_and(|value| value == "1");
 		app_settings.apply(&mut messaging);
 		let mut legacy_proxy_pending = false;
 		if !demo {
@@ -2142,6 +2149,12 @@ impl Desktop {
 				messaging.preview_setup(step);
 			}
 			messaging.transparency_blur = transparency_available;
+			if std::env::args().any(|arg| arg == "--demo-liquid-glass") {
+				messaging.liquid_glass = true;
+				messaging.transparency_blur = true;
+				messaging.transparency = 32;
+				messaging.blur = 50;
+			}
 			// Robin stays pinned on home. #getting-started is the guild Favorites row.
 			let _ = messaging
 				.channel_preferences
@@ -2862,8 +2875,9 @@ impl Desktop {
 			sticker_upload: sticker_upload::StickerUpload::default(),
 			clipboard: None,
 			download_close_pending: false,
-			window_blur: transparency_available
-				.then(|| platform::window_effects::Blur::new(window.clone())),
+			// Created even while transparency is off: Liquid Glass can switch the native
+			// backdrop on from Settings without restarting.
+			window_blur: Some(platform::window_effects::Blur::new(window.clone())),
 			window,
 			cached_history_request: None,
 			maximize_after_show: false,
@@ -2893,7 +2907,6 @@ impl Desktop {
 			cache_status: "Loading local appearance…",
 			appearance: egui::ThemePreference::System,
 			appearance_changed: false,
-			transparency_available,
 			window_transparent: transparency_available || custom_title_bar,
 			reading,
 			app_settings,
@@ -2918,6 +2931,7 @@ impl Desktop {
 			tray: None,
 			tray_window,
 			restart_on_exit: false,
+			restart_safe_mode: None,
 			#[cfg(target_os = "macos")]
 			app_menu,
 			instance: Default::default(),
@@ -3108,7 +3122,7 @@ impl Desktop {
 	fn diagnostics_report(&self, ctx: &egui::Context) -> String {
 		use std::fmt::Write;
 		let mut report = String::with_capacity(24 * 1024);
-		report.push_str("# Serein diagnostics\n\n");
+		report.push_str("# Melon Discord diagnostics\n\n");
 		report.push_str(&self.messaging.diagnostic_info(ctx));
 		report.push('\n');
 		let log_file = diagnostics::path()
@@ -3196,7 +3210,7 @@ impl Desktop {
 			let wake = ctx.clone();
 			self.runtime.spawn(async move {
 				let destination =
-					platform::save::text_destination(parent, "serein-diagnostics.txt").await;
+					platform::save::text_destination(parent, "melon-discord-diagnostics.txt").await;
 				let outcome = match destination {
 					Some(path) => {
 						let written = path.clone();
@@ -5339,14 +5353,14 @@ impl Desktop {
 						if self.messaging.custom_font.busy && self.font_picker.is_none() {
 							self.messaging.custom_font.busy = false;
 							self.messaging.custom_font.status =
-								"Local storage worker stopped. Restart Serein to save fonts.";
+								"Local storage worker stopped. Restart Melon Discord to save fonts.";
 						}
 						if self.messaging.channel_preferences_reload
 							|| self.messaging.channel_preferences_load_pending
 						{
 							self.messaging.channel_preferences_reload = false;
 							self.messaging.channel_preferences_load_pending = false;
-							self.messaging.channel_preferences_status = "Local storage worker stopped; restart Serein to restore channel preferences.";
+							self.messaging.channel_preferences_status = "Local storage worker stopped; restart Melon Discord to restore channel preferences.";
 						}
 						presence_cache_stopped = self.presence_load_pending;
 						break;
@@ -6172,8 +6186,14 @@ impl Desktop {
 			ui::design::apply(ctx);
 			ctx.request_repaint();
 		}
+		if self.messaging.liquid_glass != ui::design::liquid_glass() {
+			ui::design::set_liquid_glass(self.messaging.liquid_glass);
+			ui::design::apply(ctx);
+			ctx.request_repaint();
+		}
+		let available = self.messaging.liquid_glass || self.messaging.transparency_blur;
 		let effects = (
-			self.transparency_available,
+			available,
 			self.messaging.transparency,
 			self.messaging.blur,
 		);
@@ -6211,7 +6231,8 @@ impl Desktop {
 	}
 	fn sync_window_effects(&mut self, ctx: &egui::Context) {
 		let effects = ui::design::window_effects();
-		let user_transparent = self.transparency_available && effects_transparent();
+		let available = self.messaging.liquid_glass || self.messaging.transparency_blur;
+		let user_transparent = available && effects_transparent();
 		// The custom Linux title bar keeps alpha only while floating so its rounded corners clip
 		// cleanly; maximized/fullscreen/native-decoration windows stay opaque for direct scanout.
 		let custom_alpha = {
@@ -6230,7 +6251,11 @@ impl Desktop {
 			self.window.set_transparent(transparent);
 			self.window_transparent = transparent;
 		}
-		if !self.transparency_available {
+		if !available {
+			// Clear a native backdrop left over from an earlier glass run in this session.
+			if let Some(window_blur) = &mut self.window_blur {
+				window_blur.set_enabled(false);
+			}
 			return;
 		}
 		if let Some(window_blur) = &mut self.window_blur {
@@ -6379,11 +6404,28 @@ impl eframe::App for Desktop {
 				}
 			});
 		}
+		if let Some(safe) = self.messaging.safe_mode_restart.take() {
+			self.restart_safe_mode = Some(safe);
+			restart = true;
+		}
 		if restart {
 			self.request_app_restart(ctx);
 		}
 		// Before the pass begins, so the whole frame resolves System to the same theme.
 		self.sync_system_theme(ctx);
+		// This also drives egui's built-in entry fades for dialog and popup areas.
+		let animation_time = if platform::system_theme::reduce_motion()
+			|| std::env::var_os("MELON_REDUCE_MOTION").as_deref() == Some(std::ffi::OsStr::new("1"))
+		{
+			0.0
+		} else {
+			0.15
+		};
+		for theme in [egui::Theme::Dark, egui::Theme::Light] {
+			if ctx.style_of(theme).animation_time != animation_time {
+				ctx.style_mut_of(theme, |style| style.animation_time = animation_time);
+			}
+		}
 		if self.maximize_after_show
 			&& self.window.is_visible() == Some(true)
 			&& !self.plugin_size.active()
@@ -6538,12 +6580,17 @@ impl eframe::App for Desktop {
 						.map(std::path::PathBuf::from)
 						.filter(|path| path.is_absolute())
 						.unwrap_or(executable);
-					std::process::Command::new(executable)
-						.args(std::env::args_os().skip(1))
-						.spawn()
+					let mut args: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
+					if let Some(safe) = self.restart_safe_mode {
+						args.retain(|arg| arg != "--safe-mode");
+						if safe {
+							args.push("--safe-mode".into());
+						}
+					}
+					std::process::Command::new(executable).args(args).spawn()
 				});
 				if launched.is_err() {
-					eprintln!("Could not relaunch Serein.");
+					eprintln!("Could not relaunch Melon Discord.");
 				}
 			}
 			Err(_) => eprintln!(
@@ -6605,6 +6652,10 @@ impl eframe::App for Desktop {
 			}
 		};
 		self.frame_metrics.begin(ctx, search_focused);
+		if self.messaging.performance_footprint_due() {
+			self.messaging
+				.set_memory_footprint(platform::memory::footprint_bytes());
+		}
 		self.startup.sync(
 			ctx,
 			&self.runtime,

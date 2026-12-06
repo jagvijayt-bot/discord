@@ -1,4 +1,4 @@
-//! Static loading placeholders shaped like the content they stand in for.
+//! Loading placeholders shaped like the content they stand in for.
 //!
 //! Every preset allocates the space its real content will occupy, so nothing shifts when data
 //! arrives, paints at most what is visible, and exposes one labelled widget instead of a pile of
@@ -12,8 +12,17 @@ const WIDTHS: [f32; 4] = [0.85, 0.65, 0.95, 0.55];
 pub(crate) const MAX_ITEMS: usize = 128;
 
 /// The single placeholder colour. Translucent so it reads on every surface and theme preset.
+/// It breathes slowly while loading; Reduce Motion keeps it still.
 pub(crate) fn fill(ui: &Ui) -> Color32 {
-	crate::design::palette(ui).muted.gamma_multiply(0.22)
+	let base = crate::design::palette(ui).muted.gamma_multiply(0.22);
+	if cfg!(test) || ui.style().animation_time <= 0.0 {
+		return base;
+	}
+	let time = ui.input(|input| input.time);
+	let breath = 0.5 - 0.5 * (time * std::f64::consts::TAU / 1.6).cos() as f32;
+	// ponytail: 30 fps is plenty for a slow pulse and halves the cost of a long load.
+	ui.ctx().request_repaint_after(std::time::Duration::from_millis(33));
+	base.gamma_multiply(0.7 + 0.45 * breath)
 }
 
 pub(crate) fn width_factor(index: usize) -> f32 {

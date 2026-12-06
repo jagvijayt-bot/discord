@@ -6,6 +6,7 @@ mod archives;
 mod audio;
 mod badges;
 mod forwarding;
+mod motion;
 mod role_names;
 pub use audio::{AudioCommand, AudioOrigin, AudioState, AudioUi};
 mod video;
@@ -38,6 +39,7 @@ mod composer_text;
 mod recovery_demo;
 #[cfg(all(debug_assertions, feature = "demo"))]
 pub use recovery_demo::check as debug_resume_send_check;
+mod built_in_plugins;
 pub mod design;
 mod embeds;
 mod extension_account_actions;
@@ -46,6 +48,10 @@ mod extension_admin_actions;
 mod extension_app;
 mod extension_server_actions;
 mod extensions_ui;
+mod performance;
+mod server_info;
+pub use built_in_plugins::MESSAGE_LOGGER as BUILT_IN_MESSAGE_LOGGER;
+pub use built_in_plugins::PERFORMANCE_OVERLAY as BUILT_IN_PERFORMANCE_OVERLAY;
 mod interface_tweaks;
 mod interface_ui;
 mod new_message;
@@ -61,6 +67,7 @@ pub mod emoji;
 mod emoji_details;
 mod emoji_picker;
 mod emoticons;
+mod fake_nitro;
 pub mod fonts;
 pub mod i18n;
 #[cfg(all(debug_assertions, feature = "demo"))]
@@ -85,6 +92,7 @@ mod mentions;
 mod messaging_permissions;
 mod notification_settings;
 mod notifications;
+mod party;
 mod pending;
 mod post_menu;
 mod preload;
@@ -336,8 +344,17 @@ pub const DEFAULT_IDLE_TIMEOUT_SECS: u32 = 10 * 60;
 
 #[derive(Default)]
 pub struct MessagingUi {
-	/// Interface tweaks switched on by enabled plugins.
+	/// Interface tweaks switched on by enabled plugins and built-in plugins.
 	interface_tweaks: std::sync::Arc<std::collections::BTreeSet<extensions::InterfaceTweak>>,
+	/// Interface tweaks switched on by enabled plugin packages alone.
+	plugin_tweaks: std::collections::BTreeSet<extensions::InterfaceTweak>,
+	/// Switched-on built-in plugins (Settings > Plugins), by id.
+	built_in_plugins: std::sync::Arc<std::collections::BTreeSet<String>>,
+	performance: performance::Overlay,
+	/// Started with `--safe-mode`: plugins, themes and built-in plugins stay off for this run.
+	pub safe_mode: bool,
+	/// The owner asked to restart into safe mode (`true`) or out of it (`false`).
+	pub safe_mode_restart: Option<bool>,
 	poll_creator: polls::Creator,
 	pub language: i18n::Language,
 	forwarding: forwarding::ForwardDialog,
@@ -750,6 +767,8 @@ pub struct MessagingUi {
 	pub transparency_blur: bool,
 	pub transparency: u8,
 	pub blur: u8,
+	/// Liquid Glass toggle; the host mirrors it into design before painting.
+	pub liquid_glass: bool,
 }
 
 /// Servers in rail order: ones not yet in folder settings first, then each folder's servers,
@@ -796,6 +815,24 @@ fn countdown(seconds: i64) -> String {
 
 /// Context strip (reply/edit) drawn as the rounded top of the composer block.
 fn composer_cap(
+	ui: &mut egui::Ui,
+	colors: &design::Palette,
+	add_contents: impl FnOnce(&mut egui::Ui),
+) -> egui::Rect {
+	// The reply or edit bar slides up out of the composer while it fades in.
+	let shown = motion::appear(ui.ctx(), egui::Id::unique("composer-cap"), 2.0);
+	let mark = motion::paint_mark(ui);
+	let rect = composer_cap_frame(ui, colors, |ui| {
+		if shown < 1.0 {
+			ui.multiply_opacity(egui::lerp(0.2..=1.0, shown));
+		}
+		add_contents(ui);
+	});
+	motion::slide(ui, mark, egui::vec2(0.0, 14.0 * (1.0 - shown)));
+	rect
+}
+
+fn composer_cap_frame(
 	ui: &mut egui::Ui,
 	colors: &design::Palette,
 	add_contents: impl FnOnce(&mut egui::Ui),
@@ -2217,6 +2254,34 @@ impl MessagingUi {
 					.on_hover_text(&text);
 				});
 		}
+		if list.guild.is_some()
+			&& !list.groups.is_empty()
+			&& built_in_plugins::on(ui.ctx(), built_in_plugins::MEMBER_COUNT)
+		{
+			let (online, total) = built_in_plugins::member_counts(&list.groups);
+			let text = match total {
+				Some(total) => format!("{online} online · {total} members"),
+				None => format!("{online} online"),
+			};
+			egui::Frame::new()
+				.inner_margin(egui::Margin::symmetric(8, 6))
+				.show(ui, |ui| {
+					ui.horizontal(|ui| {
+						let (dot, _) =
+							ui.allocate_exact_size(egui::vec2(8.0, 8.0), egui::Sense::hover());
+						ui.painter().rect_filled(dot, 0.0, colors.positive);
+						ui.add(
+							egui::Label::new(
+								RichText::new(&text)
+									.monospace()
+									.size(11.0)
+									.color(colors.muted),
+							)
+							.truncate(),
+						);
+					});
+				});
+		}
 		// Thread snapshots contain people only; paged channel lists supply their own headers.
 		let thread_rows = (!list.lazy
 			&& state
@@ -2971,7 +3036,7 @@ impl MessagingUi {
 		};
 		let card = egui::Frame::new()
 			.fill(card_fill)
-			.corner_radius(8)
+			.corner_radius(10)
 			.inner_margin(0)
 			.show(ui, |ui| {
 				ui.set_width(ui.available_width());
@@ -2995,13 +3060,15 @@ impl MessagingUi {
 					self.reconnecting_banner(ui, first, state.cached_startup);
 					divider(ui);
 				}
-				if in_call {
+				// Joining a call slides the voice panel open above the account card; leaving
+				// closes it with its last frame fading out.
+				motion::reveal(ui, egui::Id::unique("voice-panel"), in_call, |ui| {
 					if self.voice_stream_section(ui, state) {
 						divider(ui);
 					}
 					self.voice_card_section(ui, state, commands);
 					divider(ui);
-				}
+				});
 				// Reserved before the avatar so the identity hover fill stays behind it.
 				let highlight = ui.painter().add(egui::Shape::Noop);
 				let mut identity_hover = None;
@@ -3754,7 +3821,16 @@ impl MessagingUi {
 			return;
 		}
 		let clean_links = self.interface_tweak_on(extensions::InterfaceTweak::CleanOutgoingLinks);
-		let original_draft = if self.convert_emoticons || clean_links {
+		let fake_nitro = self.built_in_on(built_in_plugins::FAKE_NITRO);
+		let fake_draft = if fake_nitro {
+			state
+				.drafts
+				.get(&channel)
+				.and_then(|draft| fake_nitro::rewrite(draft, state, channel))
+		} else {
+			None
+		};
+		let original_draft = if self.convert_emoticons || clean_links || fake_draft.is_some() {
 			let convert_emoticons = self.convert_emoticons;
 			state.drafts.get_mut(&channel).map(|draft| {
 				let mut converted = if convert_emoticons {
@@ -3764,6 +3840,9 @@ impl MessagingUi {
 				};
 				if clean_links && let Some(cleaned) = clean_links::clean(&converted) {
 					converted = cleaned;
+				}
+				if let Some(fake) = &fake_draft {
+					converted.clone_from(fake);
 				}
 				std::mem::replace(draft, converted)
 			})
@@ -4442,6 +4521,7 @@ impl MessagingUi {
 			.filter(|r| r.is_empty())
 			.map(|r| r.primary.index.0);
 		self.mention_menu.hide_nitro_emojis = self.hide_nitro_emojis;
+		self.mention_menu.fake_nitro = self.built_in_on(built_in_plugins::FAKE_NITRO);
 		self.mention_menu.editing = editing_here;
 		if std::mem::take(&mut self.mention_menu.retry_games) {
 			state.game_mentions.status = client_core::game_mentions::Status::Idle;
@@ -4528,11 +4608,11 @@ impl MessagingUi {
 			// The cap and the input form one block: undo the automatic vertical item gap.
 			ui.add_space(-ui.spacing().item_spacing.y);
 		}
-		design::glass_frame(ui, colors.raised, egui::Margin::symmetric(10, 6))
+		let composer = design::glass_frame(ui, colors.raised, egui::Margin::symmetric(10, 6))
             .corner_radius(if cap_top.is_some() {
-                egui::CornerRadius { nw: 0, ne: 0, sw: 8, se: 8 }
+                egui::CornerRadius { nw: 0, ne: 0, sw: 12, se: 12 }
             } else {
-                egui::CornerRadius::same(8)
+                egui::CornerRadius::same(12)
             })
             .show(ui, |ui| {
                 // Outer frame bounds for the autocomplete popout: undo the inner margin and
@@ -4663,6 +4743,8 @@ impl MessagingUi {
                         let pick = ui
                             .add_enabled_ui(!application_command && !self.ime_active && !ime_this_frame, |ui| {
                                 self.emoji_picker.hide_nitro_emojis = self.hide_nitro_emojis;
+                                self.emoji_picker.fake_nitro =
+                                    self.built_in_on(built_in_plugins::FAKE_NITRO);
                                 self.emoji_picker.preload = self.preload_on_hover;
                                 self.emoji_picker
                                     .show(ui, state, channel, &mut self.avatars, commands)
@@ -5137,6 +5219,33 @@ impl MessagingUi {
                     ui.weak(crate::i18n::translate("lib-ime-updates-text-attaching-files-is-unavailable-here-remove-the-attachment-to-send"));
                 }
             });
+		// A soft accent ring glows in while the composer has keyboard focus.
+		let composer_rect = composer.response.rect;
+		let focused = ui
+			.ctx()
+			.memory(|memory| memory.focused())
+			.and_then(|id| ui.ctx().read_response(id))
+			.is_some_and(|response| composer_rect.contains_rect(response.rect));
+		let glow = motion::state(ui, egui::Id::unique("composer-focus"), focused, 1.6);
+		if glow > 0.0 {
+			let radius = if cap_top.is_some() {
+				egui::CornerRadius { nw: 0, ne: 0, sw: 12, se: 12 }
+			} else {
+				egui::CornerRadius::same(12)
+			};
+			ui.painter().rect_stroke(
+				composer_rect,
+				radius,
+				egui::Stroke::new(1.0, colors.accent.gamma_multiply(0.55 * glow)),
+				egui::StrokeKind::Inside,
+			);
+			ui.painter().rect_stroke(
+				composer_rect.expand(1.0),
+				radius,
+				egui::Stroke::new(3.0, colors.accent.gamma_multiply(0.12 * glow)),
+				egui::StrokeKind::Outside,
+			);
+		}
 		if editing_here {
 			self.editing = if cancel_edit { None } else { editing };
 			if cancel_edit {
@@ -5615,13 +5724,15 @@ impl MessagingUi {
 	pub fn take_shown_messages(&mut self) -> Vec<Id> {
 		std::mem::take(&mut self.timeline.shown)
 	}
-	/// Replaces the interface tweaks that enabled plugins switched on.
+	/// Replaces the interface tweaks that enabled plugins switched on; switched-on built-in
+	/// plugins keep theirs.
 	pub fn set_interface_tweaks(
 		&mut self,
 		tweaks: std::collections::BTreeSet<extensions::InterfaceTweak>,
 	) {
-		if *self.interface_tweaks != tweaks {
-			self.interface_tweaks = std::sync::Arc::new(tweaks);
+		if self.plugin_tweaks != tweaks {
+			self.plugin_tweaks = tweaks;
+			self.refresh_interface_tweaks();
 		}
 	}
 	/// Replaces the interface a granted plugin asked to show in place of the main panes;
@@ -5641,10 +5752,37 @@ impl MessagingUi {
 	/// Draws one frame of the signed-in client and returns the commands it produced for the
 	/// service layer.
 	pub fn show(&mut self, ui: &mut egui::Ui, state: &mut State) -> Vec<Command> {
+		let started = std::time::Instant::now();
+		let animate = self.reading_preferences.animate_gifs
+			|| self.built_in_on(built_in_plugins::ALWAYS_ANIMATE);
+		self.avatars.set_animation(animate);
 		self.avatars.sync_pass(ui.ctx().cumulative_pass_nr());
 		let commands = self.show_frame(ui, state);
 		self.end_frame_snapshot(ui.ctx());
+		if self.built_in_on(built_in_plugins::PARTY_MODE)
+			&& commands
+				.iter()
+				.any(|command| matches!(command, Command::Send { .. }))
+		{
+			party::burst(ui.ctx());
+		}
+		party::show(ui.ctx());
+		if self.built_in_on(built_in_plugins::PERFORMANCE_OVERLAY) {
+			self.performance.record(started.elapsed());
+			self.performance.show(ui.ctx(), state);
+		}
+		if self.safe_mode {
+			built_in_plugins::safe_mode_bar(ui.ctx(), &mut self.safe_mode_restart);
+		}
 		commands
+	}
+	/// Whether the performance overlay wants a fresh memory figure.
+	pub fn performance_footprint_due(&self) -> bool {
+		self.built_in_on(built_in_plugins::PERFORMANCE_OVERLAY) && self.performance.footprint_due()
+	}
+	/// This process's memory footprint for the performance overlay.
+	pub fn set_memory_footprint(&mut self, bytes: Option<u64>) {
+		self.performance.set_footprint(bytes);
 	}
 	/// What Escape's handler needs from the end of the previous frame, recorded on every path
 	/// out of `show`: egui drops a text field's focus and clears a bidi selection on Escape
@@ -5665,6 +5803,7 @@ impl MessagingUi {
 	fn show_frame(&mut self, ui: &mut egui::Ui, state: &mut State) -> Vec<Command> {
 		self.clear_inactive_composer_undo(ui.ctx(), state.generation, state.selected);
 		interface_tweaks::publish(ui.ctx(), &self.interface_tweaks);
+		built_in_plugins::publish(ui.ctx(), &self.built_in_plugins);
 		rtl::scope(
 			ui.ctx(),
 			state.generation,
@@ -6041,7 +6180,7 @@ impl MessagingUi {
 					})
 					.inner_margin(0),
 			)
-			.show(ui, |ui| {
+			.show(ui, |ui| crate::motion::launch_in(ui, 0, |ui| {
 				egui::Panel::bottom("account-footer")
 					.show_separator_line(false)
 					.frame(
@@ -6103,7 +6242,7 @@ impl MessagingUi {
 					ui.painter().rect_filled(lists, radius, fill);
 				}
 				self.sidebar(ui, state, &title, &mut commands);
-			});
+			}));
 		self.record_reading_sidebar(navigation.response.rect.width() - rail);
 		if self.channel_preferences_changed {
 			self.channel_cache.invalidate();
@@ -6298,9 +6437,9 @@ impl MessagingUi {
 								bottom: 8,
 							}),
 					)
-					.show(ui, |ui| {
+					.show(ui, |ui| crate::motion::launch_in(ui, 2, |ui| {
 						self.member_rows(ui, state, &mut commands);
-					});
+					}));
 			} else {
 				let response = dialog::Dialog::new("members-narrow", language.text("members"))
 					.subtitle(language.text("members-description"))
@@ -6330,7 +6469,7 @@ impl MessagingUi {
 					})
 					.inner_margin(0),
 			)
-			.show(ui, |ui| {
+			.show(ui, |ui| crate::motion::launch_in(ui, 1, |ui| {
 				let message_surface =
 					design::section_surface(ui, background.chat, design::ImageSection::MessageList);
 				if design::has_section_background(ui)
@@ -6510,7 +6649,7 @@ impl MessagingUi {
 					return;
 				}
 				self.conversation(ui, state, channel, &mut commands, message_fill);
-			});
+			}));
 		self.show_overlays(
 			ui,
 			state,
@@ -6665,6 +6804,29 @@ impl MessagingUi {
 			})
 			.show(ui, |ui| {
 				design::paint_chat_background(ui, ui.available_rect_before_wrap());
+				// Going back slides the conversation in from the left, going forward or somewhere
+				// new from the right, like a navigation stack; anything else rises into place.
+				let cursor = state.trail.cursor();
+				let direction = ui.ctx().data_mut(|data| {
+					let key = egui::Id::unique("conversation-direction");
+					let (last_channel, last_cursor, direction) =
+						data.get_temp::<(Id, usize, i8)>(key).unwrap_or((channel, cursor, 0));
+					let direction = if last_channel == channel {
+						direction
+					} else {
+						(cursor as i64 - last_cursor as i64).signum() as i8
+					};
+					data.insert_temp(key, (channel, cursor, direction));
+					direction
+				});
+				let arrived = motion::destination(
+					ui,
+					egui::Id::unique("conversation-motion"),
+					egui::Id::unique(channel),
+					2.4,
+					0.4,
+				);
+				let arrival_mark = motion::paint_mark(ui);
 				self.timeline.hide_media_links = self.reading_preferences.hide_media_links;
 				self.timeline.hide_blocked_messages = self.hide_blocked_messages;
 				self.timeline.hide_ignored_messages = self.hide_ignored_messages;
@@ -6763,6 +6925,8 @@ impl MessagingUi {
 						.open_reaction(state, message, anchor, trigger);
 				}
 				self.reaction_picker.hide_nitro_emojis = self.hide_nitro_emojis;
+				self.reaction_picker.fake_nitro =
+					self.built_in_on(built_in_plugins::FAKE_NITRO);
 				self.reaction_picker
 					.show_reaction(ui, state, &mut self.avatars, commands);
 				if let Some((message, emoji, open)) = self.timeline.reaction_users.take()
@@ -6882,6 +7046,16 @@ impl MessagingUi {
 				{
 					commands.push(command);
 				}
+				// A newly opened conversation rises into place as it fades in.
+				let travel = 1.0 - arrived;
+				motion::slide(
+					ui,
+					arrival_mark,
+					match direction {
+						0 => egui::vec2(0.0, 18.0 * travel),
+						_ => egui::vec2(28.0 * f32::from(direction) * travel, 0.0),
+					},
+				);
 			});
 	}
 	/// Dialogs, overlays, the profile card, toasts and the requests they raise: everything after

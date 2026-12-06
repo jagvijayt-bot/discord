@@ -78,7 +78,7 @@ def main():
     programs = ctypes.create_unicode_buffer(1024)
     ctypes.OleDLL("shell32").SHGetFolderPathW(None, 2, None, 0, programs)
     shortcut = Path(programs.value) / "Melon Discord.lnk"
-    uninstall_key = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Serein"
+    uninstall_key = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Melon Discord"
     assert not shortcut.exists(), "Refusing to overwrite an existing Serein shortcut"
     try:
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, uninstall_key):
@@ -99,7 +99,7 @@ def main():
         subprocess.run([compiler, "-V2", "-NOCD", "-DVERSION=0.0.0-offline", f"-DDIST_DIR={payload}",
                         f"-DOUTPUT_DIR={output}", str(repository / "packaging/windows/installer.nsi")],
                        cwd=repository, check=True, timeout=120)
-        setup = output / "serein-0.0.0-offline-setup.exe"
+        setup = output / "melon-discord-0.0.0-offline-setup.exe"
         installed = root / "Installed Serein žluťoučký"
         uninstaller = installed / "uninstall.exe"
         copied_uninstaller = root / "uninstall-test.exe"

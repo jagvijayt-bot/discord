@@ -44,7 +44,7 @@ fn main() {
 			.collect(),
 	);
 	for (page, visible, hidden) in [
-		("extensions", "Message delete protector", "Ocean"),
+		("plugins", "Message delete protector", "Ocean"),
 		("themes", "Ocean", "Message delete protector"),
 	] {
 		messaging.preview_settings(page);
@@ -71,7 +71,7 @@ fn main() {
 		assert!(labels.iter().any(|text| text == visible));
 		assert!(!labels.iter().any(|text| text == hidden));
 		assert!(
-			labels.iter().any(|text| text == "Extensions")
+			labels.iter().any(|text| text == "Plugins")
 				&& labels.iter().any(|text| text == "Themes")
 		);
 		assert!(labels.iter().any(|text| text == &format!("Search {page}")));
@@ -81,7 +81,7 @@ fn main() {
 				.any(|text| text.contains("Make Serein yours") || text.contains("A new look."))
 		);
 	}
-	messaging.preview_settings("extensions");
+	messaging.preview_settings("plugins");
 	for width in [320.0, 1120.0] {
 		for theme in [egui::ThemePreference::Dark, egui::ThemePreference::Light] {
 			ctx.set_theme(theme);
@@ -185,6 +185,6 @@ fn main() {
 	);
 
 	println!(
-		"Extension settings debug check passed: separate pages and consent dialog at narrow/wide widths in light/dark mode."
+		"Extension settings debug check passed: merged Plugins page and consent dialog at narrow/wide widths in light/dark mode."
 	);
 }

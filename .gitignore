@@ -7,3 +7,8 @@
 .DS_Store
 node_modules/
 __pycache__/
+
+/dist-win/
+/dist-installer/
+/*.log
+

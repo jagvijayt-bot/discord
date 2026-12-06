@@ -201,6 +201,7 @@ impl Browser {
 														&& state.selected.is_some_and(|channel| {
 															state.can_send(channel)
 														}));
+												let mark = crate::motion::paint_mark(ui);
 												let response = ui
 													.add_enabled_ui(enabled, |ui| {
 														avatars.sticker_image(
@@ -211,6 +212,23 @@ impl Browser {
 														)
 													})
 													.inner;
+												// The sticker itself springs up under the pointer; its
+												// cell and the grid around it stay put.
+												let hot = response.contains_pointer()
+													|| response.has_focus();
+												let grow = crate::motion::spring(
+													ui.ctx(),
+													response.id.with("grow"),
+													if hot { 1.0 } else { 0.0 },
+													0.26,
+												);
+												let press = crate::motion::press(ui, &response);
+												crate::motion::scale_since(
+													ui,
+													mark,
+													response.rect.center(),
+													1.0 + 0.07 * grow - 0.05 * press,
+												);
 												if response.contains_pointer()
 													|| response.has_focus()
 												{

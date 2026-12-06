@@ -721,8 +721,9 @@ impl MessagingUi {
 							let settings = self.server_menu.settings_item(ui, state, id);
 							let notifications = self.server_menu.notifications_item(ui, state, id);
 							let privacy = self.server_menu.privacy_item(ui, state, id);
+							let built_in = self.server_menu.built_in_items(ui, state, id);
 							let leave = self.server_menu.leave_item(ui, state, id);
-							if settings || notifications || privacy || leave {
+							if settings || notifications || privacy || built_in || leave {
 								self.guild = Some(id);
 							}
 							crate::extensions_ui::context_menu_bottom(

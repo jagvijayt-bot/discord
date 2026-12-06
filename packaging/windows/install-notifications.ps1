@@ -1,5 +1,5 @@
-# Run explicitly after extracting Serein to its final folder. No administrator rights required.
-# Creates only the current user's Serein Start Menu shortcut; does not enable OS alerts in Serein.
+# Run explicitly after extracting Melon Discord to its final folder. No administrator rights required.
+# Creates only the current user's Melon Discord Start Menu shortcut; does not enable OS alerts in the app.
 param([switch]$Remove, [switch]$Force)
 $ErrorActionPreference = 'Stop'
 $shortcut = Join-Path ([Environment]::GetFolderPath('Programs')) 'Melon Discord.lnk'
@@ -53,7 +53,7 @@ try {
     $link = $shell.CreateShortcut($shortcut)
     $link.TargetPath = $executable
     $link.WorkingDirectory = $PSScriptRoot
-    $link.Description = 'Serein'
+    $link.Description = 'Melon Discord'
     $link.Save()
     [SereinShortcut]::SetAppId($shortcut)
 } catch {
@@ -63,4 +63,4 @@ try {
     if ($null -ne $link) { [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($link) }
     [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($shell)
 }
-Write-Output 'Serein Start Menu shortcut registered. Enable system notifications separately in Serein for each session.'
+Write-Output 'Melon Discord Start Menu shortcut registered. Enable system notifications separately in the app for each session.'

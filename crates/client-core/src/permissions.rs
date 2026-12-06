@@ -855,6 +855,25 @@ impl State {
 		source: Id,
 		emoji: &CustomEmoji,
 	) -> Option<&'static str> {
+		self.custom_emoji_reason(channel, source, emoji, false)
+	}
+	/// FakeNitro: the same eligibility, but the channel's external-emoji permission is not
+	/// required because the picker shares borrowed artwork as an image or named link.
+	pub fn custom_emoji_fake_nitro_reason(
+		&self,
+		channel: Id,
+		source: Id,
+		emoji: &CustomEmoji,
+	) -> Option<&'static str> {
+		self.custom_emoji_reason(channel, source, emoji, true)
+	}
+	fn custom_emoji_reason(
+		&self,
+		channel: Id,
+		source: Id,
+		emoji: &CustomEmoji,
+		bypass_external_permission: bool,
+	) -> Option<&'static str> {
 		if !emoji.valid() || !emoji.available {
 			return Some("This emoji is unavailable on its server");
 		}
@@ -889,7 +908,7 @@ impl State {
 		else {
 			return Some("Access to this conversation is unavailable");
 		};
-		if target.guild.is_some_and(|guild| guild != source) {
+		if !bypass_external_permission && target.guild.is_some_and(|guild| guild != source) {
 			match self.permission(channel, p::USE_EXTERNAL_EMOJIS) {
 				Some(true) => {}
 				Some(false) => return Some("Use External Emojis is disabled in this channel"),

@@ -96,3 +96,55 @@ pub fn release_freed_memory() {
 		}
 	}
 }
+
+/// This process's memory footprint in bytes, the figure Activity Monitor shows as Memory.
+/// `None` where it is not available (other platforms, or the call fails).
+#[allow(unsafe_code)]
+pub fn footprint_bytes() -> Option<u64> {
+	#[cfg(target_os = "macos")]
+	{
+		/// `rusage_info_v0` from `<sys/resource.h>`.
+		#[repr(C)]
+		#[derive(Default)]
+		struct RusageInfoV0 {
+			uuid: [u8; 16],
+			user_time: u64,
+			system_time: u64,
+			pkg_idle_wkups: u64,
+			interrupt_wkups: u64,
+			pageins: u64,
+			wired_size: u64,
+			resident_size: u64,
+			phys_footprint: u64,
+			proc_start_abstime: u64,
+			proc_exit_abstime: u64,
+		}
+		const RUSAGE_INFO_V0: i32 = 0;
+		unsafe extern "C" {
+			fn proc_pid_rusage(pid: i32, flavor: i32, buffer: *mut RusageInfoV0) -> i32;
+		}
+		let mut info = RusageInfoV0::default();
+		// SAFETY: the buffer is a valid, writable rusage_info_v0 for the V0 flavor, and the
+		// call only reads this process's own accounting.
+		let status =
+			unsafe { proc_pid_rusage(std::process::id() as i32, RUSAGE_INFO_V0, &raw mut info) };
+		(status == 0).then_some(info.phys_footprint)
+	}
+	#[cfg(not(target_os = "macos"))]
+	{
+		None
+	}
+}
+
+#[cfg(all(test, target_os = "macos"))]
+mod footprint_tests {
+	#[test]
+	fn footprint_reports_this_process_and_grows_with_touched_memory() {
+		let before = super::footprint_bytes().unwrap();
+		assert!(before > 1024 * 1024);
+		let block = vec![1u8; 64 * 1024 * 1024];
+		let after = super::footprint_bytes().unwrap();
+		assert!(after >= before + 32 * 1024 * 1024, "{before} -> {after}");
+		drop(block);
+	}
+}

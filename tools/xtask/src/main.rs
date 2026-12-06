@@ -261,7 +261,7 @@ fn package_windows(root: &std::path::Path) -> Result<(), String> {
 		println!(
 			"Windows installer created: {}",
 			installer_dir
-				.join(format!("serein-{version}-setup.exe"))
+				.join(format!("melon-discord-{version}-setup.exe"))
 				.display()
 		);
 	} else {
@@ -319,6 +319,20 @@ fn package() -> Result<(), String> {
 			root.join("install-notifications.ps1"),
 		)
 		.map_err(|e| e.to_string())?;
+		// The GNU target imports WebView2Loader and the MinGW C++ runtime dynamically;
+		// keep every required DLL beside the exe.
+		for name in [
+			"WebView2Loader.dll",
+			"libstdc++-6.dll",
+			"libgcc_s_seh-1.dll",
+			"libwinpthread-1.dll",
+		] {
+			std::fs::copy(
+				PathBuf::from("packaging/windows").join(name),
+				root.join(name),
+			)
+			.map_err(|e| e.to_string())?;
+		}
 	}
 	let source = std::env::var_os("CARGO_TARGET_DIR")
 		.map_or_else(|| PathBuf::from("target"), PathBuf::from)

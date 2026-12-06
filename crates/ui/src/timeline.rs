@@ -29,6 +29,9 @@ struct RevealScroll {
 
 #[derive(Default)]
 pub struct TimelineView {
+	/// Newest message id seen in the open channel last frame; anything newer that shows up
+	/// is a live arrival and rises into the conversation.
+	arrival_edge: Option<(Id, Id)>,
 	polls: crate::polls::Cards,
 	pub(super) poll_action: Option<(Id, client_core::polls::Action)>,
 	pub(super) forward_request: Option<Id>,
@@ -197,6 +200,8 @@ pub struct TimelineView {
 	/// Row whose menu Shift+F10 opened; it stays anchored to the row until it closes, even
 	/// after Shift is released and the More button returns.
 	keyboard_menu_row: Option<Id>,
+	/// RevealAllSpoilers: draws every text and media spoiler already open.
+	reveal_all_spoilers: bool,
 	text_size: f32,
 	font_revision: (usize, usize, u32),
 	scale: f32,
@@ -1771,9 +1776,15 @@ fn divider(
 				rect.center().y - text.size().y / 2.0,
 			);
 			let gap = (rect.width() - text.size().x - 24.0).max(0.0) / 2.0;
+			// The red "New messages" rule draws outward from its label as it appears.
+			let drawn = if unread {
+				crate::motion::appear(ui.ctx(), egui::Id::unique("unread-divider"), 3.2)
+			} else {
+				1.0
+			};
 			for (a, b) in [
-				(rect.left(), rect.left() + gap),
-				(rect.right() - gap, rect.right()),
+				(rect.left() + gap * (1.0 - drawn), rect.left() + gap),
+				(rect.right() - gap, rect.right() - gap * (1.0 - drawn)),
 			] {
 				ui.painter().line_segment(
 					[
@@ -2356,7 +2367,15 @@ fn present_control(
 		ui.make_persistent_id("timeline-present"),
 		egui::Sense::click(),
 	);
-	let painter = ui.painter();
+	// The pill springs up from the composer when it appears and lifts slightly under the
+	// pointer; a press squeezes it.
+	let shown = crate::motion::appear(ui.ctx(), egui::Id::unique("timeline-present-shown"), 2.6);
+	let lift = crate::motion::hover(ui, response.id.with("lift"), response.hovered(), 1.5);
+	let press = crate::motion::press(ui, &response);
+	let mark = crate::motion::paint_mark(ui);
+	let mut painter = ui.painter().clone();
+	painter.multiply_opacity(egui::lerp(0.2..=1.0, shown));
+	let painter = &painter;
 	let radius = egui::CornerRadius::same((size / 2.0) as u8);
 	painter.rect_filled(
 		rect.translate(egui::vec2(0.0, 1.5)),
@@ -2409,6 +2428,17 @@ fn present_control(
 			egui::StrokeKind::Outside,
 		);
 	}
+	crate::motion::slide(
+		ui,
+		mark,
+		egui::vec2(0.0, 26.0 * (1.0 - shown) - 2.0 * lift),
+	);
+	crate::motion::scale_since(
+		ui,
+		mark,
+		rect.center(),
+		egui::lerp(0.8..=1.0, shown) * (1.0 - 0.05 * press),
+	);
 	let name = crate::i18n::translate("timeline-present-control-jump-to-present");
 	let name = new_below.map_or(name.clone(), |label| format!("{label} · {name}"));
 	response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &name));
@@ -2898,6 +2928,10 @@ impl TimelineView {
 		upload: Option<&crate::pending::Upload>,
 		session: &mut crate::scroll::Session,
 	) {
+		self.reveal_all_spoilers = crate::built_in_plugins::on(
+			ui.ctx(),
+			crate::built_in_plugins::REVEAL_ALL_SPOILERS,
+		);
 		let width = ui.available_width();
 		// Escape's request is for this paint only; a loading or hidden view drops it.
 		let escaped = self
@@ -3668,6 +3702,11 @@ impl TimelineView {
 				&& !ui.input(|input| input.pointer.any_down() || input.pointer.any_released());
 			let name_hover = self.name_hover.take();
 			let mut end = first;
+			let arrival_edge = self
+				.arrival_edge
+				.filter(|(channel, _)| self.channel == Some(*channel))
+				.map(|(_, edge)| edge);
+			self.arrival_edge = self.channel.zip(self.rows.iter().map(|row| row.0).max());
 			for index in first..self.rows.len() {
 				let row_id = ui.make_persistent_id(self.rows[index].0.0);
 				let ui = if index < anchor {
@@ -3809,7 +3848,25 @@ impl TimelineView {
 				let compact_notice = compact_system_notice(message.kind);
 				// Snowflakes rank rows as shown, so a selection outlives its rows' layout.
 				let order = |index| egui::text_selection::SelectionOrder { item: id.0, index };
+				let own = state
+					.user
+					.as_ref()
+					.is_some_and(|user| user.id == message.author.id);
+				let arriving = arrival_edge.is_some_and(|edge| id > edge) && !own;
+				let arrival_slot = row_id.with("arrival");
+				let tracked = ui
+					.ctx()
+					.data(|data| data.get_temp::<(egui::Id, f64)>(arrival_slot).is_some());
+				let arrived = if arriving || tracked {
+					crate::motion::arrival(ui.ctx(), arrival_slot, egui::Id::unique(id.0), 2.6)
+				} else {
+					1.0
+				};
+				let arrival_mark = crate::motion::paint_mark(ui);
 				let response = ui.scope_builder(egui::UiBuilder::new().scope_id(row_id), |ui| {
+					if arrived < 1.0 {
+						ui.multiply_opacity(egui::lerp(0.15..=1.0, arrived));
+					}
 					if starts_day {
 						divider(
 							ui,
@@ -4038,18 +4095,19 @@ impl TimelineView {
 														// time, or its date when it is another day.
 														let reply_at = timestamp(original.id);
 														let base_at = timestamp(message.id);
-														let stamp = if reply_at.date()
-															== base_at.date()
-														{
-															crate::local_time::clock(reply_at)
-														} else {
-															crate::local_time::header(reply_at)
-														};
+														let stamp =
+															if reply_at.date() == base_at.date() {
+																crate::local_time::clock(reply_at)
+															} else {
+																crate::local_time::header(reply_at)
+															};
 														preview.append(
 															&format!("[{stamp}] "),
 															0.0,
 															egui::TextFormat {
-																font_id: egui::FontId::proportional(13.0),
+																font_id: egui::FontId::proportional(
+																	13.0,
+																),
 																color: colors.muted,
 																..Default::default()
 															},
@@ -4460,6 +4518,31 @@ impl TimelineView {
 													&message.author,
 												);
 												surface.keep(&author);
+												if let Some(username) =
+													crate::built_in_plugins::username_beside(
+														ui.ctx(),
+														&message.author,
+														state.message_author_name(message),
+													) {
+													let text = RichText::new(username)
+														.size(13.0)
+														.color(colors.muted);
+													// Leave room for the time that follows.
+													let width = ui.fonts_mut(|fonts| {
+														fonts
+															.layout_no_wrap(
+																text.text().to_owned(),
+																egui::FontId::proportional(13.0),
+																colors.muted,
+															)
+															.size()
+															.x
+													});
+													if ui.available_width() >= width + 140.0 {
+														let label = ui.label(text);
+														surface.exclude(label.rect);
+													}
+												}
 												if let Some(tag) = server_tag {
 													let tag = crate::profiles::server_tag(
 														ui, tag, avatars, state.demo,
@@ -4557,15 +4640,20 @@ impl TimelineView {
 											let before = reveal.map_or((0, false), |reveal| {
 												(reveal.text, reveal.media)
 											});
-											let mut text =
-												if formatted.spoilers { before.0 } else { 0 };
+											let mut text = if self.reveal_all_spoilers {
+												u32::MAX
+											} else if formatted.spoilers {
+												before.0
+											} else {
+												0
+											};
 											queue_missing_channel_reference(
 												&mut self.channel_reference_load,
 												formatted,
 												state,
 												text,
 											);
-											let mut media = before.1;
+											let mut media = self.reveal_all_spoilers || before.1;
 											let content_shown =
 												system.as_ref().is_some_and(|s| s.content_shown);
 											let mut edit_marker = message.edited.then_some(
@@ -4640,6 +4728,18 @@ impl TimelineView {
 											}
 											if let Some(marker) = edit_marker {
 												marker.show(ui);
+											}
+											for earlier in state.timeline.revisions(message.id) {
+												ui.add(
+													egui::Label::new(
+														RichText::new(earlier)
+															.size(13.0)
+															.strikethrough()
+															.color(colors.muted),
+													)
+													.wrap(),
+												)
+												.on_hover_text("Earlier version (MessageLogger)");
 											}
 											if formatted.limited
 												&& !alternative
@@ -5704,19 +5804,38 @@ impl TimelineView {
 							self.toolbar = Some((id, toolbar_rect));
 						}
 					}
-					if selected_reply.or(state.reply_target()) == Some(id)
-						|| self.highlighted.is_some_and(|(target, _)| target == id)
-					{
+					// A jumped-to message glows, then the glow fades over its two seconds.
+					let glow = self
+						.highlighted
+						.filter(|(target, _)| *target == id)
+						.map(|(_, until)| {
+							let left = ((until - ui.input(|input| input.time)) / 2.0) as f32;
+							let left = left.clamp(0.0, 1.0);
+							if ui.style().animation_time > 0.0 && left > 0.0 {
+								ui.ctx().request_repaint();
+								0.5 * left * left * (3.0 - 2.0 * left)
+							} else {
+								0.25
+							}
+						});
+					let strength = if selected_reply.or(state.reply_target()) == Some(id) {
+						Some(glow.unwrap_or(0.0).max(0.25))
+					} else {
+						glow
+					};
+					if let Some(strength) = strength {
 						ui.painter().set(
 							background,
 							egui::Shape::rect_filled(
 								rect,
 								0.0,
-								crate::design::row_highlight(ui, colors.accent, 0.25),
+								crate::design::row_highlight(ui, colors.accent, strength),
 							),
 						);
 					}
 				});
+				// A live arrival rises from below into its slot while it fades in.
+				crate::motion::slide(ui, arrival_mark, egui::vec2(0.0, 22.0 * (1.0 - arrived)));
 				if self.observe_shown
 					&& !deleted
 					&& !message.ephemeral
@@ -5755,7 +5874,17 @@ impl TimelineView {
 					ui.add_space(*height);
 					continue;
 				}
+				// Your message rises out of the composer as it joins the conversation.
+				let sent = crate::motion::since_seen(
+					ui.ctx(),
+					egui::Id::unique(("pending-arrival", &pending.nonce)),
+					2.2,
+				);
+				let sent_mark = crate::motion::paint_mark(ui);
 				let response = ui.push_id(("pending", &pending.nonce), |ui| {
+					if sent < 1.0 {
+						ui.multiply_opacity(egui::lerp(0.3..=1.0, sent));
+					}
 					crate::pending::show(
 						ui,
 						pending,
@@ -5781,6 +5910,7 @@ impl TimelineView {
 						),
 					);
 				});
+				crate::motion::slide(ui, sent_mark, egui::vec2(0.0, 16.0 * (1.0 - sent)));
 				let measured = response.response.rect.height();
 				if (measured - height).abs() > 1.0 {
 					ui.ctx().request_discard("Pending message height settled");
@@ -5842,7 +5972,16 @@ impl TimelineView {
 			ui.ctx().request_repaint();
 		}
 		if selected_reply.is_some() {
-			state.reply = selected_reply.map(client_core::Reply::to);
+			state.reply = selected_reply.map(|target| {
+				let mut reply = client_core::Reply::to(target);
+				if crate::built_in_plugins::on(
+					ui.ctx(),
+					crate::built_in_plugins::NO_REPLY_MENTION,
+				) {
+					reply.mention = false;
+				}
+				reply
+			});
 			self.reply_started = true;
 		}
 		let distance_from_bottom =

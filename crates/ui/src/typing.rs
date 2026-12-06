@@ -151,18 +151,53 @@ pub(super) fn overlay(
 	background: egui::Color32,
 ) {
 	let colors = crate::design::palette(ui);
-	let Some(segments) = segments(state, channel, now) else {
-		return;
+	// The line slides up as someone starts typing and fades out with its last words when
+	// they stop, instead of blinking in and out.
+	let memory = egui::Id::unique(("typing-last", channel));
+	let time = ui.input(|input| input.time);
+	// The static-indicator tweak asks for no typing motion at all, entrance and exit included.
+	let still =
+		crate::interface_tweaks::on(ui.ctx(), extensions::InterfaceTweak::StaticTypingIndicator);
+	let exit = if still {
+		0.0
+	} else {
+		f64::from(ui.style().animation_time * 1.6)
+	};
+	let (segments, fade) = match segments(state, channel, now) {
+		Some(segments) => {
+			ui.ctx()
+				.data_mut(|data| data.insert_temp(memory, (segments.clone(), time)));
+			(segments, 1.0)
+		}
+		None => {
+			let Some((last, seen)) = ui
+				.ctx()
+				.data(|data| data.get_temp::<(Vec<(String, Option<Id>)>, f64)>(memory))
+				.filter(|(_, seen)| time - seen < exit)
+			else {
+				return;
+			};
+			ui.ctx().request_repaint();
+			(last, 1.0 - ((time - seen) / exit) as f32)
+		}
 	};
 	if !ui.is_rect_visible(rect) {
 		return;
 	}
+	let shown = if still {
+		1.0
+	} else {
+		crate::motion::appear(ui.ctx(), memory.with("appear"), 2.0)
+	};
+	let mark = crate::motion::paint_mark(ui);
+
 	let response = ui.interact(
 		rect,
 		ui.make_persistent_id("typing-indicator"),
 		egui::Sense::hover(),
 	);
-	let painter = ui.painter_at(rect);
+	let mut painter = ui.painter_at(rect);
+	painter.multiply_opacity(egui::lerp(0.2..=1.0, shown).min(fade));
 	// Three pulsing dots, Discord style; the animation runs only while someone is typing and
 	// this window has focus. A background window, or a static-indicator tweak, paints them at
 	// rest and asks for frames only at expiry.
@@ -171,7 +206,6 @@ pub(super) fn overlay(
 			ui.ctx(),
 			extensions::InterfaceTweak::StaticTypingIndicator,
 		);
-	let time = ui.input(|input| input.time);
 	let dots_left = rect.left() + DOT_RADIUS + 2.0;
 	for index in 0..3 {
 		let phase = (time / DOT_PERIOD - f64::from(index) * 0.18).fract();
@@ -226,6 +260,11 @@ pub(super) fn overlay(
 	let galley = ui.fonts_mut(|fonts| fonts.layout_job(job));
 	let text_pos = egui::pos2(text_left, rect.center().y - galley.size().y / 2.0);
 	painter.galley(text_pos, galley, colors.muted);
+	crate::motion::slide(
+		ui,
+		mark,
+		egui::vec2(0.0, 8.0 * (1.0 - shown) + 4.0 * (1.0 - fade)),
+	);
 	response.widget_info(|| {
 		let text: String = segments.iter().map(|(text, _)| text.as_str()).collect();
 		egui::WidgetInfo::labeled(egui::Role::Label, true, text)
@@ -504,6 +543,8 @@ mod tests {
 		assert!(label(&state, Id(11), now).is_none());
 		for (width, focused) in [(160.0, true), (760.0, true), (760.0, false)] {
 			let ctx = egui::Context::default();
+			// Expiry is checked without the fade-out, which only adds frames after it.
+			ctx.global_style_mut(|style| style.animation_time = 0.0);
 			let mut row_height = None;
 			for expired in [false, true] {
 				let instant = if expired {

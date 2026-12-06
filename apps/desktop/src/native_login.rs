@@ -662,11 +662,9 @@ impl QrWorker {
 		let mut solved = None;
 		loop {
 			// "Not me" still stops it here: the answer of a stopped code is never used.
-			let exchange = self.api.remote_auth(
-				&approved.ticket,
-				&approved.fingerprint,
-				solved.as_ref(),
-			);
+			let exchange =
+				self.api
+					.remote_auth(&approved.ticket, &approved.fingerprint, solved.as_ref());
 			let answer = match unless_asked(&mut self.control, exchange).await {
 				Ok(answer) => answer,
 				Err(request) => return Ended::Control(request),

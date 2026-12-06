@@ -228,8 +228,8 @@ impl SearchUi {
 			|name| crate::i18n::translate_args("search-header-input-search-in", &[("name", &name)]),
 		);
 		let frame = egui::Frame::new()
-			.fill(colors.base)
-			.corner_radius(6)
+			.fill(colors.sidebar)
+			.corner_radius(8)
 			.stroke(egui::Stroke::new(1.0, colors.border))
 			.inner_margin(egui::Margin::symmetric(8, 0))
 			.show(ui, |ui| {
@@ -991,11 +991,24 @@ impl SearchUi {
 					.auto_shrink([false, true])
 					.show(ui, |ui| {
 						ui.spacing_mut().item_spacing.y = 8.0;
+						let mut cascade_index = 0;
 						for hit in &page.hits {
 							if view.pins && !state.is_pinned(hit.channel, hit.id) {
 								continue;
 							}
+							// Results cascade in, each a beat after the one above.
+							let cascade = crate::motion::stagger(
+								ui.ctx(),
+								egui::Id::unique("search-cascade"),
+								egui::Id::unique((page.hits.first().map(|hit| hit.id), page.hits.len())),
+								cascade_index,
+							);
+							cascade_index += 1;
+							let cascade_mark = crate::motion::paint_mark(ui);
 							ui.push_id(hit.id, |ui| {
+								if cascade < 1.0 {
+									ui.multiply_opacity(egui::lerp(0.1..=1.0, cascade));
+								}
 								self.result_card(
 									ui,
 									state,
@@ -1007,6 +1020,7 @@ impl SearchUi {
 									&mut target,
 								);
 							});
+							crate::motion::slide(ui, cascade_mark, egui::vec2(0.0, 10.0 * (1.0 - cascade)));
 						}
 					});
 				if page.pin_cursor.is_none() && !view.loading && page.partial {
@@ -1253,6 +1267,7 @@ impl SearchUi {
 							);
 						}
 						let mut previous = None;
+						let mut cascade_index = 0;
 						for hit in &page.hits {
 							// Consecutive hits from one channel share its heading, as in Discord.
 							if previous != Some(hit.channel) {
@@ -1264,7 +1279,19 @@ impl SearchUi {
 									channel_heading(ui, state, channel);
 								}
 							}
+							// Results cascade in, each a beat after the one above.
+							let cascade = crate::motion::stagger(
+								ui.ctx(),
+								egui::Id::unique("search-cascade"),
+								egui::Id::unique((page.hits.first().map(|hit| hit.id), page.hits.len())),
+								cascade_index,
+							);
+							cascade_index += 1;
+							let cascade_mark = crate::motion::paint_mark(ui);
 							ui.push_id(hit.id, |ui| {
+								if cascade < 1.0 {
+									ui.multiply_opacity(egui::lerp(0.1..=1.0, cascade));
+								}
 								self.result_card(
 									ui,
 									state,
@@ -1280,6 +1307,7 @@ impl SearchUi {
 									&mut target,
 								);
 							});
+							crate::motion::slide(ui, cascade_mark, egui::vec2(0.0, 10.0 * (1.0 - cascade)));
 						}
 						ui.add_space(4.0);
 					});
