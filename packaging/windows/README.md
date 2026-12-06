@@ -1,20 +1,91 @@
-Build `cargo xtask package` using Rust 1.100.1 MSVC and Visual Studio C++ build tools. The executable is `dist/serein.exe`; distribute it with the adjacent docs and licenses. The login flow requires WebView2. Source builds require CMake for the built-in voice engine.
+# Melon Discord — Windows build and installer
 
-Run `dist/serein.exe --demo` for an offline synthetic preview with no saved-login lookup or account storage. Run without `--demo` only when the owner is ready to operate their account. See [platform support](../../docs/platform-support.md) for the live-test boundary and limitations.
+This folder builds the per-user Windows installer and the portable PowerShell setup for
+**Melon Discord**, the Serein-based native client in this repository.
 
-September 10, 2026: Windows x64 workspace checks pass, including all 70 offline Rust tests. The text release created a responsive native window in a process smoke check; visual interaction could not be inspected because the Computer Use helper was unavailable. Installer creation, signing, native Save As, authentication, physical audio and accessibility remain unverified.
+## Output
 
-System notifications require a Start Menu shortcut carrying Melon Discord's own AppUserModelID (`shop.melondev.melondiscord`). The per-user installer creates this shortcut automatically. For a portable archive, extract it to its final folder, then run `powershell -File .\install-notifications.ps1` from that folder (the script must be beside `serein.exe`). It creates only the current user's `Melon Discord.lnk`, without administrator rights or autostart, and refuses to overwrite an existing shortcut. `powershell -File .\install-notifications.ps1 -Remove` removes that shortcut before moving/uninstalling the portable package. If Windows marks the downloaded script as internet-sourced and `RemoteSigned` blocks it, review its source and run `Unblock-File -LiteralPath .\install-notifications.ps1` from the extracted folder; this removes the mark for that file without changing the machine execution policy. Normal builds and startup never run this script automatically.
+| Artifact | Path |
+| --- | --- |
+| Executable | `dist-win/serein.exe` |
+| Portable setup | `packaging/windows/setup.ps1` |
+| NSIS installer | `dist-installer/melon-discord-<version>-setup.exe` |
 
-Desktop notifications are on by default for new installs and can be turned off in Serein; Windows may still block them in Settings. Message alerts include a bounded sender name and content preview; an already-cached avatar PNG is added when available. Other alerts remain generic. Windows may retain notification content in its history; logout/disable requests removal of Serein's outstanding notification history through WinRT, without claiming forensic erasure. Native activation/deep links are not implemented. On Windows 11, `ToastNotifier.Setting()` can return `0x80070490` for Serein even when its notifier can submit a toast; this no longer blocks delivery. The [Microsoft shortcut/AUMID requirement](https://learn.microsoft.com/windows/win32/shell/enable-desktop-toast-with-appusermodelid) and the pinned notify-rust/WinRT source APIs were reviewed September 16, 2026.
+The installer is per-user. It installs to `%LOCALAPPDATA%\Programs\Melon Discord`, creates a
+Start Menu shortcut with AppUserModelID `shop.melondev.melondiscord`, and registers the app in
+Windows Installed Apps. It does not request elevation.
 
-## Windows Installer & Setup
+## Build
 
-Serein supports both portable zip extraction and a per-user Windows installer:
-- **NSIS Installer**: `packaging/windows/installer.nsi` builds `dist-installer/serein-<version>-setup.exe` via `makensis`. It installs per-user to `%LOCALAPPDATA%\Programs\Serein` (`RequestExecutionLevel user`) without requiring administrator elevation. This preserves full user write permissions for the in-app autoupdater. Setup and uninstall check running processes with native Windows Toolhelp APIs; setup writes the notification shortcut's AppUserModelID through the native COM property store. These actions do not launch PowerShell, bypass execution policy or compile C# at installation time. The setup payload excludes the optional portable PowerShell utilities and removes older copies on upgrade. Silent setup stops with code 1 if Serein is running, or code 2 if its process check or shortcut registration fails. Silent uninstall also stops when Serein is running; its normal NSIS launcher detaches a temporary uninstaller process, so the launcher exit code alone does not indicate the uninstall outcome.
-- **PowerShell Setup**: `packaging/windows/setup.ps1` provides a zero-dependency installer/uninstaller script (`powershell -File .\setup.ps1` to install, `powershell -File .\setup.ps1 -Uninstall` to remove).
-- **Autoupdate Compatibility**: Both installers register Serein in `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\Serein`. When Serein autoupdates, the update helper automatically synchronizes `DisplayVersion` in the registry upon file replacement, keeping Windows Settings and Installed Apps accurate. The release zip packages remain strictly decoupled from the installer executable, preventing allowlist check failures during in-app update extraction.
+Build the release executable from the repository root:
 
-Run `python packaging/windows/test_installer.py` in a disposable Windows user with Rust and NSIS installed. It uses an offline fixture executable to check the running-process guard, Unicode install paths, shortcut target/working directory/AppUserModelID, upgrades, registry entries and uninstall cleanup. It never launches the real client. CI runs this check on Windows x64 and ARM64, including draft PRs.
+```powershell
+cargo build --release --locked --no-default-features
+```
 
-Removing script-driven setup behavior addresses the installer heuristics reported in [issue #546](https://github.com/ViceVerse-cz/Serein/issues/546). Windows signing is not configured in the release workflow; a rebuilt installer still needs vendor scanning and can receive reputation or antivirus warnings. Portable notification setup and the app's existing update helper remain separate PowerShell flows.
+The build needs Rust 1.100.1, CMake, NASM, Git, and either MSVC C++ Build Tools or WinLibs
+MinGW-w64. With the GNU toolchain, use a source path with no spaces; BoringSSL's NASM rules do
+not quote paths containing spaces.
+
+Create the Windows payload:
+
+```powershell
+New-Item -ItemType Directory -Force dist-win | Out-Null
+Copy-Item target/release/serein.exe dist-win/
+Copy-Item README.md, LICENSE-MIT, LICENSE-APACHE, THIRD_PARTY_NOTICES.md dist-win/
+Copy-Item packaging/windows/install-notifications.ps1 dist-win/
+Copy-Item packaging/windows/WebView2Loader.dll, `
+          packaging/windows/libstdc++-6.dll, `
+          packaging/windows/libgcc_s_seh-1.dll, `
+          packaging/windows/libwinpthread-1.dll dist-win/
+```
+
+The four DLLs matter for the GNU build. `WebView2Loader.dll` loads the WebView2 runtime, and
+the other three are the MinGW C++ runtime. Keep them beside `serein.exe`.
+
+Build the installer with NSIS:
+
+```powershell
+makensis /NOCD `
+  -DVERSION=0.1.0 `
+  -DDIST_DIR="$PWD\dist-win" `
+  -DOUTPUT_DIR="$PWD\dist-installer" `
+  packaging/windows/installer.nsi
+```
+
+## Portable install without NSIS
+
+From the repository root:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File packaging/windows/setup.ps1
+```
+
+`setup.ps1` uses `dist-win/serein.exe` when run from this folder, or `../..\dist-win` when run
+from `packaging/windows`. It creates the same per-user install and Start Menu shortcut.
+
+To remove a portable install:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File "%LOCALAPPDATA%\Programs\Melon Discord\setup.ps1" -Uninstall
+```
+
+## Requirements at runtime
+
+- Windows 10 or 11 x64
+- Microsoft Edge WebView2 Runtime for the temporary Discord login window (Windows 11 includes
+  it; Windows 10 can install it from Microsoft)
+- A Discord account
+
+User data is stored in `%LOCALAPPDATA%\melon-discord`. Source builds use
+`%LOCALAPPDATA%\melon-discord-development` so they do not share the installed app's data.
+
+## Notes
+
+- The bundled EXE is unsigned. Windows may show a SmartScreen prompt on first launch.
+- Smart App Control can block unsigned build scripts and unsigned executables; turn it off if
+  you are building this repository locally.
+- The upstream Serein auto-updater is disabled in this fork. Updates are rebuilt and installed
+  from this repository.
+- `install-notifications.ps1` is for portable installs. The NSIS installer performs shortcut
+  registration itself and deliberately excludes the script.

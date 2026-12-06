@@ -50,12 +50,17 @@ if ($Uninstall) {
 $distDir = $PSScriptRoot
 $executable = Join-Path $distDir 'serein.exe'
 if (!(Test-Path -LiteralPath $executable)) {
-    $candidate = Join-Path (Join-Path $distDir '..\..\dist') 'serein.exe'
+    $candidateDir = Join-Path $distDir '..\..\dist-win'
+    $candidate = Join-Path $candidateDir 'serein.exe'
+    if (!(Test-Path -LiteralPath $candidate)) {
+        $candidateDir = Join-Path $distDir '..\..\dist'
+        $candidate = Join-Path $candidateDir 'serein.exe'
+    }
     if (Test-Path -LiteralPath $candidate) {
-        $distDir = (Resolve-Path (Join-Path $distDir '..\..\dist')).Path
+        $distDir = (Resolve-Path $candidateDir).Path
         $executable = $candidate
     } else {
-        throw "serein.exe not found in $distDir. Run this script from the Melon Discord package directory or build the project first."
+        throw "serein.exe not found in $distDir or dist-win. Build the project first."
     }
 }
 

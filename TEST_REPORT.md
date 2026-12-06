@@ -1,6 +1,43 @@
 # Test report
 
-**Date:** 2026-12-04
+## Windows x64 — 2026-12-06
+
+| Item | Value |
+|---|---|
+| Windows | 11 x64 |
+| Rust | 1.100.1 `x86_64-pc-windows-gnu` |
+| Toolchain | WinLibs MinGW-w64 UCRT, CMake 4.4.4, NASM 3.01 |
+| Build | `cargo build -p serein --release --locked --no-default-features` |
+| Result | pass, release EXE produced |
+
+Runtime smoke check:
+
+- `serein.exe` stays running and creates a `Melon Discord` window.
+- WebView2Loader and the MinGW runtime DLLs (`libstdc++-6`, `libgcc_s_seh-1`,
+  `libwinpthread-1`) must sit beside the executable; without them the process exits silently.
+- The temporary Discord login window opens. A complete live account sign-in was not performed
+  in this session.
+
+Tests:
+
+```text
+cargo test -p ui --lib
+test result: ok. 643 passed; 0 failed; 4 ignored
+```
+
+Focused FakeNitro tests:
+
+```text
+cargo test -p ui fake_nitro --lib
+test result: ok. 2 passed; 0 failed
+```
+
+Build note: BoringSSL's CMake/NASM rules do not quote paths with spaces. Building from a
+substituted drive or a no-space checkout avoids that build failure.
+
+---
+
+**Earlier macOS report:** 2026-12-04
 **Build:** debug, `--features demo`, Apple M1 arm64
 
 ## Environment

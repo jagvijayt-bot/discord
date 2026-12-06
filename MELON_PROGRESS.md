@@ -1,7 +1,26 @@
 # Melon Discord — progress
 
-**Updated:** 2026-12-04
+**Updated:** 2026-12-06
+## Windows x64 — 2026-12-06
+
 Status values are deliberately strict: `Verified` means the real app was exercised.
+
+| Area | Status | Evidence |
+|---|---|---|
+| Windows release build | Verified | Rust 1.100.1 `x86_64-pc-windows-gnu`, CMake, NASM, WinLibs; release EXE produced |
+| Window launch | Verified | Process stays alive, title `Melon Discord`, native window created |
+| WebView2 login | Partial | Runtime present and the temporary Discord login window opens; a full live sign-in was not completed in this session |
+| Liquid Glass | Implemented | Toggle in Appearance > Window Effects; DWM acrylic backdrop, translucent surfaces, animated aurora, Reduce Motion respected |
+| FakeNitro | Implemented | Picker/suggestion bypass, borrowed artwork links, typed markup rewrite, sticker fallback, upsell hidden; focused tests pass |
+| Plugins page | Implemented | Extensions merged into Plugins; built-in switches and installable packages in one page; catalogue refresh still wired |
+| Animation pass | Implemented | Emoji/sticker hover springs, press response, popup motion, PartyMode confetti; UI suite green |
+| UI suite | Verified | 643 passed, 0 failed, 4 ignored |
+| Windows installer | Implemented | Per-user NSIS installer, Start Menu shortcut and AUMID, WebView2Loader + MinGW runtime DLLs in payload |
+| Runtime DLLs | Verified | WebView2Loader, libstdc++-6, libgcc_s_seh-1 and libwinpthread-1 shipped beside the EXE |
+
+The sections below are the earlier macOS checkpoint, kept for history.
+
+## Earlier macOS checkpoint — 2026-12-04
 
 | Area | Status | Evidence |
 |---|---|---|
