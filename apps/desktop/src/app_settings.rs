@@ -161,6 +161,11 @@ impl Settings {
 			} else {
 				Some(ui.built_in_plugin_ids())
 			},
+			animations: if ui.safe_mode {
+				self.current.animations
+			} else {
+				Some(to_stored_animations(ui.animation_settings))
+			},
 		};
 		if value != self.current {
 			self.state.touched = true;
@@ -228,14 +233,42 @@ impl Settings {
 		ui.extensions
 			.set_grouped(value.grouped_plugins.iter().cloned().collect());
 		ui.extensions.bar_left = value.plugin_bar_left;
-		ui.set_built_in_plugins(if ui.safe_mode {
-			Some(&[])
+		ui.animation_settings = from_stored_animations(value.animations.unwrap_or_default());
+		if ui.safe_mode {
+			ui.set_built_in_plugins(Some(&[]));
 		} else {
-			value.built_in_plugins.as_deref()
-		});
+			ui.set_built_in_plugins_migrated(
+				value.built_in_plugins.as_deref(),
+				value.animations.is_none(),
+			);
+		}
 		// Unreadable preferences fall back to defaults; never nag with setup on every launch.
 		ui.setup_pending = self.loaded && !value.setup_done;
 		ui::local_time::set_format(ui.time_format, ui.language);
+	}
+}
+
+fn to_stored_animations(settings: ui::motion::Settings) -> local_store::AnimationPreferences {
+	local_store::AnimationPreferences {
+		popups: settings.popups,
+		highlights: settings.highlights,
+		messages: settings.messages,
+		reactions: settings.reactions,
+		hover: settings.hover,
+		pages: settings.pages,
+		speed_percent: settings.speed_percent,
+	}
+}
+
+fn from_stored_animations(prefs: local_store::AnimationPreferences) -> ui::motion::Settings {
+	ui::motion::Settings {
+		popups: prefs.popups,
+		highlights: prefs.highlights,
+		messages: prefs.messages,
+		reactions: prefs.reactions,
+		hover: prefs.hover,
+		pages: prefs.pages,
+		speed_percent: prefs.speed_percent,
 	}
 }
 

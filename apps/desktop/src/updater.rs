@@ -18,11 +18,13 @@ mod delta;
 #[path = "updater_install.rs"]
 mod install;
 
-const RELEASES: &str = "https://api.github.com/repos/ViceVerse-cz/Serein/releases";
-/// The upstream updater must never install an upstream Serein release over Melon Discord. Updates for
-/// this personal build are produced locally; the network check stays off until a Melon
-/// release channel exists.
-const UPDATES_ENABLED: bool = false;
+/// Single source of truth for the GitHub release repository (`owner/repo`).
+const GITHUB_REPO: &str = "melondevv/discord";
+const ASSET_PREFIX: &str = "melon-discord";
+/// The repository has no published releases yet (GitHub answers 404 for `/releases/latest`).
+/// This is a normal state for a fresh fork, so it is reported as such instead of as a failure.
+const NO_RELEASES: &str = "No Melon Discord releases have been published yet.";
+const NO_RELEASES_STATUS: &str = "No Melon Discord releases have been published yet. Check back soon.";
 const MAX_METADATA: usize = 2 * 1024 * 1024;
 const MAX_DOWNLOAD: u64 = 512 * 1024 * 1024;
 const CHECK_INTERVAL: Duration = Duration::from_secs(60 * 60);
@@ -62,6 +64,7 @@ struct Staged {
 }
 enum Outcome {
 	Checked(Option<Package>, Vec<ui::updates::LogEntry>),
+	NoReleases,
 	Downloaded(Staged),
 	Prepared(install::Prepared),
 	Cleaned,
@@ -147,21 +150,11 @@ impl Updater {
 			}
 			view.status.clone_from(&self.status);
 			view.available = self.demo_available;
+			view.available_version = self.demo_available.then(|| "99.0.0".into());
 			view.ready = self.demo_ready;
 			view.busy = false;
 			view.progress = None;
 			view.supported = true;
-			return false;
-		}
-		if !UPDATES_ENABLED {
-			view.supported = false;
-			view.busy = false;
-			view.available = false;
-			view.ready = false;
-			view.progress = None;
-			view.status =
-				"Melon Discord updates are built locally. Automatic updates are disabled in this personal build."
-					.into();
 			return false;
 		}
 		let supported = (cfg!(any(target_os = "macos", windows)) && !install::nix_session())
@@ -175,6 +168,7 @@ impl Updater {
 			}
 			view.busy = self.job.is_some();
 			view.available = false;
+			view.available_version = None;
 			view.ready = false;
 			view.progress = None;
 			view.status = if cfg!(debug_assertions) {
@@ -245,6 +239,12 @@ impl Updater {
 								);
 								self.package = package;
 								self.auto_download = true;
+							}
+							Ok(Outcome::NoReleases) => {
+								self.log = Some(Vec::new());
+								self.package = None;
+								self.auto_download = false;
+								self.status = NO_RELEASES_STATUS.into();
 							}
 							Ok(Outcome::Downloaded(stage)) => {
 								self.staged = Some(stage);
@@ -339,9 +339,15 @@ impl Updater {
 					self.next_check = Instant::now() + CHECK_INTERVAL;
 					let nightly = view.nightly;
 					self.start(runtime, ctx, 0, move |cancel, _| async move {
-						check_release(nightly, cancel)
-							.await
-							.map(|(package, log)| Outcome::Checked(package, log))
+						check_release(nightly, cancel).await.map(
+							|(package, log, published)| {
+								if published {
+									Outcome::Checked(package, log)
+								} else {
+									Outcome::NoReleases
+								}
+							},
+						)
 					});
 					self.status = "Checking for updates…".into();
 				}
@@ -354,6 +360,7 @@ impl Updater {
 		view.available = self.package.is_some()
 			|| self.staged.is_some()
 			|| self.job.as_ref().is_some_and(|job| job.total > 0);
+		view.available_version = self.package.as_ref().map(|p| p.version.clone());
 		view.ready = self.staged.is_some() && self.job.is_none();
 		view.status.clone_from(&self.status);
 		if let Some(log) = self.log.take() {
@@ -507,7 +514,8 @@ async fn response(client: &wreq::Client, url: &str) -> Result<wreq::Response, St
 	match response.status().as_u16() {
 		200 => Ok(response),
 		403 | 429 => Err("GitHub's update limit was reached. Try again later.".into()),
-		404 => Err("No published release is available on this channel yet.".into()),
+		404 if url.starts_with(&releases_api_url()) => Err(NO_RELEASES.into()),
+		404 => Err("The release is missing a required download.".into()),
 		_ => Err("GitHub could not provide the update. Try again later.".into()),
 	}
 }
@@ -541,6 +549,12 @@ async fn bounded_body(
 	}
 	Ok(body)
 }
+fn releases_api_url() -> String {
+	format!("https://api.github.com/repos/{GITHUB_REPO}/releases")
+}
+fn expected_download_url(tag: &str, name: &str) -> String {
+	format!("https://github.com/{GITHUB_REPO}/releases/download/{tag}/{name}")
+}
 fn release_version(tag: &str) -> Option<semver::Version> {
 	if tag.len() > 96
 		|| !tag
@@ -551,31 +565,40 @@ fn release_version(tag: &str) -> Option<semver::Version> {
 	}
 	semver::Version::parse(tag.strip_prefix('v')?).ok()
 }
-fn asset_name(tag: &str) -> Option<String> {
-	if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
-		return install::appimage_session().then(|| format!("serein-{tag}-Linux-X64.AppImage"));
+fn asset_name_for(tag: &str, os: &str, arch: &str, appimage: bool) -> Option<String> {
+	if os == "linux" && arch == "x86_64" {
+		return appimage.then(|| format!("{ASSET_PREFIX}-{tag}-Linux-X64.AppImage"));
 	}
-	let os = if cfg!(target_os = "macos") {
-		"macOS"
-	} else if cfg!(windows) {
-		"Windows"
-	} else {
-		return None;
+	let os = match os {
+		"macos" => "macOS",
+		"windows" => "Windows",
+		_ => return None,
 	};
-	let arch = if cfg!(target_arch = "aarch64") {
-		"ARM64"
-	} else if cfg!(target_arch = "x86_64") {
-		"X64"
-	} else {
-		return None;
+	let arch = match arch {
+		"aarch64" => "ARM64",
+		"x86_64" => "X64",
+		_ => return None,
 	};
-	Some(format!("serein-{tag}-{os}-{arch}.zip"))
+	Some(format!("{ASSET_PREFIX}-{tag}-{os}-{arch}.zip"))
+}
+fn asset_name(tag: &str) -> Option<String> {
+	asset_name_for(
+		tag,
+		std::env::consts::OS,
+		std::env::consts::ARCH,
+		install::appimage_session(),
+	)
 }
 fn on_channel(release: &Release, version: &semver::Version, nightly: bool) -> bool {
-	let is_nightly = version.pre.as_str().starts_with("nightly.");
-	!release.draft
-		&& ((nightly && release.prerelease && is_nightly)
-			|| (!nightly && !release.prerelease && version.pre.is_empty()))
+	if release.draft {
+		return false;
+	}
+	let is_stable = !release.prerelease && version.pre.is_empty();
+	if nightly {
+		is_stable || (release.prerelease && !version.pre.is_empty())
+	} else {
+		is_stable
+	}
 }
 /// Releases between the running build and the newest one, notes reduced to plain bullets.
 fn release_log(
@@ -616,7 +639,10 @@ fn release_notes(body: &str) -> Vec<(String, Vec<String>)> {
 	let mut sections: Vec<(String, Vec<String>)> = Vec::new();
 	let mut items = 0;
 	for line in body.lines().map(str::trim) {
-		if let Some(heading) = line.strip_prefix("### ") {
+		if let Some(heading) = line
+			.strip_prefix("### ")
+			.or_else(|| line.strip_prefix("## "))
+		{
 			sections.push((plain_markdown(heading), Vec::new()));
 		} else if let Some(item) = line.strip_prefix("* ").or_else(|| line.strip_prefix("- ")) {
 			let item = plain_markdown(item);
@@ -676,7 +702,8 @@ fn select_release(
 		})
 		.max_by(|a, b| a.0.cmp(&b.0));
 	let Some((version, release)) = candidate else {
-		return Err("No published release is available on this channel yet.".into());
+		// Nothing on this channel is newer; report a clean "up to date" instead of an error.
+		return Ok(None);
 	};
 	// Channel changes never silently downgrade an installed build.
 	if version <= *current {
@@ -707,10 +734,7 @@ fn select_release(
 		{
 			return Err("The release asset metadata is invalid.".into());
 		}
-		let expected = format!(
-			"https://github.com/ViceVerse-cz/Serein/releases/download/{}/{name}",
-			release.tag_name
-		);
+		let expected = expected_download_url(&release.tag_name, name);
 		if asset.browser_download_url != expected {
 			return Err("The asset is not from the Melon Discord release repository.".into());
 		}
@@ -736,14 +760,19 @@ fn select_release(
 async fn check_release(
 	nightly: bool,
 	cancel: Arc<AtomicBool>,
-) -> Result<(Option<Package>, Vec<ui::updates::LogEntry>), String> {
+) -> Result<(Option<Package>, Vec<ui::updates::LogEntry>, bool), String> {
 	let client = client()?;
+	let releases_url = releases_api_url();
 	let endpoint = if nightly {
-		format!("{RELEASES}?per_page=100")
+		format!("{releases_url}?per_page=100")
 	} else {
-		format!("{RELEASES}/latest")
+		format!("{releases_url}/latest")
 	};
-	let body = bounded_body(&client, &endpoint, MAX_METADATA, &cancel).await?;
+	let body = match bounded_body(&client, &endpoint, MAX_METADATA, &cancel).await {
+		Ok(body) => body,
+		Err(error) if error == NO_RELEASES => return Ok((None, Vec::new(), false)),
+		Err(error) => return Err(error),
+	};
 	let releases = if nightly {
 		serde_json::from_slice::<Vec<Release>>(&body)
 	} else {
@@ -753,7 +782,8 @@ async fn check_release(
 	let current = semver::Version::parse(env!("CARGO_PKG_VERSION"))
 		.map_err(|_| "This build has an invalid version.".to_owned())?;
 	let log = release_log(&releases, nightly, &current);
-	select_release(releases, nightly, &current).map(|package| (package, log))
+	let published = !releases.is_empty();
+	select_release(releases, nightly, &current).map(|package| (package, log, published))
 }
 fn demo_log() -> Vec<ui::updates::LogEntry> {
 	[
@@ -944,7 +974,7 @@ async fn download_full(
 }
 
 /// Offline checks used by the explicit demo debug path, never by release startup.
-#[cfg(feature = "demo")]
+#[cfg(any(test, feature = "demo"))]
 pub fn debug_check() -> Result<(), String> {
 	delta::debug_check()?;
 	let stable = release_version("v1.2.3").ok_or("stable version")?;
@@ -982,4 +1012,219 @@ pub fn debug_check() -> Result<(), String> {
 		return Err(format!("Release notes parsed as {notes:?}."));
 	}
 	install::debug_check()
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	fn fork_asset(tag: &str, name: &str, size: u64) -> Asset {
+		Asset {
+			name: name.to_owned(),
+			browser_download_url: expected_download_url(tag, name),
+			size,
+		}
+	}
+
+	fn fork_release(tag: &str, prerelease: bool, assets: Vec<Asset>) -> Release {
+		Release {
+			tag_name: tag.to_owned(),
+			draft: false,
+			prerelease,
+			assets,
+			published_at: Some("2026-12-06T00:00:00Z".into()),
+			body: Some("## What's Changed\n* Ship auto-updater\n".into()),
+		}
+	}
+
+	#[test]
+	fn updater_debug_check_passes() {
+		debug_check().unwrap();
+	}
+
+	#[test]
+	fn repo_constant_drives_api_and_download_urls() {
+		// The owner rename is pinned here: an accidental revert would point every install at
+		// the previous account's releases, so the expected URLs are spelled out in full.
+		assert_eq!(
+			releases_api_url(),
+			"https://api.github.com/repos/melondevv/discord/releases"
+		);
+		assert_eq!(
+			expected_download_url("v0.2.0", "melon-discord-v0.2.0-Windows-X64.zip"),
+			"https://github.com/melondevv/discord/releases/download/v0.2.0/melon-discord-v0.2.0-Windows-X64.zip"
+		);
+		assert!(trusted_url(&url::Url::parse(&releases_api_url()).unwrap()));
+		assert!(trusted_url(
+			&url::Url::parse(&expected_download_url(
+				"v0.2.0",
+				"melon-discord-v0.2.0-Windows-X64.zip"
+			))
+			.unwrap()
+		));
+	}
+
+	#[test]
+	fn asset_naming_matches_melon_release_convention() {
+		assert_eq!(
+			asset_name_for("v0.2.0", "windows", "x86_64", false).as_deref(),
+			Some("melon-discord-v0.2.0-Windows-X64.zip")
+		);
+		assert_eq!(
+			asset_name_for("v0.2.0", "windows", "aarch64", false).as_deref(),
+			Some("melon-discord-v0.2.0-Windows-ARM64.zip")
+		);
+		// Prerelease tags keep their suffix verbatim, which is what the workflow zips.
+		assert_eq!(
+			asset_name_for("v0.2.0-nightly.1", "windows", "x86_64", false).as_deref(),
+			Some("melon-discord-v0.2.0-nightly.1-Windows-X64.zip")
+		);
+		assert_eq!(
+			asset_name_for("v0.2.0", "macos", "aarch64", false).as_deref(),
+			Some("melon-discord-v0.2.0-macOS-ARM64.zip")
+		);
+		assert_eq!(
+			asset_name_for("v0.2.0", "macos", "x86_64", false).as_deref(),
+			Some("melon-discord-v0.2.0-macOS-X64.zip")
+		);
+		assert_eq!(
+			asset_name_for("v0.2.0", "linux", "x86_64", true).as_deref(),
+			Some("melon-discord-v0.2.0-Linux-X64.AppImage")
+		);
+		assert_eq!(asset_name_for("v0.2.0", "linux", "x86_64", false), None);
+		assert_eq!(asset_name_for("v0.2.0", "freebsd", "x86_64", false), None);
+	}
+
+	#[test]
+	fn select_release_validates_fork_origin_and_channels() {
+		let current = semver::Version::parse("0.1.0").unwrap();
+		let Some(wanted) = asset_name("v0.2.0") else {
+			return;
+		};
+		let valid = fork_release(
+			"v0.2.0",
+			false,
+			vec![
+				fork_asset("v0.2.0", &wanted, 1024 * 1024),
+				fork_asset("v0.2.0", "SHA256SUMS.txt", 128),
+			],
+		);
+		let selected = select_release(vec![valid.clone()], false, &current)
+			.unwrap()
+			.expect("newer stable release should be selected");
+		assert_eq!(selected.version, "0.2.0");
+		assert_eq!(selected.archive.as_ref().unwrap().name, wanted);
+		assert!(selected.zsync.is_none());
+
+		// Nightly channel also picks up stable releases when no newer prerelease exists.
+		let nightly_selected = select_release(vec![valid], true, &current)
+			.unwrap()
+			.expect("nightly channel accepts newer stable release");
+		assert_eq!(nightly_selected.version, "0.2.0");
+
+		// Reject third-party download URLs even if asset names match.
+		let spoofed = fork_release(
+			"v0.2.0",
+			false,
+			vec![
+				Asset {
+					name: wanted.clone(),
+					browser_download_url: format!(
+						"https://github.com/evil-org/Serein/releases/download/v0.2.0/{wanted}"
+					),
+					size: 1024 * 1024,
+				},
+				fork_asset("v0.2.0", "SHA256SUMS.txt", 128),
+			],
+		);
+		assert!(select_release(vec![spoofed], false, &current).is_err());
+
+		// A same-name repository under any other owner is not the release source, even when
+		// its asset name and tag are identical.
+		let impostor = fork_release(
+			"v0.2.0",
+			false,
+			vec![
+				Asset {
+					name: wanted.clone(),
+					browser_download_url: format!(
+						"https://github.com/impostor-org/discord/releases/download/v0.2.0/{wanted}"
+					),
+					size: 1024 * 1024,
+				},
+				fork_asset("v0.2.0", "SHA256SUMS.txt", 128),
+			],
+		);
+		assert!(select_release(vec![impostor], false, &current).is_err());
+
+		// Reject releases missing SHA256SUMS.txt.
+		let missing_sums = fork_release(
+			"v0.2.0",
+			false,
+			vec![fork_asset("v0.2.0", &wanted, 1024 * 1024)],
+		);
+		assert!(select_release(vec![missing_sums], false, &current).is_err());
+
+		// Reject oversized assets and never downgrade.
+		let oversized = fork_release(
+			"v0.2.0",
+			false,
+			vec![
+				fork_asset("v0.2.0", &wanted, MAX_DOWNLOAD + 1),
+				fork_asset("v0.2.0", "SHA256SUMS.txt", 128),
+			],
+		);
+		assert!(select_release(vec![oversized], false, &current).is_err());
+
+		let older = fork_release(
+			"v0.1.0",
+			false,
+			vec![
+				fork_asset("v0.1.0", &wanted, 1024),
+				fork_asset("v0.1.0", "SHA256SUMS.txt", 128),
+			],
+		);
+		assert!(
+			select_release(vec![older], false, &current)
+				.unwrap()
+				.is_none()
+		);
+	}
+
+	#[test]
+	fn empty_or_off_channel_release_lists_are_up_to_date() {
+		let current = semver::Version::parse("0.1.0").unwrap();
+		// A fresh repository with zero releases is not an error.
+		assert!(select_release(Vec::new(), false, &current).unwrap().is_none());
+		assert!(select_release(Vec::new(), true, &current).unwrap().is_none());
+
+		// Only a prerelease published, Production channel: up to date, not a failure.
+		let Some(wanted) = asset_name("v0.2.0-nightly.1") else {
+			return;
+		};
+		let only_prerelease = fork_release(
+			"v0.2.0-nightly.1",
+			true,
+			vec![
+				fork_asset("v0.2.0-nightly.1", &wanted, 1024),
+				fork_asset("v0.2.0-nightly.1", "SHA256SUMS.txt", 128),
+			],
+		);
+		assert!(
+			select_release(vec![only_prerelease.clone()], false, &current)
+				.unwrap()
+				.is_none()
+		);
+		assert_eq!(
+			select_release(vec![only_prerelease], true, &current)
+				.unwrap()
+				.expect("nightly channel takes the prerelease")
+				.version,
+			"0.2.0-nightly.1"
+		);
+		assert_eq!(
+			NO_RELEASES_STATUS,
+			"No Melon Discord releases have been published yet. Check back soon."
+		);
+	}
 }

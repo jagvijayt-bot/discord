@@ -612,17 +612,27 @@ impl Editor {
 		];
 		let colors = design::palette(ui);
 		if compact {
-			ui.horizontal_wrapped(|ui| {
-				for page in PAGES {
-					if page.allowed(state, guild) {
-						ui.selectable_value(
-							&mut self.page,
-							page,
-							crate::i18n::translate_if_key(page.label()),
-						);
-					}
-				}
-			});
+			// The narrow layout keeps the same pill morph as the desktop sidebar: one capsule
+			// that flows onto more rows instead of a row of filled selections.
+			let allowed: Vec<Page> = PAGES
+				.iter()
+				.copied()
+				.filter(|page| (*page).allowed(state, guild))
+				.collect();
+			let labels: Vec<String> = allowed
+				.iter()
+				.map(|page| crate::i18n::translate_if_key(page.label()))
+				.collect();
+			let tabs: Vec<crate::pill_tabs::PillTab<'_>> = labels
+				.iter()
+				.map(|label| crate::pill_tabs::PillTab::new(label.as_str()))
+				.collect();
+			let selected = allowed.iter().position(|page| *page == self.page);
+			if let Some(index) =
+				crate::pill_tabs::pill_tabs(ui, "server-settings-pages", &tabs, selected).picked
+			{
+				self.page = allowed[index];
+			}
 		} else {
 			if self.page == Page::Roles && self.roles.editing() {
 				self.roles.navigation(ui, state, guild, commands);

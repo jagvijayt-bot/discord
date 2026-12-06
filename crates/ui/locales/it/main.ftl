@@ -4005,6 +4005,8 @@ timeline-deleted-message-actions-toggle-deleted-highlight = Attiva/disattiva l'e
 # Context: loading_messages
 timeline-loading-messages-loading-messages = Caricamento messaggi
 # Context: message_actions
+timeline-message-actions-apps = App
+# Context: message_actions
 timeline-message-actions-copy = Copia
 # Context: message_actions
 timeline-message-actions-copy-message-id = Copia ID messaggio
@@ -4188,6 +4190,8 @@ updates-update-log = Registro aggiornamenti
 updates-update-settings-update-checks-are-disabled-in-debug-builds = I controlli degli aggiornamenti sono disabilitati nelle build di debug.
 
 ## crates/ui/src/user_menu.rs
+# Context: contents
+user-menu-apps = App
 # Context: contents
 user-menu-contents-add-friend-nickname = Aggiungi soprannome amico
 # Context: contents
@@ -4940,7 +4944,7 @@ app-menu-bring-all-to-front = Porta tutto in primo piano
 # Context: macos_menu_bar
 app-menu-help = Aiuto
 # Context: macos_menu_bar
-app-menu-github = Serein su GitHub
+app-menu-github = Melon Discord su GitHub
 # Context: macos_menu_bar
 app-menu-report-issue = Segnala un problema…
 
@@ -5403,3 +5407,20 @@ timeline-folded-messages-hide =
         [one] Nascondi messaggio
        *[other] Nascondi messaggi
     }
+
+
+## Melon UI copy
+server-invite-dialog-invite-link-settings = Impostazioni link d'invito
+server-invite-dialog-invite-friends = Invita amici su { $name }
+pending-upload-strip-uploading-one = Caricamento di { $name }
+pending-upload-strip-uploading-count = Caricamento di { $count } file
+pending-upload-strip-progress = { $sent } di { $total } · { $percent }%
+pending-upload-strip-sending-message = Invio del messaggio…
+pending-upload-strip-preparing-upload-size = Preparazione del caricamento · { $size }
+pending-upload-strip-preparing-upload = Preparazione del caricamento…
+
+lib-delete-message-title = Eliminare il messaggio?
+lib-delete-message-body = Questo rimuove definitivamente il messaggio selezionato da { $conversation } per tutti.
+lib-delete-message-unavailable = Non è possibile eliminare questo messaggio.
+lib-delete-message-keep = Mantieni messaggio
+dialog-module-this-conversation = questa conversazione

@@ -579,8 +579,14 @@ fn button_paint(
 ) -> (Color32, Rect) {
 	let colors = design::palette(ui);
 	let hot = ui.is_enabled() && (response.hovered() || response.has_focus());
-	let hover = crate::motion::state(ui, response.id.with("hover"), hot, 0.85);
-	let press = crate::motion::press(ui, response);
+	let hover = crate::motion::state(
+		ui,
+		crate::motion::Fx::Hover,
+		response.id.with("hover"),
+		hot,
+		0.85,
+	);
+	let press = crate::motion::press(ui, crate::motion::Fx::Hover, response);
 	if hover > 0.0 || press > 0.0 {
 		ui.painter()
 			.rect_filled(rect, 6, colors.hover.gamma_multiply(hover.max(press)));
@@ -593,7 +599,7 @@ fn button_paint(
 	} else {
 		colors.muted.lerp_to_gamma(colors.text_strong, selected)
 	};
-	let scale = if ui.style().animation_time > 0.0 {
+	let scale = if crate::motion::on(ui.ctx(), crate::motion::Fx::Hover) {
 		1.0 - 0.1 * press
 	} else {
 		1.0

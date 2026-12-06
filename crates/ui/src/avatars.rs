@@ -2153,9 +2153,12 @@ impl Avatars {
 					.into_iter()
 					.flatten()
 					.find(|u| {
-						let path = u.split(['?', '#']).next().unwrap_or(u);
-						let lower = path.to_ascii_lowercase();
-						lower.ends_with(".gif") || lower.ends_with(".webp")
+						let path = u.split(['?', '#']).next().unwrap_or(u).as_bytes();
+						let ends = |suffix: &[u8]| {
+							path.len() >= suffix.len()
+								&& path[path.len() - suffix.len()..].eq_ignore_ascii_case(suffix)
+						};
+						ends(b".gif") || ends(b".webp")
 					})?;
 				Some(model::EmbedMedia {
 					url: Some(play_url.to_owned()),

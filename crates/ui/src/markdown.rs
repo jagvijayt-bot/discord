@@ -348,8 +348,44 @@ struct Style {
 
 /// Split styled text into Unicode BiDi runs in visual order. The text inside each run stays in
 /// logical order so egui's shaper can still join Arabic-family scripts correctly.
+/// Characters that can make the bidi algorithm reorder a paragraph. The range checks skip
+/// the scripts and symbols that dominate chat text (Latin, CJK, emoji) before the lookup.
+fn is_rtl_char(chr: char) -> bool {
+	let cp = chr as u32;
+	if cp < 0x0590
+		|| (0x0900..=0x1FFF).contains(&cp)
+		|| (0x2070..=0x2BFF).contains(&cp)
+		|| (0x2E80..=0xA4CF).contains(&cp)
+		|| (0xAC00..=0xD7FF).contains(&cp)
+		|| (0xF900..=0xFAFF).contains(&cp)
+		|| (0x1F000..=0x1FAFF).contains(&cp)
+	{
+		return false;
+	}
+	// Format controls sit in the excluded punctuation block; they are the only RTL ones there.
+	if (0x2000..=0x206F).contains(&cp) {
+		return matches!(chr, '\u{200f}' | '\u{202b}' | '\u{202e}' | '\u{2067}');
+	}
+	matches!(
+		unicode_bidi::bidi_class(chr),
+		unicode_bidi::BidiClass::R
+			| unicode_bidi::BidiClass::AL
+			| unicode_bidi::BidiClass::RLE
+			| unicode_bidi::BidiClass::RLO
+			| unicode_bidi::BidiClass::RLI
+	)
+}
 fn bidi_spans(spans: &[(String, Style)]) -> Option<(Vec<(String, Style)>, bool)> {
 	if spans.iter().all(|(text, _)| text.is_ascii()) {
+		return None;
+	}
+	// Emoji and accented Latin text are not ASCII, but they still run in source order. Checking
+	// for a reordering character first skips building and scanning a `BidiInfo` for a paragraph
+	// on every frame it stays visible.
+	if !spans
+		.iter()
+		.any(|(text, _)| text.chars().any(is_rtl_char))
+	{
 		return None;
 	}
 	let text: String = spans.iter().map(|(text, _)| text.as_str()).collect();
@@ -609,6 +645,75 @@ pub(super) struct ChatLink {
 	pub guild: Option<Id>,
 	pub channel: Id,
 	pub message: Option<Id>,
+}
+
+/// Exact Discord web hosts that serve non-chat routes. Never match by substring: a host like
+/// `discord.com.evil.test` or `discord.gg.evil.test` is not one of these.
+fn discord_web_host(host: &str) -> bool {
+	matches!(
+		host,
+		"discord.com"
+			| "www.discord.com"
+			| "ptb.discord.com"
+			| "canary.discord.com"
+			| "discordapp.com"
+			| "www.discordapp.com"
+			| "ptb.discordapp.com"
+			| "canary.discordapp.com"
+	)
+}
+
+/// Parses an `https` Discord link with no credentials, port, control characters or backslashes.
+fn discord_link_url(input: &str) -> Option<url::Url> {
+	if input.len() > 2048 || input.chars().any(|c| c.is_control() || c == '\\') {
+		return None;
+	}
+	let url = url::Url::parse(input).ok()?;
+	(url.scheme() == "https"
+		&& url.host_str().is_some()
+		&& url.username().is_empty()
+		&& url.password().is_none()
+		&& url.port().is_none())
+	.then_some(url)
+}
+
+/// The invite code from `discord.gg/<code>` or a Discord web host's `/invite/<code>` route,
+/// including the ptb and canary variants. Only `https` and one exact trailing code are accepted.
+pub(super) fn discord_invite_code(input: &str) -> Option<String> {
+	let url = discord_link_url(input)?;
+	let host = url.host_str()?;
+	let path = url.path().trim_end_matches('/');
+	let code = match host {
+		"discord.gg" | "www.discord.gg" => path.strip_prefix('/')?,
+		host if discord_web_host(host) => path.strip_prefix("/invite/")?,
+		_ => return None,
+	};
+	(code.len() <= 100
+		&& !code.contains('/')
+		&& model::server_invites::valid_code(code))
+	.then(|| code.to_owned())
+}
+
+/// The user id from a Discord web host's `/users/<id>` route, including ptb and canary variants.
+pub(super) fn discord_user_link(input: &str) -> Option<Id> {
+	let url = discord_link_url(input)?;
+	if !discord_web_host(url.host_str()?) {
+		return None;
+	}
+	let path = url.path().strip_suffix('/').unwrap_or(url.path());
+	let value = path.strip_prefix("/users/")?;
+	if value.is_empty()
+		|| value.len() > 20
+		|| value.starts_with('0')
+		|| !value.bytes().all(|byte| byte.is_ascii_digit())
+	{
+		return None;
+	}
+	value
+		.parse::<u64>()
+		.ok()
+		.filter(|id| *id != 0)
+		.map(Id)
 }
 
 /// Recognize the raw route, before URL parsing can remove dot segments or escaped dots.
@@ -1969,16 +2074,7 @@ impl Formatted {
 							style
 								.spoiler
 								.is_none_or(|region| *render.revealed & (1_u32 << region) != 0)
-								&& text.chars().any(|chr| {
-									matches!(
-										unicode_bidi::bidi_class(chr),
-										unicode_bidi::BidiClass::R
-											| unicode_bidi::BidiClass::AL
-											| unicode_bidi::BidiClass::RLE
-											| unicode_bidi::BidiClass::RLO
-											| unicode_bidi::BidiClass::RLI
-									)
-								})
+								&& text.chars().any(is_rtl_char)
 						}) {
 							reserve(ui);
 							self.show_rtl(ui, paragraph, render);
@@ -2970,7 +3066,8 @@ impl Formatted {
 		let mut atlas = None;
 		let body = egui::TextStyle::Body.resolve(ui.style());
 		let mut job = LayoutJob::default();
-		let source: String = spans.iter().map(|(text, _)| text.as_str()).collect();
+		// Kept for selection text, which stays in source order even when bidi reorders display.
+		let source_spans = spans;
 		let bidi = if shared.is_none() {
 			bidi_spans(spans)
 		} else {
@@ -3036,6 +3133,14 @@ impl Formatted {
 			}
 			let mut start = 0;
 			let mut offset = 0;
+			// Plain ASCII without a custom-emoji opener cannot hold artwork, so it skips
+			// per-grapheme scanning on every frame it stays visible.
+			if shared.is_none() && text.is_ascii() && !text.contains('<') {
+				if !text.is_empty() {
+					append_text(&mut job, text, format);
+				}
+				continue;
+			}
 			while offset < text.len() {
 				let custom = (!style.code && shared.is_none())
 					.then(|| crate::emoji::custom_prefix(&text[offset..]))
@@ -3178,6 +3283,11 @@ impl Formatted {
 				row.glyphs = glyphs;
 			}
 			// Selection and copy read the galley's text: expose exactly the original characters.
+			// Emoji runs are the only ones that replace their glyphs, so plain text skips the copy.
+			let source: String = source_spans
+				.iter()
+				.map(|(text, _)| text.as_str())
+				.collect();
 			galley_mut.job = std::sync::Arc::new(LayoutJob::simple(
 				source,
 				body,
@@ -4406,6 +4516,11 @@ mod tests {
 		assert!(bidi_spans(&[]).is_none());
 		let ascii: String = (0..=127).map(char::from).collect();
 		assert!(bidi_spans(&[(ascii, style), ("second span".into(), style)]).is_none());
+		// Non-ASCII does not by itself need reordering: emoji and the CJK/Latin scripts the
+		// fast path skips must still run in source order.
+		for text in ["café 😄", "日本語", "한국어", "🏳️‍🌈 flag", "Ünïcödé"] {
+			assert!(bidi_spans(&[(text.into(), style)]).is_none(), "{text}");
+		}
 		for text in ["\u{202e}English\u{202c}", "English \u{2067}مرحبا\u{2069}"] {
 			assert!(bidi_spans(&[(text.into(), style)]).is_some());
 		}
@@ -4456,6 +4571,60 @@ mod tests {
 				!inside.contains('\\') && !outside.contains('\\'),
 				"{source:?}"
 			);
+		}
+	}
+
+	#[test]
+	fn discord_invite_and_user_links_require_exact_https_hosts() {
+		for input in [
+			"https://discord.gg/abc-123",
+			"https://www.discord.gg/abc-123/",
+			"https://discord.com/invite/abc-123",
+			"https://ptb.discord.com/invite/abc-123",
+			"https://canary.discord.com/invite/abc-123",
+			"https://discordapp.com/invite/abc-123",
+			"https://ptb.discordapp.com/invite/abc-123",
+			"https://canary.discordapp.com/invite/abc-123",
+		] {
+			assert_eq!(discord_invite_code(input).as_deref(), Some("abc-123"), "{input}");
+		}
+		for input in [
+			"http://discord.gg/abc",
+			"https://discord.gg.evil.test/abc",
+			"https://discord.com.evil.test/invite/abc",
+			"https://evil.test/discord.com/invite/abc",
+			"https://user@discord.gg/abc",
+			"https://discord.gg:8443/abc",
+			"https://discord.gg/abc/def",
+			"https://discord.com/invite/",
+			"https://discord.com/invite/abc%2Fdef",
+			"https://discord.com/channels/1/2",
+		] {
+			assert!(discord_invite_code(input).is_none(), "{input}");
+		}
+		for (input, user) in [
+			("https://discord.com/users/123", Id(123)),
+			("https://www.discord.com/users/123/", Id(123)),
+			("https://ptb.discord.com/users/123?x=1#y", Id(123)),
+			("https://canary.discord.com/users/123", Id(123)),
+			("https://discordapp.com/users/123", Id(123)),
+			("https://canary.discordapp.com/users/123", Id(123)),
+		] {
+			assert_eq!(discord_user_link(input), Some(user), "{input}");
+		}
+		for input in [
+			"http://discord.com/users/123",
+			"https://discord.com.evil.test/users/123",
+			"https://discord.gg.evil.test/users/123",
+			"https://discord.com/users/0",
+			"https://discord.com/users/0123",
+			"https://discord.com/users/abc",
+			"https://discord.com/users/%31%32%33",
+			"https://discord.gg/users/123",
+			"https://discord.com/users/123/456",
+			"https://discord.com/users/123456789012345678901",
+		] {
+			assert!(discord_user_link(input).is_none(), "{input}");
 		}
 	}
 

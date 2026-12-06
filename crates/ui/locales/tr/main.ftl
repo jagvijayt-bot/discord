@@ -4003,6 +4003,8 @@ timeline-deleted-message-actions-toggle-deleted-highlight = Silinen Vurgulamayı
 # Context: loading_messages
 timeline-loading-messages-loading-messages = Mesajlar yükleniyor
 # Context: message_actions
+timeline-message-actions-apps = Uygulamalar
+# Context: message_actions
 timeline-message-actions-copy = Kopyala
 # Context: message_actions
 timeline-message-actions-copy-message-id = Mesaj Kimliğini Kopyala
@@ -4182,6 +4184,8 @@ updates-update-log = Güncelleme günlüğü
 updates-update-settings-update-checks-are-disabled-in-debug-builds = Hata ayıklama yapılarında güncelleme kontrolleri devre dışı bırakılır.
 
 ## crates/ui/src/user_menu.rs
+# Context: contents
+user-menu-apps = Uygulamalar
 # Context: contents
 user-menu-contents-add-friend-nickname = Arkadaş Takma Adını Ekle
 # Context: contents
@@ -4929,7 +4933,7 @@ app-menu-bring-all-to-front = Tümünü Öne Getir
 # Context: macos_menu_bar
 app-menu-help = Yardım
 # Context: macos_menu_bar
-app-menu-github = GitHub'da Serein
+app-menu-github = GitHub'da Melon Discord
 # Context: macos_menu_bar
 app-menu-report-issue = Sorun Bildir…
 
@@ -5381,3 +5385,20 @@ timeline-folded-messages-hide =
         [one] Mesajı gizle
        *[other] Mesajları gizle
     }
+
+
+## Melon UI copy
+server-invite-dialog-invite-link-settings = Davet bağlantısı ayarları
+server-invite-dialog-invite-friends = Arkadaşlarını { $name } sunucusuna davet et
+pending-upload-strip-uploading-one = { $name } yükleniyor
+pending-upload-strip-uploading-count = { $count } dosya yükleniyor
+pending-upload-strip-progress = { $sent } / { $total } · %{ $percent }
+pending-upload-strip-sending-message = Mesaj gönderiliyor…
+pending-upload-strip-preparing-upload-size = Yükleme hazırlanıyor · { $size }
+pending-upload-strip-preparing-upload = Yükleme hazırlanıyor…
+
+lib-delete-message-title = Mesaj silinsin mi?
+lib-delete-message-body = Bu, seçili mesajı { $conversation } için herkesten kalıcı olarak kaldırır.
+lib-delete-message-unavailable = Bu mesaj silinemiyor.
+lib-delete-message-keep = Mesajı koru
+dialog-module-this-conversation = bu sohbet

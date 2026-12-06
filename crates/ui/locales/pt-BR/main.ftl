@@ -4005,6 +4005,8 @@ timeline-deleted-message-actions-toggle-deleted-highlight = Alternar destaque ex
 # Context: loading_messages
 timeline-loading-messages-loading-messages = Carregando mensagens
 # Context: message_actions
+timeline-message-actions-apps = Apps
+# Context: message_actions
 timeline-message-actions-copy = Copiar
 # Context: message_actions
 timeline-message-actions-copy-message-id = Copiar ID da mensagem
@@ -4188,6 +4190,8 @@ updates-update-log = Registro de atualizações
 updates-update-settings-update-checks-are-disabled-in-debug-builds = As verificações de atualização estão desabilitadas em compilações de depuração.
 
 ## crates/ui/src/user_menu.rs
+# Context: contents
+user-menu-apps = Apps
 # Context: contents
 user-menu-contents-add-friend-nickname = Adicionar apelido de amigo
 # Context: contents
@@ -4940,7 +4944,7 @@ app-menu-bring-all-to-front = Trazer Todas para a Frente
 # Context: macos_menu_bar
 app-menu-help = Ajuda
 # Context: macos_menu_bar
-app-menu-github = Serein no GitHub
+app-menu-github = Melon Discord no GitHub
 # Context: macos_menu_bar
 app-menu-report-issue = Relatar um Problema…
 
@@ -5403,3 +5407,20 @@ timeline-folded-messages-hide =
         [one] Ocultar mensagem
        *[other] Ocultar mensagens
     }
+
+
+## Melon UI copy
+server-invite-dialog-invite-link-settings = Configurações do link de convite
+server-invite-dialog-invite-friends = Convide amigos para { $name }
+pending-upload-strip-uploading-one = Enviando { $name }
+pending-upload-strip-uploading-count = Enviando { $count } arquivos
+pending-upload-strip-progress = { $sent } de { $total } · { $percent }%
+pending-upload-strip-sending-message = Enviando mensagem…
+pending-upload-strip-preparing-upload-size = Preparando o envio · { $size }
+pending-upload-strip-preparing-upload = Preparando o envio…
+
+lib-delete-message-title = Excluir mensagem?
+lib-delete-message-body = Isso remove permanentemente a mensagem selecionada de { $conversation } para todos.
+lib-delete-message-unavailable = Não é possível excluir esta mensagem.
+lib-delete-message-keep = Manter mensagem
+dialog-module-this-conversation = esta conversa

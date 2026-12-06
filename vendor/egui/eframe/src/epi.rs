@@ -858,6 +858,14 @@ pub struct Frame {
     #[doc(hidden)]
     pub wgpu_surface_config: Option<egui_wgpu::SurfaceConfig>,
 
+    /// Desired surface alpha transparency for the root `wgpu` viewport.
+    ///
+    /// When `Some`, eframe pushes this into `egui_wgpu::winit::Painter::set_transparent`
+    /// before painting so transparency can toggle live without restarting.
+    #[cfg(feature = "wgpu_no_default_features")]
+    #[doc(hidden)]
+    pub wgpu_transparent: Option<bool>,
+
     /// The current [`winit::window::Window`] (i.e. the one the active viewport is rendered to).
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) window: Option<std::sync::Arc<winit::window::Window>>,
@@ -930,6 +938,8 @@ impl Frame {
             wgpu_render_state: None,
             #[cfg(feature = "wgpu_no_default_features")]
             wgpu_surface_config: None,
+            #[cfg(feature = "wgpu_no_default_features")]
+            wgpu_transparent: None,
             embedded_views: crate::EmbeddedViews::detached(),
         }
     }

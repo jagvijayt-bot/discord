@@ -559,7 +559,8 @@ fn main() -> eframe::Result {
 		(
 			value.gpu_preference,
 			value.graphics_api,
-			value.transparency_blur || value.liquid_glass,
+			value.transparency_blur
+				|| (value.liquid_glass && platform::window_effects::supports_system_backdrop()),
 			value.hide_title_bar,
 			value.hide_window_decorations || value.custom_title_bar,
 			value.window_geometry,
@@ -573,7 +574,9 @@ fn main() -> eframe::Result {
 	let transparency_available = transparency_available
 		|| demo
 			&& std::env::args().any(|arg| {
-				arg == "--demo-transparency" || arg == "--demo-liquid-glass"
+				arg == "--demo-transparency"
+					|| (arg == "--demo-liquid-glass"
+						&& platform::window_effects::supports_system_backdrop())
 			});
 	#[cfg(target_os = "windows")]
 	let icon = include_bytes!("../../../packaging/windows/serein.png").as_slice();
@@ -583,8 +586,14 @@ fn main() -> eframe::Result {
 	let options = eframe::NativeOptions {
 		viewport: {
 			let builder = egui::ViewportBuilder::default()
-				// The custom Linux title bar needs alpha for its rounded corners.
-				.with_transparent(transparency_available || custom_title_bar)
+				// The custom Linux title bar needs alpha for its rounded corners. On Windows
+				// transparency is the DirectComposition swapchain plus a DWM system backdrop;
+				// winit's transparent flag only enables the legacy blur-behind there, which
+				// suppresses the Windows 11 Acrylic backdrop, so keep it off and let
+				// `sync_window_effects` reconfigure the surface live instead.
+				.with_transparent(
+					!cfg!(target_os = "windows") && (transparency_available || custom_title_bar),
+				)
 				.with_inner_size(
 					window_geometry
 						.map_or(app_settings::DEFAULT_WINDOW_SIZE, |geometry| geometry.size)
@@ -1126,6 +1135,8 @@ struct Desktop {
 	/// messages the timeline never loaded.
 	audio_in_timeline: bool,
 	video: video::Video,
+	/// Local media bridge for the built-in Spotify Dynamic Island plugin.
+	spotify_bridge: spotify::SpotifyBridge,
 	/// Synthetic stream/camera textures the demo view borrows by id.
 	_demo_textures: Vec<egui::TextureHandle>,
 	/// Offline fixture flags start (and optionally pause) the demo attachment without input.
@@ -1182,6 +1193,7 @@ struct Desktop {
 	appearance_changed: bool,
 	window_blur: Option<platform::window_effects::Blur>,
 	window_transparent: bool,
+	frame_clear_transparent: bool,
 	reading: reading_settings::ReadingSettings,
 	app_settings: app_settings::Settings,
 	font_picker: Option<std::sync::mpsc::Receiver<font_import::Selected>>,
@@ -2908,11 +2920,13 @@ impl Desktop {
 			appearance: egui::ThemePreference::System,
 			appearance_changed: false,
 			window_transparent: transparency_available || custom_title_bar,
+			frame_clear_transparent: false,
 			reading,
 			app_settings,
 			font_picker: None,
 			font_families: None,
 			updater: updater::Updater::new(demo),
+			spotify_bridge: spotify::SpotifyBridge::default(),
 			game_activity,
 			game_mentions: Default::default(),
 			registered_games: if demo {
@@ -3572,13 +3586,13 @@ impl Desktop {
 				}
 				Command::Website => {
 					ctx.open_url(egui::OpenUrl::new_tab(
-						"https://github.com/ViceVerse-cz/Serein",
+						"https://github.com/melondevv/discord",
 					));
 					None
 				}
 				Command::ReportIssue => {
 					ctx.open_url(egui::OpenUrl::new_tab(
-						"https://github.com/ViceVerse-cz/Serein/issues/new/choose",
+						"https://github.com/melondevv/discord/issues/new/choose",
 					));
 					None
 				}
@@ -6229,38 +6243,21 @@ impl Desktop {
 			radius,
 		));
 	}
-	fn sync_window_effects(&mut self, ctx: &egui::Context) {
+	fn sync_window_effects(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
+		let dark_mode = ctx.theme() == egui::Theme::Dark;
 		let effects = ui::design::window_effects();
 		let available = self.messaging.liquid_glass || self.messaging.transparency_blur;
-		let user_transparent = available && effects_transparent();
-		// The custom Linux title bar keeps alpha only while floating so its rounded corners clip
-		// cleanly; maximized/fullscreen/native-decoration windows stay opaque for direct scanout.
-		let custom_alpha = {
+		let wants_blur = available && effects_transparent() && effects.2 > 0;
+		// Windows 10 has no system backdrop; skip the attempt so no error is logged and the
+		// opaque aurora fallback stays in effect.
+		#[cfg(target_os = "windows")]
+		let wants_blur = wants_blur && platform::window_effects::supports_system_backdrop();
+		let backdrop_active = if let Some(window_blur) = &mut self.window_blur {
+			window_blur.set_dark_mode(dark_mode);
 			#[cfg(target_os = "linux")]
-			{
-				self.messaging.uses_custom_title_bar() && !viewport_is_square(ctx)
-			}
-			#[cfg(not(target_os = "linux"))]
-			{
-				let _ = ctx;
-				false
-			}
-		};
-		let transparent = user_transparent || custom_alpha;
-		if transparent != self.window_transparent {
-			self.window.set_transparent(transparent);
-			self.window_transparent = transparent;
-		}
-		if !available {
-			// Clear a native backdrop left over from an earlier glass run in this session.
-			if let Some(window_blur) = &mut self.window_blur {
-				window_blur.set_enabled(false);
-			}
-			return;
-		}
-		if let Some(window_blur) = &mut self.window_blur {
-			#[cfg(target_os = "linux")]
-			{
+			if wants_blur {
+				let custom_alpha =
+					self.messaging.uses_custom_title_bar() && !viewport_is_square(ctx);
 				let shape = custom_alpha.then(|| {
 					let size = self
 						.window
@@ -6275,8 +6272,49 @@ impl Desktop {
 				window_blur.set_rounded_shape(shape);
 			}
 			// Only the user's own effect settings enable blur, not the custom title bar's alpha.
-			window_blur.set_enabled(effects_transparent() && effects.2 > 0);
+			window_blur.set_enabled(wants_blur);
+			window_blur.is_active()
+		} else {
+			false
+		};
+		if backdrop_active != ui::design::native_backdrop_active() {
+			ui::design::set_native_backdrop_active(backdrop_active);
+			ui::design::apply(ctx);
+			ctx.request_repaint();
 		}
+		// Liquid Glass only makes the swapchain transparent when the OS is actively drawing a
+		// blurred backdrop behind it; on Windows 10 it stays opaque over its aurora fallback so
+		// the window never turns black.
+		let user_transparent = if self.messaging.liquid_glass {
+			effects_transparent() && backdrop_active
+		} else {
+			self.messaging.transparency_blur && effects_transparent()
+		};
+		// Snapshot clear-color transparency before painting so mid-frame toggles in Settings
+		// cannot make `clear_color` disagree with the shapes and swapchain alpha of this frame.
+		self.frame_clear_transparent = user_transparent;
+		// The custom Linux title bar keeps alpha only while floating so its rounded corners clip
+		// cleanly; maximized/fullscreen/native-decoration windows stay opaque for direct scanout.
+		let custom_alpha = {
+			#[cfg(target_os = "linux")]
+			{
+				self.messaging.uses_custom_title_bar() && !viewport_is_square(ctx)
+			}
+			#[cfg(not(target_os = "linux"))]
+			{
+				false
+			}
+		};
+		let transparent = user_transparent || custom_alpha;
+		if transparent != self.window_transparent {
+			// On Windows, winit's `set_transparent` only rewrites GWL_STYLE and does not enable
+			// DWM composition; DirectComposition alpha + DWM frame extension handle it instead.
+			#[cfg(not(target_os = "windows"))]
+			self.window.set_transparent(transparent);
+			self.window_transparent = transparent;
+			ctx.request_repaint();
+		}
+		frame.wgpu_transparent = Some(transparent);
 	}
 	/// Frame period of the display the window is on; egui otherwise assumes 60 Hz.
 	fn frame_period(&self) -> Option<Duration> {
@@ -6368,7 +6406,7 @@ fn paint_only_requester(frame: &eframe::Frame) -> Option<eframe::PaintOnlyReques
 
 impl eframe::App for Desktop {
 	fn clear_color(&self, visuals: &egui::Visuals) -> [f32; 4] {
-		if self.window_transparent && effects_transparent() {
+		if self.frame_clear_transparent {
 			egui::Color32::TRANSPARENT.to_normalized_gamma_f32()
 		} else {
 			// Opaque windows need opaque pixels too, including uncovered panel corners. A
@@ -7086,7 +7124,7 @@ impl eframe::App for Desktop {
 		self.tray_window.ui(&ctx);
 		// Change native hints before drawing, so the clear color and panel alpha
 		// agree for the whole frame. OS calls happen only when an effect changes.
-		self.sync_window_effects(&ctx);
+		self.sync_window_effects(&ctx, frame);
 		let (close_requested, dropped) = ctx.input_mut(|input| {
 			(
 				input.viewport().close_requested(),
@@ -7378,6 +7416,16 @@ impl eframe::App for Desktop {
 			self.uploads.cancel();
 			ctx.send_viewport_cmd(egui::ViewportCommand::Close);
 		}
+		// Keep the Spotify Dynamic Island media bridge alive only when signed in and enabled.
+		let spotify_enabled = self.login.is_none()
+			&& self.state.user.is_some()
+			&& self.messaging.built_in_on(ui::BUILT_IN_SPOTIFY_ISLAND);
+		self.spotify_bridge.sync(
+			spotify_enabled,
+			self.state.demo || self.fixture_only,
+			&ctx,
+			&mut self.messaging.spotify,
+		);
 		// The window size the interface layout shown this frame asks for.
 		let mut interface_size = None;
 		if self.login.is_some() {
@@ -7473,6 +7521,8 @@ impl eframe::App for Desktop {
 				self.messaging.notification_sound_status = "Could not save device notification settings. Changes apply only until restart.";
 			}
 			let mut commands = self.messaging.show(ui, &mut self.state);
+			self.spotify_bridge
+				.flush_command(&mut self.messaging.spotify);
 			interface_size = self.messaging.plugin_interface_size();
 			self.extensions.cancel_stale_message_events(&self.state);
 			self.choose_interaction_files(&ctx);

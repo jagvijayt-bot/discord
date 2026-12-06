@@ -5,6 +5,12 @@ use crate::{
 	interactions,
 };
 use model::{Freshness, Id, application_commands as schema};
+use std::time::{Duration, Instant};
+
+/// How long a per-guild (or per-bot-DM) command index stays fresh. Context-menu commands
+/// appear and disappear as bots deploy them, so the index is refreshed on the next visit
+/// after this window rather than kept for the whole session.
+pub const CATALOG_TTL: Duration = Duration::from_secs(5 * 60);
 
 // The account command index supplies the current user's override, role overrides,
 // and channel overrides. Threads inherit the parent channel's command rules.
@@ -43,6 +49,8 @@ pub struct Catalog {
 	pub scope: Option<Id>,
 	pub request: u64,
 	pub loading: bool,
+	/// When the last result landed; `None` until the first one does.
+	pub loaded_at: Option<Instant>,
 	pub commands: Vec<schema::Command>,
 	pub error: Option<&'static str>,
 }
@@ -51,8 +59,14 @@ impl Catalog {
 		self.request = self.request.wrapping_add(1);
 		self.scope = None;
 		self.loading = false;
+		self.loaded_at = None;
 		self.commands = Vec::new();
 		self.error = None;
+	}
+	/// Whether a loaded index is old enough to refresh on the next visit.
+	pub fn stale(&self) -> bool {
+		self.loaded_at
+			.is_none_or(|loaded| loaded.elapsed() >= CATALOG_TTL)
 	}
 	/// Drop the index only when it belongs to another guild or conversation.
 	pub fn retain(&mut self, scope: Option<Id>) {
@@ -65,7 +79,7 @@ impl Catalog {
 impl State {
 	/// Shared by command discovery and submission; Discord remains authoritative.
 	pub fn can_use_application_command(&self, channel: Id, command: &schema::Command) -> bool {
-		if command.kind != 1 || !self.can_request_application_commands(channel) {
+		if !matches!(command.kind, 1..=3) || !self.can_request_application_commands(channel) {
 			return false;
 		}
 		let Some(channel) = self.channel(channel) else {
@@ -153,7 +167,9 @@ impl State {
 			return None;
 		}
 		let catalog = &self.application_commands;
-		if self.application_commands_cover(channel) && (catalog.loading || !refresh) {
+		if self.application_commands_cover(channel)
+			&& (catalog.loading || (!refresh && !catalog.stale()))
+		{
 			return None;
 		}
 		let guild = self.channel(channel)?.guild;
@@ -212,6 +228,7 @@ impl State {
 				}
 			}
 		}
+		self.application_commands.loaded_at = Some(Instant::now());
 		self.revision = self.revision.wrapping_add(1);
 	}
 	pub fn prepare_application_command(
@@ -260,6 +277,107 @@ impl State {
 			}
 		}
 		let application = command.application_id;
+		self.begin_interaction(
+			application,
+			None,
+			0,
+			interactions::Data::ApplicationCommand {
+				invocation: Box::new(invocation),
+			},
+		)
+		.ok_or("Application interaction could not be started")
+	}
+	/// The index's usable commands of one kind (1 chat input, 2 user, 3 message) for `channel`.
+	/// Nothing is returned until the shared index covers the conversation and has loaded.
+	pub fn application_commands_of(&self, channel: Id, kind: u8) -> Vec<&schema::Command> {
+		if !self.application_commands_cover(channel)
+			|| self.application_commands.loading
+			|| self.application_commands.error.is_some()
+		{
+			return Vec::new();
+		}
+		self.application_commands
+			.commands
+			.iter()
+			.filter(|command| {
+				command.kind == kind && self.can_use_application_command(channel, command)
+			})
+			.collect()
+	}
+	/// Runs an app's MESSAGE command against a message of the open conversation.
+	pub fn prepare_message_command(
+		&mut self,
+		command_id: Id,
+		message: Id,
+	) -> Result<Command, &'static str> {
+		if message.0 == 0 {
+			return Err("This message is invalid");
+		}
+		let channel = self.selected.ok_or("Choose a conversation first")?;
+		let live = self
+			.timeline
+			.get(message)
+			.is_some_and(|source| source.channel == channel && !source.forwarded);
+		let private = self
+			.interactions
+			.ephemeral
+			.iter()
+			.any(|source| source.id == message && source.channel == channel);
+		if !live && !private {
+			return Err("Apps are unavailable for this message");
+		}
+		if !self.can_view(channel) {
+			return Err("You can't view this conversation");
+		}
+		self.prepare_target_command(command_id, Some(message), 3)
+	}
+	/// Runs an app's USER command against a user from the open conversation.
+	pub fn prepare_user_command(
+		&mut self,
+		command_id: Id,
+		user: Id,
+	) -> Result<Command, &'static str> {
+		if user.0 == 0 {
+			return Err("This user is invalid");
+		}
+		self.prepare_target_command(command_id, Some(user), 2)
+	}
+	/// Shared admission for context-menu commands; the target is sent as `target_id`.
+	fn prepare_target_command(
+		&mut self,
+		command_id: Id,
+		target: Option<Id>,
+		kind: u8,
+	) -> Result<Command, &'static str> {
+		let channel = self.selected.ok_or("Choose a conversation first")?;
+		if !self.can_request_application_commands(channel) || !self.interactions_allowed() {
+			return Err("Application commands are unavailable in this conversation");
+		}
+		if self.interactions.busy() || self.interactions.modal.is_some() {
+			return Err("Finish the current application interaction first");
+		}
+		let catalog = &self.application_commands;
+		if !self.application_commands_cover(channel) || catalog.loading || catalog.error.is_some() {
+			return Err("Refresh the application command list first");
+		}
+		let command = catalog
+			.commands
+			.iter()
+			.find(|command| command.id == command_id && command.kind == kind)
+			.cloned()
+			.ok_or("This command is no longer available")?;
+		if !self.can_use_application_command(channel, &command) {
+			return Err("You don't have permission to use this command here");
+		}
+		let invocation = schema::Invocation {
+			command,
+			options: Vec::new(),
+			target,
+		};
+		if !invocation.valid() {
+			return Err("Command submission exceeds its limits");
+		}
+		let application = invocation.command.application_id;
 		self.begin_interaction(
 			application,
 			None,
@@ -601,6 +719,7 @@ mod tests {
 						value: Some(schema::Value::String(String::new())),
 						options: Vec::new(),
 					}],
+					target: None,
 				}
 				.valid()
 			);

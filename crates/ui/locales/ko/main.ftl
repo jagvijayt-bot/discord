@@ -3959,6 +3959,8 @@ timeline-deleted-message-actions-toggle-deleted-highlight = 삭제 강조 표시
 # Context: loading_messages
 timeline-loading-messages-loading-messages = 메시지 불러오는 중
 # Context: message_actions
+timeline-message-actions-apps = 앱
+# Context: message_actions
 timeline-message-actions-copy = 복사
 # Context: message_actions
 timeline-message-actions-copy-message-id = 메시지 ID 복사
@@ -4138,6 +4140,8 @@ updates-update-log = 업데이트 로그
 updates-update-settings-update-checks-are-disabled-in-debug-builds = 디버그 빌드에서는 업데이트 확인이 비활성화됩니다.
 
 ## crates/ui/src/user_menu.rs
+# Context: contents
+user-menu-apps = 앱
 # Context: contents
 user-menu-contents-add-friend-nickname = 친구 별명 추가
 # Context: contents
@@ -4872,7 +4876,7 @@ app-menu-bring-all-to-front = 모두 앞으로 가져오기
 # Context: macos_menu_bar
 app-menu-help = 도움말
 # Context: macos_menu_bar
-app-menu-github = GitHub의 Serein
+app-menu-github = GitHub의 Melon Discord
 # Context: macos_menu_bar
 app-menu-report-issue = 문제 신고…
 
@@ -5420,3 +5424,20 @@ timeline-folded-ignored-messages = 무시한 메시지 { $count }개
 timeline-folded-messages-show = 메시지 보기
 # Context: folded_messages
 timeline-folded-messages-hide = 메시지 숨기기
+
+
+## Melon UI copy
+server-invite-dialog-invite-link-settings = 초대 링크 설정
+server-invite-dialog-invite-friends = { $name }에 친구 초대
+pending-upload-strip-uploading-one = { $name } 업로드 중
+pending-upload-strip-uploading-count = 파일 { $count }개 업로드 중
+pending-upload-strip-progress = { $sent } / { $total } · { $percent }%
+pending-upload-strip-sending-message = 메시지 보내는 중…
+pending-upload-strip-preparing-upload-size = 업로드 준비 중 · { $size }
+pending-upload-strip-preparing-upload = 업로드 준비 중…
+
+lib-delete-message-title = 메시지를 삭제할까요?
+lib-delete-message-body = 선택한 메시지를 { $conversation }에서 모든 사용자에게서 영구적으로 삭제합니다.
+lib-delete-message-unavailable = 이 메시지를 삭제할 수 없습니다.
+lib-delete-message-keep = 메시지 유지
+dialog-module-this-conversation = 이 대화

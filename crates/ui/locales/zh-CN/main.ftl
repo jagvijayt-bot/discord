@@ -4027,6 +4027,8 @@ timeline-deleted-message-actions-toggle-deleted-highlight = 切换删除高亮
 # Context: loading_messages
 timeline-loading-messages-loading-messages = 正在加载消息
 # Context: message_actions
+timeline-message-actions-apps = 应用
+# Context: message_actions
 timeline-message-actions-copy = 复制
 # Context: message_actions
 timeline-message-actions-copy-message-id = 复制消息 ID
@@ -4211,6 +4213,8 @@ updates-update-log = 更新日志
 updates-update-settings-update-checks-are-disabled-in-debug-builds = 调试版已禁用更新检查。
 
 ## crates/ui/src/user_menu.rs
+# Context: contents
+user-menu-apps = 应用
 # Context: contents
 user-menu-contents-add-friend-nickname = 添加好友昵称
 # Context: contents
@@ -4956,7 +4960,7 @@ app-menu-bring-all-to-front = 前置全部窗口
 # Context: macos_menu_bar
 app-menu-help = 帮助
 # Context: macos_menu_bar
-app-menu-github = GitHub 上的 Serein
+app-menu-github = GitHub 上的 Melon Discord
 # Context: macos_menu_bar
 app-menu-report-issue = 报告问题…
 
@@ -5412,3 +5416,20 @@ timeline-folded-ignored-messages = { $count } 条已忽略的消息
 timeline-folded-messages-show = 显示消息
 # Context: folded_messages
 timeline-folded-messages-hide = 隐藏消息
+
+
+## Melon UI copy
+server-invite-dialog-invite-link-settings = 邀请链接设置
+server-invite-dialog-invite-friends = 邀请好友加入 { $name }
+pending-upload-strip-uploading-one = 正在上传 { $name }
+pending-upload-strip-uploading-count = 正在上传 { $count } 个文件
+pending-upload-strip-progress = { $sent } / { $total } · { $percent }%
+pending-upload-strip-sending-message = 正在发送消息…
+pending-upload-strip-preparing-upload-size = 正在准备上传 · { $size }
+pending-upload-strip-preparing-upload = 正在准备上传…
+
+lib-delete-message-title = 删除消息？
+lib-delete-message-body = 这将为所有人从 { $conversation } 中永久删除所选消息。
+lib-delete-message-unavailable = 无法删除此消息。
+lib-delete-message-keep = 保留消息
+dialog-module-this-conversation = 此对话

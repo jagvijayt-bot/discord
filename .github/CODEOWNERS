@@ -1,0 +1,6 @@
+# Default owners for everything in the repository.
+# The fork is maintained by a single account; adjust when more maintainers join.
+* @melondevv
+
+# Release automation and community health files.
+/.github/ @melondevv

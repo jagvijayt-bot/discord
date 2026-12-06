@@ -431,34 +431,59 @@ impl MessagingUi {
 						rule.y_range(),
 						egui::Stroke::new(1.0, colors.border),
 					);
-					for (tab, title) in [
-						(Tab::Online, language.text("friends-online")),
-						(Tab::All, language.text("friends-all")),
-						(Tab::Pending, language.text("friends-pending")),
-						(Tab::Restricted, language.text("friends-blocked-ignored")),
-						(Tab::Add, language.text("friends-add")),
-					] {
-						let count = (tab == Tab::Pending)
-							.then(|| {
-								state
-									.pending_friends()
-									.filter(|(_, _, incoming)| *incoming)
-									.count()
-							})
-							.filter(|count| {
-								*count > 0
-									&& !crate::interface_tweaks::on(
-										ui.ctx(),
-										extensions::InterfaceTweak::HiddenRequestCounts,
-									)
-							});
-						if header_tab(ui, &title, count, self.friends.tab == tab, tab == Tab::Add)
-							.clicked()
-							&& self.friends.tab != tab
-						{
-							self.friends.tab = tab;
-							self.friends.query.clear();
-						}
+					// Online, All, Pending and Blocked ride one pill strip whose active pill
+					// morphs between them; Add Friend keeps its filled call-to-action shape.
+					let pending = state
+						.pending_friends()
+						.filter(|(_, _, incoming)| *incoming)
+						.count();
+					let pending = (pending > 0
+						&& !crate::interface_tweaks::on(
+							ui.ctx(),
+							extensions::InterfaceTweak::HiddenRequestCounts,
+						))
+					.then_some(pending);
+					let entries: [(Tab, String, Option<usize>); 4] = [
+						(Tab::Online, language.text("friends-online"), None),
+						(Tab::All, language.text("friends-all"), None),
+						(Tab::Pending, language.text("friends-pending"), pending),
+						(
+							Tab::Restricted,
+							language.text("friends-blocked-ignored"),
+							None,
+						),
+					];
+					let tabs: Vec<crate::pill_tabs::PillTab<'_>> = entries
+						.iter()
+						.map(|(_, title, count)| match count {
+							Some(count) => {
+								crate::pill_tabs::PillTab::new(title.as_str()).badge(*count)
+							}
+							None => crate::pill_tabs::PillTab::new(title.as_str()),
+						})
+						.collect();
+					let selected = entries
+						.iter()
+						.position(|(tab, _, _)| *tab == self.friends.tab);
+					if let Some(index) = crate::pill_tabs::pill_tabs(
+						ui,
+						"friends-tabs",
+						&tabs,
+						selected,
+					)
+					.picked
+					{
+						let tab = entries[index].0;
+						self.friends.tab = tab;
+						self.friends.query.clear();
+					}
+					let add_title = language.text("friends-add");
+					if header_tab(ui, &add_title, None, self.friends.tab == Tab::Add, true)
+						.clicked()
+						&& self.friends.tab != Tab::Add
+					{
+						self.friends.tab = Tab::Add;
+						self.friends.query.clear();
 					}
 				});
 			});

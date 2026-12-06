@@ -1,211 +1,307 @@
 name: Release
-run-name: ${{ inputs.channel || 'nightly' }} release by @${{ github.actor }}
 
 on:
-  schedule:
-    - cron: '17 3 * * *'
+  push:
+    tags:
+      - 'v*'
   workflow_dispatch:
     inputs:
-      channel:
-        description: Release channel
-        type: choice
-        options: [nightly, production]
-        default: nightly
+      tag:
+        description: Existing tag to build and publish (e.g. v0.2.0)
         required: true
+        type: string
 
 permissions:
   contents: read
 
-env:
-  RELEASE_CHANNEL: ${{ inputs.channel || 'nightly' }}
-
 concurrency:
-  group: serein-release
+  group: melon-release-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
-  prepare:
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    outputs:
-      release: ${{ steps.version.outputs.release }}
-      tag: ${{ steps.version.outputs.tag }}
-      version: ${{ steps.version.outputs.version }}
-    steps:
-      - uses: actions/checkout@v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: oven-sh/setup-bun@v2.2.0
-        with:
-          bun-version: 1.4.2
-      - run: bun install --cwd .github/release --frozen-lockfile --ignore-scripts
-      - run: bun .github/release/check.mjs
-      - name: Calculate semantic version and notes
-        id: version
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-        run: bun .github/release/release.mjs plan
-      - name: Require Mac signing credentials before building
-        if: steps.version.outputs.release == 'true'
-        env:
-          MACOS_CERTIFICATE_BASE64: ${{ secrets.MACOS_CERTIFICATE_BASE64 }}
-          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
-          MACOS_SIGNING_IDENTITY: ${{ secrets.MACOS_SIGNING_IDENTITY }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
-        run: |
-          for name in MACOS_CERTIFICATE_BASE64 MACOS_CERTIFICATE_PASSWORD MACOS_SIGNING_IDENTITY APPLE_ID APPLE_TEAM_ID APPLE_APP_SPECIFIC_PASSWORD; do
-            test -n "${!name}" || { echo "Missing Actions secret: $name"; exit 1; }
-          done
-      - name: Apply planned version to manifests
-        if: steps.version.outputs.release == 'true'
-        env:
-          VERSION: ${{ steps.version.outputs.version }}
-        run: python3 .github/release/version.py "$VERSION"
-      - uses: actions/upload-artifact@v7.0.1
-        if: steps.version.outputs.release == 'true'
-        with:
-          name: release-manifests
-          path: |
-            Cargo.toml
-            Cargo.lock
-            fuzz/Cargo.lock
-            packaging/macos/Info.plist
-            target/release-plan.json
-          if-no-files-found: error
-          retention-days: 14
-
-  build:
-    needs: prepare
-    if: needs.prepare.outputs.release == 'true'
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-latest, windows-latest, windows-11-arm]
-    runs-on: ${{ matrix.os }}
+  build-windows:
+    name: Build Windows x64
+    runs-on: windows-latest
     timeout-minutes: 90
-    env:
-      TAG: ${{ needs.prepare.outputs.tag }}
-      VERSION: ${{ needs.prepare.outputs.version }}
-      PACKAGE_ROOT: dist
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+      version: ${{ steps.meta.outputs.version }}
+      prerelease: ${{ steps.meta.outputs.prerelease }}
     defaults:
       run:
-        shell: bash
+        shell: pwsh
     steps:
+      - name: Resolve release metadata
+        id: meta
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tag = if ($env:EVENT_NAME -eq 'workflow_dispatch') { $env:INPUT_TAG } else { $env:REF_NAME }
+          if ($tag -notmatch '^v\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$') {
+            throw "Release tag '$tag' must be semver prefixed with 'v' (e.g. v0.2.0 or v0.2.0-nightly.1)."
+          }
+          $version = $tag.Substring(1)
+          $prerelease = if ($version.Contains('-')) { 'true' } else { 'false' }
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "prerelease=$prerelease" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
       - uses: actions/checkout@v7.0.1
         with:
+          ref: ${{ steps.meta.outputs.tag }}
           persist-credentials: false
-      - uses: actions/download-artifact@v8.0.1
-        with:
-          name: release-manifests
-          path: .
-      - uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: 1.100.1
-          components: rustfmt, clippy
-      - name: Install NSIS
-        if: runner.os == 'Windows'
-        run: choco install nsis --no-progress -y
-      - name: Offline checks
-        run: cargo xtask check
-      - uses: oven-sh/setup-bun@v2.2.0
-        with:
-          bun-version: 1.4.2
-          # The windows-11-arm cache restores without bun.exe; download it there instead.
-          no-cache: ${{ matrix.os == 'windows-11-arm' }}
-      - run: bun tests/login-handoff.cjs
-      - name: Package app
-        run: |
-          cargo xtask package
-          mkdir release-assets
-          echo "ASSET=serein-$TAG-$RUNNER_OS-$RUNNER_ARCH" >> "$GITHUB_ENV"
-      - name: Sign, notarize and verify Mac app
-        if: runner.os == 'macOS'
+
+      - name: Verify Cargo.toml version matches tag
         env:
-          MACOS_CERTIFICATE_BASE64: ${{ secrets.MACOS_CERTIFICATE_BASE64 }}
-          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
-          MACOS_SIGNING_IDENTITY: ${{ secrets.MACOS_SIGNING_IDENTITY }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
-        run: bash packaging/macos/sign-release.sh "$PACKAGE_ROOT/Serein.app"
-      - name: Archive Mac package
-        if: runner.os == 'macOS'
-        run: ditto -c -k --sequesterRsrc "$PACKAGE_ROOT" "release-assets/$ASSET.zip"
-      - name: Archive Windows package
-        if: runner.os == 'Windows'
-        shell: pwsh
+          VERSION: ${{ steps.meta.outputs.version }}
         run: |
-          Compress-Archive -Path "$env:PACKAGE_ROOT/*" -DestinationPath "release-assets/$env:ASSET.zip"
-          $installer = Get-ChildItem -Path "dist-installer/*-setup.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
-          if ($installer) {
-            Copy-Item -LiteralPath $installer.FullName -Destination "release-assets/$env:ASSET-Setup.exe"
+          $ErrorActionPreference = 'Stop'
+          $cargo = Get-Content -LiteralPath 'Cargo.toml' -Raw -Encoding UTF8
+          if ($cargo -notmatch '(?ms)^\[workspace\.package\].*?^version\s*=\s*"([^"]+)"') {
+            throw "Could not read [workspace.package] version from Cargo.toml."
           }
+          $cargoVersion = $Matches[1]
+          if ($cargoVersion -ne $env:VERSION) {
+            throw "Cargo.toml version ($cargoVersion) does not match release tag version ($env:VERSION). Bump Cargo.toml before tagging."
+          }
+          Write-Host "Verified Cargo.toml version: $cargoVersion"
+
+      - name: Install pinned Rust toolchain
+        run: |
+          $ErrorActionPreference = 'Stop'
+          rustup toolchain install 1.100.1 --profile minimal --component rustfmt,clippy
+          rustup default 1.100.1
+          rustc --version
+          cargo --version
+
+      - uses: Swatinem/rust-cache@v2.9.2
+        with:
+          cache-on-failure: true
+
+      - name: Install Windows build and installer tools
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (!(Get-Command nasm -ErrorAction SilentlyContinue)) {
+            choco install nasm --no-progress -y
+          }
+          if (!(Get-Command makensis -ErrorAction SilentlyContinue)) {
+            choco install nsis --no-progress -y
+          }
+
+      - name: Build Melon Discord (Windows x64)
+        run: |
+          $ErrorActionPreference = 'Stop'
+          cargo build --release --locked -p serein --no-default-features
+
+      - name: Assemble Windows payload
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dist = 'dist'
+          if (Test-Path -LiteralPath $dist) {
+            Remove-Item -LiteralPath $dist -Recurse -Force
+          }
+          New-Item -ItemType Directory -Path $dist -Force | Out-Null
+
+          Copy-Item -LiteralPath 'target/release/serein.exe' -Destination (Join-Path $dist 'Melon Discord.exe')
+
+          foreach ($dll in @('WebView2Loader.dll', 'libstdc++-6.dll', 'libgcc_s_seh-1.dll', 'libwinpthread-1.dll')) {
+            $src = Join-Path 'packaging/windows' $dll
+            if (!(Test-Path -LiteralPath $src)) {
+              throw "Required Windows runtime DLL missing: $src"
+            }
+            Copy-Item -LiteralPath $src -Destination (Join-Path $dist $dll)
+          }
+
+          foreach ($doc in @('README.md', 'LICENSE-MIT', 'LICENSE-APACHE', 'THIRD_PARTY_NOTICES.md')) {
+            Copy-Item -LiteralPath $doc -Destination (Join-Path $dist $doc)
+          }
+
+          foreach ($script in @('install-notifications.ps1', 'setup.ps1')) {
+            $src = Join-Path 'packaging/windows' $script
+            if (Test-Path -LiteralPath $src) {
+              Copy-Item -LiteralPath $src -Destination (Join-Path $dist $script)
+            }
+          }
+
+          $licenses = Join-Path $dist 'licenses'
+          New-Item -ItemType Directory -Path $licenses -Force | Out-Null
+          Copy-Item -LiteralPath 'assets/sounds/README.md' -Destination (Join-Path $licenses 'notification-sounds.md')
+          foreach ($fontLicense in @(
+            'NotoSansCJK-LICENSE.txt',
+            'NotoSansArabic-OFL.txt',
+            'NotoSansMath-OFL.txt',
+            'NotoSansSymbols2-OFL.txt',
+            'Inter-OFL.txt',
+            'Bangers-OFL.txt',
+            'BioRhyme-OFL.txt',
+            'CherryBombOne-OFL.txt',
+            'Chicle-OFL.txt',
+            'Compagnon-OFL.txt',
+            'MuseoModerno-OFL.txt',
+            'PixelifySans-OFL.txt',
+            'Ribes-OFL.txt',
+            'Sinistre-OFL.txt',
+            'ZillaSlab-OFL.txt',
+            'PlaypenSans-OFL.txt',
+            'Orbitron-OFL.txt',
+            'NewRocker-OFL.txt',
+            'Kalam-OFL.txt'
+          )) {
+            $src = Join-Path 'assets/fonts' $fontLicense
+            if (Test-Path -LiteralPath $src) {
+              Copy-Item -LiteralPath $src -Destination (Join-Path $licenses $fontLicense)
+            }
+          }
+          Copy-Item -LiteralPath 'assets/twemoji/LICENSE-GRAPHICS' -Destination (Join-Path $licenses 'Twemoji-CC-BY-4.0.txt')
+          Copy-Item -LiteralPath 'assets/twemoji/LICENSE-UNICODE' -Destination (Join-Path $licenses 'Unicode-LICENSE.txt')
+          Copy-Item -LiteralPath 'assets/icons/LICENSE' -Destination (Join-Path $licenses 'Phosphor-Icons-MIT.txt')
+          Copy-Item -LiteralPath 'assets/icons/LICENSE-SIMPLE-ICONS' -Destination (Join-Path $licenses 'Simple-Icons-CC0.txt')
+          foreach ($dir in @('files', 'notifications', 'login', 'voice', 'audio', 'dependencies')) {
+            $src = Join-Path 'assets/licenses' $dir
+            if (Test-Path -LiteralPath $src) {
+              Copy-Item -LiteralPath $src -Destination (Join-Path $licenses $dir) -Recurse
+            }
+          }
+
+          $required = @(
+            'Melon Discord.exe',
+            'WebView2Loader.dll',
+            'libstdc++-6.dll',
+            'libgcc_s_seh-1.dll',
+            'libwinpthread-1.dll',
+            'THIRD_PARTY_NOTICES.md'
+          )
+          foreach ($name in $required) {
+            $path = Join-Path $dist $name
+            if (!(Test-Path -LiteralPath $path)) {
+              throw "Windows payload is missing $name"
+            }
+          }
+          if ((Get-Item -LiteralPath (Join-Path $dist 'Melon Discord.exe')).Length -eq 0) {
+            throw 'Windows payload executable is empty.'
+          }
+
+      - name: Package updater ZIP (ZIP32 with POSIX paths)
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $assetsDir = Join-Path (Get-Location).Path 'release-assets'
+          New-Item -ItemType Directory -Path $assetsDir -Force | Out-Null
+          $zipPath = Join-Path $assetsDir "melon-discord-$($env:TAG)-Windows-X64.zip"
+          $scriptPath = Join-Path ([IO.Path]::GetTempPath()) 'melon-zip-payload.py'
+          $script = @'
+          import pathlib, sys, zipfile
+          root = pathlib.Path('dist').resolve()
+          out = pathlib.Path(sys.argv[1]).resolve()
+          with zipfile.ZipFile(out, 'w', compression=zipfile.ZIP_DEFLATED, allowZip64=False) as zf:
+              for path in sorted(root.rglob('*')):
+                  if path.is_file():
+                      zf.write(path, path.relative_to(root).as_posix())
+          print(f'Wrote {out} ({out.stat().st_size} bytes)')
+          '@
+          Set-Content -LiteralPath $scriptPath -Value $script -Encoding utf8
+          python $scriptPath $zipPath
+          if ($LASTEXITCODE -ne 0) {
+            throw "Packaging the updater ZIP failed with exit code $LASTEXITCODE"
+          }
+          if (!(Test-Path -LiteralPath $zipPath) -or (Get-Item -LiteralPath $zipPath).Length -eq 0) {
+            throw "Updater ZIP was not produced at $zipPath"
+          }
+
+      - name: Build Windows installer
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $payloadDir = (Resolve-Path 'dist').Path
+          $assetsDir = Join-Path (Get-Location).Path 'release-assets'
+          New-Item -ItemType Directory -Path $assetsDir -Force | Out-Null
+          $setupOut = Join-Path $assetsDir "melon-discord-$($env:VERSION)-setup.exe"
+          $builder = 'packaging/windows/build-installer.ps1'
+          if (Test-Path -LiteralPath $builder) {
+            & $builder -Payload $payloadDir -Version $env:VERSION -Output $setupOut
+            if ($LASTEXITCODE -and $LASTEXITCODE -ne 0) {
+              throw "build-installer.ps1 exited with code $LASTEXITCODE"
+            }
+          } else {
+            $nsi = 'packaging/windows/installer.nsi'
+            if (!(Test-Path -LiteralPath $nsi)) {
+              throw "No Windows installer script found at $nsi"
+            }
+            $makensisPath = $null
+            $command = Get-Command makensis -ErrorAction SilentlyContinue
+            if ($command) {
+              $makensisPath = $command.Source
+            } else {
+              foreach ($root in @(
+                [Environment]::GetEnvironmentVariable('ProgramFiles(x86)'),
+                $env:ProgramFiles
+              )) {
+                if (!$root) { continue }
+                $candidate = Join-Path $root 'NSIS\makensis.exe'
+                if (Test-Path -LiteralPath $candidate) {
+                  $makensisPath = $candidate
+                  break
+                }
+              }
+            }
+            if (!$makensisPath) {
+              throw 'makensis was not found; cannot build the NSIS installer.'
+            }
+            & $makensisPath "/DVERSION=$($env:VERSION)" "/DDIST_DIR=$payloadDir" "/DOUTPUT_DIR=$assetsDir" $nsi
+            if ($LASTEXITCODE -ne 0) {
+              throw "makensis exited with code $LASTEXITCODE"
+            }
+          }
+          if (!(Test-Path -LiteralPath $setupOut)) {
+            throw "Expected installer was not produced at $setupOut"
+          }
+          Write-Host "Built installer: $setupOut"
+
       - uses: actions/upload-artifact@v7.0.1
         with:
-          name: ${{ env.ASSET }}
+          name: melon-discord-windows-x64
           path: release-assets/*
           if-no-files-found: error
           retention-days: 14
 
-  linux:
-    needs: prepare
-    if: needs.prepare.outputs.release == 'true'
-    uses: ./.github/workflows/linux-packages.yml
-    with:
-      release: true
-      tag: ${{ needs.prepare.outputs.tag }}
-
   publish:
-    needs: [prepare, build, linux]
+    name: Publish GitHub Release
+    needs: build-windows
     runs-on: ubuntu-latest
     permissions:
       contents: write
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      TAG: ${{ needs.prepare.outputs.tag }}
+      TAG: ${{ needs.build-windows.outputs.tag }}
+      PRERELEASE: ${{ needs.build-windows.outputs.prerelease }}
     steps:
-      - uses: actions/checkout@v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: oven-sh/setup-bun@v2.2.0
-        with:
-          bun-version: 1.4.2
-      - run: bun install --cwd .github/release --frozen-lockfile --ignore-scripts
       - uses: actions/download-artifact@v8.0.1
         with:
-          name: release-manifests
-          path: .
-      - uses: actions/download-artifact@v8.0.1
-        with:
-          pattern: serein-*
+          name: melon-discord-windows-x64
           path: release-assets
-          merge-multiple: true
-      - name: Checksums
-        working-directory: release-assets
-        run: sha256sum ./* > SHA256SUMS.txt
-      - name: Commit versions and publish semantic release with notes and assets
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
-        run: bun .github/release/release.mjs publish
 
-  repositories:
-    needs: [prepare, build, linux, publish]
-    if: needs.prepare.outputs.release == 'true'
-    permissions:
-      contents: read
-      pages: write
-      id-token: write
-    uses: ./.github/workflows/package-repositories.yml
-    with:
-      tag: ${{ needs.prepare.outputs.tag }}
-      channel: ${{ inputs.channel || 'nightly' }}
-      base_url: https://viceverse-cz.github.io/Serein
-      deploy: true
-    secrets: inherit
+      - name: Generate SHA256SUMS.txt
+        run: |
+          set -euo pipefail
+          (cd release-assets && sha256sum -- * > ../SHA256SUMS.txt)
+          mv SHA256SUMS.txt release-assets/SHA256SUMS.txt
+          cat release-assets/SHA256SUMS.txt
+
+      - name: Create or update GitHub Release
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" release-assets/* --clobber
+          else
+            args=(--title "Melon Discord $TAG" --generate-notes)
+            if [ "$PRERELEASE" = "true" ]; then
+              args+=(--prerelease)
+            fi
+            gh release create "$TAG" release-assets/* "${args[@]}"
+          fi

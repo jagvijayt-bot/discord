@@ -981,6 +981,37 @@ impl Picker {
 		}
 	}
 
+	#[allow(clippy::too_many_arguments)]
+	fn maybe_spawn_reaction_fly(
+		&self,
+		ctx: &egui::Context,
+		state: &State,
+		emoji: &model::ReactionEmoji,
+		from: egui::Rect,
+		default_to: egui::Rect,
+		image: Option<&egui::Image<'_>>,
+		colors: &crate::design::Palette,
+	) {
+		let Some((Target::React(message), _, _)) = self.reaction else {
+			return;
+		};
+		let already_mine = state
+			.timeline
+			.get(message)
+			.and_then(|m| state.reactions.display(m))
+			.is_some_and(|list| list.iter().any(|r| r.emoji.same(emoji) && r.me));
+		if already_mine {
+			return;
+		}
+		let sprite = crate::motion::FlySprite::from_image(
+			ctx,
+			image,
+			&emoji.label(),
+			colors.text_strong,
+		);
+		crate::reactions::spawn_fly(ctx, message, emoji, from, default_to, sprite, colors.accent);
+	}
+
 	fn pick_sticker(&self, state: &State, sticker: model::Sticker) -> Pick {
 		if self.images() && !state.can_send_sticker(&sticker) {
 			Pick::Insert(
@@ -1262,70 +1293,38 @@ impl Picker {
 							)
 						};
 
-						// Tab row.
+						// Tab row: one pill strip, so Gifs, Stickers and Emoji share the same
+						// sliding capsule as the rest of the client.
 						ui.scope_builder(
 							egui::UiBuilder::new()
 								.max_rect(tabs_rect.shrink2(egui::vec2(16.0, 0.0)))
 								.layout(egui::Layout::left_to_right(egui::Align::Center)),
 							|ui| {
-								ui.spacing_mut().item_spacing.x = 20.0;
-								let family = crate::design::semibold_family(ui.ctx());
-								for (tab, label) in [
+								let entries: Vec<(Tab, String)> = [
 									(Tab::Gifs, "emoji-picker-popup-gifs"),
 									(Tab::Stickers, "emoji-picker-popup-stickers"),
 									(Tab::Emoji, "emoji-picker-popup-emoji"),
-								] {
-									if self.reaction.is_some() && tab != Tab::Emoji {
-										continue;
-									}
-									let active = self.tab == tab;
-									let label = crate::i18n::translate(label);
-									let galley = ui.painter().layout_no_wrap(
-										label.to_owned(),
-										egui::FontId::new(15.0, family.clone()),
-										egui::Color32::PLACEHOLDER,
-									);
-									let (tab_rect, response) = ui.allocate_exact_size(
-										egui::vec2(galley.size().x, TABS),
-										egui::Sense::click(),
-									);
-									let color = if active {
-										colors.text_strong
-									} else if response.hovered() || response.has_focus() {
-										colors.text
-									} else {
-										colors.muted
-									};
-									let pos = egui::pos2(
-										tab_rect.left(),
-										tab_rect.center().y - galley.size().y / 2.0,
-									);
-									ui.painter().galley(pos, galley, color);
-									if active {
-										ui.painter().rect_filled(
-											egui::Rect::from_min_max(
-												egui::pos2(
-													tab_rect.left(),
-													tab_rect.bottom() - 2.0,
-												),
-												egui::pos2(tab_rect.right(), tab_rect.bottom()),
-											),
-											1,
-											colors.accent,
-										);
-									}
-									response.widget_info(|| {
-										egui::WidgetInfo::selected(
-											egui::Role::Button,
-											true,
-											active,
-											&label,
-										)
-									});
-									if response.clicked() && !active {
-										self.tab = tab;
-										self.focus = true;
-									}
+								]
+								.into_iter()
+								.filter(|(tab, _)| self.reaction.is_none() || *tab == Tab::Emoji)
+								.map(|(tab, key)| (tab, crate::i18n::translate(key)))
+								.collect();
+								let tabs: Vec<crate::pill_tabs::PillTab<'_>> = entries
+									.iter()
+									.map(|(_, label)| crate::pill_tabs::PillTab::new(label.as_str()))
+									.collect();
+								let selected =
+									entries.iter().position(|(tab, _)| *tab == self.tab);
+								if let Some(index) = crate::pill_tabs::pill_tabs(
+									ui,
+									"emoji-picker-tabs",
+									&tabs,
+									selected,
+								)
+								.picked
+								{
+									self.tab = entries[index].0;
+									self.focus = true;
 								}
 							},
 						);
@@ -1702,11 +1701,23 @@ impl Picker {
 													)
 												};
 												if response.hovered() || response.has_focus() {
-													hovered = Some((image, name, code));
+													hovered = Some((image.clone(), name, code));
 													hovered_source =
 														custom.map(|(g, _)| g.name.as_str());
 												}
 												if response.clicked() && enabled {
+													self.maybe_spawn_reaction_fly(
+														ui.ctx(),
+														state,
+														&emoji,
+														response.rect.shrink(4.0),
+														egui::Rect::from_center_size(
+															trigger.rect.center(),
+															egui::Vec2::splat(18.0),
+														),
+														image.as_ref(),
+														&colors,
+													);
 													selected = Some(self.pick(state, emoji, text));
 													used = Some(favorite);
 												}
@@ -1904,11 +1915,27 @@ impl Picker {
 															if response.hovered()
 																|| response.has_focus()
 															{
-																hovered = Some((image, name, code));
+																hovered = Some((
+																	image.clone(),
+																	name,
+																	code,
+																));
 																hovered_source =
 																	source.map(|g| g.name.as_str());
 															}
 															if response.clicked() && enabled {
+																self.maybe_spawn_reaction_fly(
+																	ui.ctx(),
+																	state,
+																	&emoji,
+																	response.rect.shrink(4.0),
+																	egui::Rect::from_center_size(
+																		trigger.rect.center(),
+																		egui::Vec2::splat(18.0),
+																	),
+																	image.as_ref(),
+																	&colors,
+																);
 																used = Some(match emoji.id {
 																	Some(id) => Used::Custom(id),
 																	None => Used::Unicode(
@@ -2833,11 +2860,12 @@ fn cell(
 		// Dock-style magnify: the artwork springs up under the pointer and squeezes on press.
 		let grow = crate::motion::spring(
 			ui.ctx(),
+			crate::motion::Fx::Reactions,
 			response.id.with("grow"),
 			if hot { 1.0 } else { 0.0 },
 			0.26,
 		);
-		let press = crate::motion::press(ui, &response);
+		let press = crate::motion::press(ui, crate::motion::Fx::Reactions, &response);
 		let mark = crate::motion::paint_mark(ui);
 		let inner = rect.shrink(4.0);
 		match image {

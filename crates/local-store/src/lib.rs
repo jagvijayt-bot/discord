@@ -185,6 +185,47 @@ pub struct AppPreferences {
 	/// Switched-on built-in plugins (Settings > Plugins) by id. Absent in older preferences,
 	/// which then get the default set. At most 64 IDs.
 	pub built_in_plugins: Option<Vec<String>>,
+	/// Settings for the built-in Animations plugin (per-category switches and playback speed).
+	/// Absent in older preferences, which migrate with Animations switched on and defaults.
+	#[serde(default)]
+	pub animations: Option<AnimationPreferences>,
+}
+
+/// Persisted settings for the built-in Animations plugin.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct AnimationPreferences {
+	pub popups: bool,
+	pub highlights: bool,
+	pub messages: bool,
+	pub reactions: bool,
+	pub hover: bool,
+	pub pages: bool,
+	/// Playback speed percentage in `50..=200` (`50` = 0.5x, `100` = 1.0x, `200` = 2.0x).
+	pub speed_percent: u16,
+}
+
+impl Default for AnimationPreferences {
+	fn default() -> Self {
+		Self {
+			popups: true,
+			highlights: true,
+			messages: true,
+			reactions: true,
+			hover: true,
+			pages: true,
+			speed_percent: 100,
+		}
+	}
+}
+
+impl AnimationPreferences {
+	pub const MIN_SPEED_PERCENT: u16 = 50;
+	pub const MAX_SPEED_PERCENT: u16 = 200;
+
+	pub fn is_valid(self) -> bool {
+		(Self::MIN_SPEED_PERCENT..=Self::MAX_SPEED_PERCENT).contains(&self.speed_percent)
+	}
 }
 impl Default for AppPreferences {
 	fn default() -> Self {
@@ -241,6 +282,7 @@ impl Default for AppPreferences {
 			grouped_plugins: Vec::new(),
 			plugin_bar_left: false,
 			built_in_plugins: None,
+			animations: Some(AnimationPreferences::default()),
 		}
 	}
 }
@@ -269,6 +311,7 @@ impl AppPreferences {
 			&& self.built_in_plugins.as_ref().is_none_or(|ids| {
 				ids.len() <= 64 && ids.iter().all(|id| !id.is_empty() && id.len() <= 64)
 			})
+			&& self.animations.is_none_or(AnimationPreferences::is_valid)
 			&& self
 				.grouped_plugins
 				.iter()
@@ -2570,10 +2613,29 @@ mod tests {
 			grouped_plugins: vec!["synthetic-words".into()],
 			plugin_bar_left: true,
 			built_in_plugins: Some(vec!["silent-typing".into()]),
+			animations: Some(AnimationPreferences {
+				hover: false,
+				speed_percent: 150,
+				..Default::default()
+			}),
 			..Default::default()
 		};
 		store.save_app_preferences(&value).unwrap();
 		assert_eq!(store.app_preferences().unwrap(), value);
+		value.animations = Some(AnimationPreferences {
+			speed_percent: 250,
+			..Default::default()
+		});
+		assert!(store.save_app_preferences(&value).is_err());
+		value.animations = Some(AnimationPreferences {
+			speed_percent: 25,
+			..Default::default()
+		});
+		assert!(store.save_app_preferences(&value).is_err());
+		value.animations = Some(AnimationPreferences::default());
+		let legacy_anim: AppPreferences =
+			serde_json::from_str(r#"{"built_in_plugins":["fake-nitro"]}"#).unwrap();
+		assert!(legacy_anim.animations.is_none());
 		value.grouped_plugins = (0..65).map(|index| format!("plugin-{index}")).collect();
 		assert!(store.save_app_preferences(&value).is_err());
 		value.grouped_plugins = vec![String::new()];

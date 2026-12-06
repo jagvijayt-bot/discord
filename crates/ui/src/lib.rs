@@ -6,7 +6,9 @@ mod archives;
 mod audio;
 mod badges;
 mod forwarding;
-mod motion;
+pub mod motion;
+pub mod pill_tabs;
+pub mod ui_fx;
 mod role_names;
 pub use audio::{AudioCommand, AudioOrigin, AudioState, AudioUi};
 mod video;
@@ -50,8 +52,12 @@ mod extension_server_actions;
 mod extensions_ui;
 mod performance;
 mod server_info;
+pub mod spotify_island;
+pub use built_in_plugins::ANIMATIONS as BUILT_IN_ANIMATIONS;
 pub use built_in_plugins::MESSAGE_LOGGER as BUILT_IN_MESSAGE_LOGGER;
 pub use built_in_plugins::PERFORMANCE_OVERLAY as BUILT_IN_PERFORMANCE_OVERLAY;
+pub use built_in_plugins::SPOTIFY_ISLAND as BUILT_IN_SPOTIFY_ISLAND;
+pub use spotify_island::{SpotifyCommand, SpotifyState, SpotifyTrack};
 mod interface_tweaks;
 mod interface_ui;
 mod new_message;
@@ -350,7 +356,11 @@ pub struct MessagingUi {
 	plugin_tweaks: std::collections::BTreeSet<extensions::InterfaceTweak>,
 	/// Switched-on built-in plugins (Settings > Plugins), by id.
 	built_in_plugins: std::sync::Arc<std::collections::BTreeSet<String>>,
+	/// Settings for the built-in Animations plugin (category switches and playback speed).
+	pub animation_settings: motion::Settings,
 	performance: performance::Overlay,
+	/// Built-in Spotify Dynamic Island state and emitted media commands.
+	pub spotify: spotify_island::SpotifyState,
 	/// Started with `--safe-mode`: plugins, themes and built-in plugins stay off for this run.
 	pub safe_mode: bool,
 	/// The owner asked to restart into safe mode (`true`) or out of it (`false`).
@@ -820,7 +830,12 @@ fn composer_cap(
 	add_contents: impl FnOnce(&mut egui::Ui),
 ) -> egui::Rect {
 	// The reply or edit bar slides up out of the composer while it fades in.
-	let shown = motion::appear(ui.ctx(), egui::Id::unique("composer-cap"), 2.0);
+	let shown = motion::appear(
+		ui.ctx(),
+		motion::Fx::Messages,
+		egui::Id::unique("composer-cap"),
+		2.0,
+	);
 	let mark = motion::paint_mark(ui);
 	let rect = composer_cap_frame(ui, colors, |ui| {
 		if shown < 1.0 {
@@ -3062,7 +3077,12 @@ impl MessagingUi {
 				}
 				// Joining a call slides the voice panel open above the account card; leaving
 				// closes it with its last frame fading out.
-				motion::reveal(ui, egui::Id::unique("voice-panel"), in_call, |ui| {
+				motion::reveal(
+					ui,
+					motion::Fx::Popups,
+					egui::Id::unique("voice-panel"),
+					in_call,
+					|ui| {
 					if self.voice_stream_section(ui, state) {
 						divider(ui);
 					}
@@ -5226,7 +5246,13 @@ impl MessagingUi {
 			.memory(|memory| memory.focused())
 			.and_then(|id| ui.ctx().read_response(id))
 			.is_some_and(|response| composer_rect.contains_rect(response.rect));
-		let glow = motion::state(ui, egui::Id::unique("composer-focus"), focused, 1.6);
+		let glow = motion::state(
+			ui,
+			motion::Fx::Messages,
+			egui::Id::unique("composer-focus"),
+			focused,
+			1.6,
+		);
 		if glow > 0.0 {
 			let radius = if cap_top.is_some() {
 				egui::CornerRadius { nw: 0, ne: 0, sw: 12, se: 12 }
@@ -5771,6 +5797,12 @@ impl MessagingUi {
 			self.performance.record(started.elapsed());
 			self.performance.show(ui.ctx(), state);
 		}
+		if self.built_in_on(built_in_plugins::SPOTIFY_ISLAND) {
+			// The island is invisible unless the media bridge has a track, so the built-in
+			// plugin costs nothing while Spotify is closed.
+			self.spotify
+				.show(ui.ctx(), self.uses_native_title_bar(), None);
+		}
 		if self.safe_mode {
 			built_in_plugins::safe_mode_bar(ui.ctx(), &mut self.safe_mode_restart);
 		}
@@ -5804,6 +5836,11 @@ impl MessagingUi {
 		self.clear_inactive_composer_undo(ui.ctx(), state.generation, state.selected);
 		interface_tweaks::publish(ui.ctx(), &self.interface_tweaks);
 		built_in_plugins::publish(ui.ctx(), &self.built_in_plugins);
+		motion::publish(
+			ui.ctx(),
+			self.built_in_on(built_in_plugins::ANIMATIONS),
+			self.animation_settings,
+		);
 		rtl::scope(
 			ui.ctx(),
 			state.generation,
@@ -6026,6 +6063,40 @@ impl MessagingUi {
 				Ok(Some(command)) => commands.push(command),
 				Ok(None) => {}
 				Err(message) => state.status = message,
+			}
+		} else if let Some(code) = self
+			.timeline
+			.opening
+			.as_deref()
+			.and_then(markdown::discord_invite_code)
+		{
+			// Invite links open the in-app join card, wherever the link was clicked.
+			self.timeline.opening = None;
+			if let Some(command) = state.request_invite(code.clone()) {
+				commands.push(command);
+			}
+			self.join_server.open_with(state.generation, code);
+		} else if let Some(user) = self
+			.timeline
+			.opening
+			.as_deref()
+			.and_then(markdown::discord_user_link)
+		{
+			// User links open the profile popout when the person is already known here;
+			// otherwise the link stays pending and falls through to the browser.
+			let known = state
+				.known_profile(user)
+				.map(|profile| profile.user.clone())
+				.or_else(|| {
+					state.selected.and_then(|channel| {
+						crate::mentions::known_users(state, channel)
+							.into_iter()
+							.find(|known| known.id == user)
+					})
+				});
+			if let Some(user) = known {
+				self.timeline.opening = None;
+				self.profile.open_full(user);
 			}
 		}
 		let truncated = self.timeline.truncated_translation.is_some()
@@ -6726,6 +6797,11 @@ impl MessagingUi {
 		message_fill: Option<(egui::layers::ShapeIdx, f32)>,
 	) {
 		let ctx = ui.ctx().clone();
+		// The Apps context menus need the shared guild (or bot-DM) command index; fetch it when
+		// the conversation opens and refresh it after the catalog TTL. Repeated calls dedupe.
+		if let Some(command) = state.request_application_commands(channel, false) {
+			commands.push(command);
+		}
 		let colors = design::palette(ui);
 		let background = design::window_palette(ui);
 		let message_surface =
@@ -6821,6 +6897,7 @@ impl MessagingUi {
 				});
 				let arrived = motion::destination(
 					ui,
+					motion::Fx::Pages,
 					egui::Id::unique("conversation-motion"),
 					egui::Id::unique(channel),
 					2.4,
@@ -6890,6 +6967,12 @@ impl MessagingUi {
 				);
 				if let Some(style) = normal_style {
 					ui.set_style(style);
+				}
+				if let Some((command, message)) = self.timeline.message_app_request.take() {
+					match state.prepare_message_command(command, message) {
+						Ok(command) => commands.push(command),
+						Err(reason) => state.status = reason,
+					}
 				}
 				if let Some((id, action)) = self.timeline.poll_action.take()
 					&& let Some(command) = state.prepare_poll(Some(id), action)
@@ -7464,25 +7547,24 @@ impl MessagingUi {
 		}
 		if let Some((channel, message)) = self.deleting {
 			let allowed = state.can_delete(channel, message);
-			let conversation = state
-				.channel(channel)
-				.map_or("this conversation", |c| c.name.as_str());
+			let conversation = state.channel(channel).map_or_else(
+				|| crate::i18n::translate("dialog-module-this-conversation"),
+				|channel| channel.name.clone(),
+			);
 			let mut confirm = dialog::Confirm::new(
 				"delete-message",
-				"Delete message?",
-				format!(
-					"This permanently removes the selected message from {conversation} for everyone."
+				"lib-delete-message-title",
+				crate::i18n::translate_args(
+					"lib-delete-message-body",
+					&[("conversation", conversation.as_str())],
 				),
 			)
 			.danger()
-			.confirm_label("Delete")
-			.cancel_label("Keep Message")
+			.confirm_label("dialog-module-delete")
+			.cancel_label("lib-delete-message-keep")
 			.enabled(allowed);
 			if !allowed {
-				confirm = confirm.note(
-					dialog::Level::Warning,
-					"Deleting this message is unavailable.",
-				);
+				confirm = confirm.note(dialog::Level::Warning, "lib-delete-message-unavailable");
 			}
 			match confirm.show(&ctx) {
 				Some(dialog::Choice::Confirmed) => {

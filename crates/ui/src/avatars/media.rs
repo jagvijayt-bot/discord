@@ -1480,6 +1480,7 @@ impl Avatars {
 				// replacing it in one frame.
 				let shown = crate::motion::since_seen(
 					ui.ctx(),
+					crate::motion::Fx::Messages,
 					egui::Id::unique(("media-shown", texture.id())),
 					2.0,
 				);

@@ -16,8 +16,10 @@ use model::{GpuPreference, GraphicsApi};
 pub fn setup(
 	preference: GpuPreference,
 	api: GraphicsApi,
-	_transparency: bool,
+	transparency: bool,
 ) -> eframe::egui_wgpu::WgpuSetupCreateNew {
+	#[cfg(not(target_os = "windows"))]
+	let _ = transparency;
 	let mut setup = eframe::egui_wgpu::WgpuSetupCreateNew::without_display_handle();
 	let environment = wgpu::Backends::from_env();
 	let (backends, preferred) =
@@ -30,8 +32,12 @@ pub fn setup(
 	}
 	setup.instance_descriptor.backends = backends;
 	#[cfg(target_os = "windows")]
-	if _transparency && wgpu::Dx12SwapchainKind::from_env().is_none() {
+	if (transparency || platform::window_effects::supports_system_backdrop())
+		&& wgpu::Dx12SwapchainKind::from_env().is_none()
+	{
 		// Only DirectComposition swapchains carry alpha to the Windows desktop.
+		// Keeping DirectComposition available on Windows 11 22H2+ allows Liquid Glass
+		// to toggle live without restarting; while glass is off the surface stays opaque.
 		setup
 			.instance_descriptor
 			.backend_options

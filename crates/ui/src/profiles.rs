@@ -4987,8 +4987,21 @@ fn card_view(
 	};
 	let rect = if full {
 		let id = egui::Id::unique("user-profile-full");
+		let pop = crate::ui_fx::pop_in(
+			ui.ctx(),
+			crate::motion::Fx::Popups,
+			id.with("pop-in"),
+			0.96,
+			6.0,
+		);
+		let scrim = crate::ui_fx::scrim(
+			ui.ctx(),
+			crate::motion::Fx::Popups,
+			id.with("scrim"),
+			crate::dialog::backdrop(ui.ctx()),
+		);
 		let modal = egui::Modal::new(id)
-			.backdrop_color(crate::dialog::backdrop(ui.ctx()))
+			.backdrop_color(scrim)
 			.frame(
 				egui::Frame::new()
 					.fill(colors.sidebar)
@@ -4996,6 +5009,11 @@ fn card_view(
 					.inner_margin(24),
 			)
 			.show(ui.ctx(), |ui| {
+				let mark = crate::motion::paint_mark(ui);
+				let previous_opacity = ui.opacity();
+				if pop.opacity < 1.0 {
+					ui.multiply_opacity(pop.opacity);
+				}
 				ui.set_width(full_width - 48.0);
 				let origin = ui.cursor().min;
 				let close_rect = Rect::from_min_size(
@@ -5069,6 +5087,8 @@ fn card_view(
 							);
 						}
 					});
+				ui.set_opacity(previous_opacity);
+				crate::ui_fx::paint_pop(ui, mark, ui.min_rect().center(), pop);
 			});
 		// A centred modal positions itself from the previous pass's size; settle before showing.
 		let size = modal.response.rect.size();
@@ -5129,7 +5149,24 @@ fn card_view(
 			.fixed_pos(pos2(x, (anchor.y - 40.0).max(bounds.top())))
 			.constrain_to(bounds)
 			.interactable(true)
-			.show(ui.ctx(), |ui| card(ui, avatars))
+			.show(ui.ctx(), |ui| {
+				let pop = crate::ui_fx::pop_in(
+					ui.ctx(),
+					crate::motion::Fx::Popups,
+					egui::Id::unique("user-profile-popout-pop"),
+					0.96,
+					6.0,
+				);
+				let mark = crate::motion::paint_mark(ui);
+				let previous_opacity = ui.opacity();
+				if pop.opacity < 1.0 {
+					ui.multiply_opacity(pop.opacity);
+				}
+				let inner = card(ui, avatars);
+				ui.set_opacity(previous_opacity);
+				crate::ui_fx::paint_pop(ui, mark, ui.min_rect().center(), pop);
+				inner
+			})
 			.response
 			.rect
 	};

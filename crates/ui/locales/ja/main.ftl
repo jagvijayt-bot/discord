@@ -3897,6 +3897,8 @@ timeline-deleted-message-actions-toggle-deleted-highlight = 削除されたハ�
 # Context: loading_messages
 timeline-loading-messages-loading-messages = メッセージをロードしています
 # Context: message_actions
+timeline-message-actions-apps = アプリ
+# Context: message_actions
 timeline-message-actions-copy = コピー
 # Context: message_actions
 timeline-message-actions-copy-message-id = メッセージIDをコピー
@@ -4075,6 +4077,8 @@ updates-update-log = 更新履歴
 updates-update-settings-update-checks-are-disabled-in-debug-builds = デバッグ ビルドでは更新チェックが無効になります。
 
 ## crates/ui/src/user_menu.rs
+# Context: contents
+user-menu-apps = アプリ
 # Context: contents
 user-menu-contents-add-friend-nickname = フレンドのニックネームを追加
 # Context: contents
@@ -4725,7 +4729,7 @@ app-menu-bring-all-to-front = すべてを手前に移動
 # Context: macos_menu_bar
 app-menu-help = ヘルプ
 # Context: macos_menu_bar
-app-menu-github = GitHubのSerein
+app-menu-github = GitHubのMelon Discord
 # Context: macos_menu_bar
 app-menu-report-issue = 問題を報告…
 
@@ -5382,3 +5386,20 @@ native-login-about-risk = Melon Discordのような非公式クライアント�
 native-login-about-storage = メッセージや下書きはこのデバイスにキャッシュされます。ログイン情報はOSの資格情報ストアに保存されます。
 native-login-web-detail = Discordのログインページを一時ウィンドウで開きます。セキュリティキーやパスキーを利用する場合に必要です。
 native-login-web-open = Discordのログインページを開く
+
+
+## Melon UI copy
+server-invite-dialog-invite-link-settings = 招待リンクの設定
+server-invite-dialog-invite-friends = { $name } に友達を招待
+pending-upload-strip-uploading-one = { $name } をアップロード中
+pending-upload-strip-uploading-count = { $count } 個のファイルをアップロード中
+pending-upload-strip-progress = { $sent } / { $total } · { $percent }%
+pending-upload-strip-sending-message = メッセージを送信中…
+pending-upload-strip-preparing-upload-size = アップロードを準備中 · { $size }
+pending-upload-strip-preparing-upload = アップロードを準備中…
+
+lib-delete-message-title = メッセージを削除しますか？
+lib-delete-message-body = 選択したメッセージを { $conversation } から全員に対して完全に削除します。
+lib-delete-message-unavailable = このメッセージは削除できません。
+lib-delete-message-keep = メッセージを保持
+dialog-module-this-conversation = この会話

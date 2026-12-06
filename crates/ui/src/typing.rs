@@ -161,7 +161,11 @@ pub(super) fn overlay(
 	let exit = if still {
 		0.0
 	} else {
-		f64::from(ui.style().animation_time * 1.6)
+		f64::from(crate::motion::scaled_time(
+			ui.ctx(),
+			crate::motion::Fx::Messages,
+			1.6,
+		))
 	};
 	let (segments, fade) = match segments(state, channel, now) {
 		Some(segments) => {
@@ -187,7 +191,7 @@ pub(super) fn overlay(
 	let shown = if still {
 		1.0
 	} else {
-		crate::motion::appear(ui.ctx(), memory.with("appear"), 2.0)
+		crate::motion::appear(ui.ctx(), crate::motion::Fx::Messages, memory.with("appear"), 2.0)
 	};
 	let mark = crate::motion::paint_mark(ui);
 
@@ -205,20 +209,25 @@ pub(super) fn overlay(
 		&& !crate::interface_tweaks::on(
 			ui.ctx(),
 			extensions::InterfaceTweak::StaticTypingIndicator,
-		);
+		)
+		&& crate::motion::on(ui.ctx(), crate::motion::Fx::Messages);
 	let dots_left = rect.left() + DOT_RADIUS + 2.0;
 	for index in 0..3 {
-		let phase = (time / DOT_PERIOD - f64::from(index) * 0.18).fract();
-		let pulse = if animate {
-			(0.5 - 0.5 * (phase * std::f64::consts::TAU).cos()) as f32
+		// A travelling wave: each dot lags the one before, lifting and brightening as it
+		// peaks, instead of three dots pulsing in lockstep.
+		let pose = if animate {
+			crate::ui_fx::wave(time, index, DOT_PERIOD, 0.18, 2.2)
 		} else {
-			0.5
+			crate::ui_fx::Wave::STILL
 		};
-		let center = egui::pos2(dots_left + index as f32 * DOT_STEP, rect.center().y);
+		let center = egui::pos2(
+			dots_left + index as f32 * DOT_STEP,
+			rect.center().y - pose.lift,
+		);
 		painter.circle_filled(
 			center,
-			DOT_RADIUS - 0.5 + pulse * 0.6,
-			colors.muted.gamma_multiply(0.35 + 0.65 * pulse),
+			DOT_RADIUS * pose.scale,
+			colors.muted.gamma_multiply(pose.opacity),
 		);
 	}
 	let text_left = dots_left + 2.0 * DOT_STEP + DOT_RADIUS + 8.0;
@@ -272,7 +281,7 @@ pub(super) fn overlay(
 	if let Some(deadline) = state.typing_deadline(now) {
 		// Keep the dots moving until the earliest deadline, then go idle without repaints.
 		// Unfocused, only the expiry itself is worth a frame; the dots hold still until then.
-		let frame = std::time::Duration::from_millis(80);
+		let frame = std::time::Duration::from_millis(33);
 		let delay = deadline.saturating_duration_since(now);
 		ui.ctx()
 			.request_repaint_after(if animate { delay.min(frame) } else { delay });

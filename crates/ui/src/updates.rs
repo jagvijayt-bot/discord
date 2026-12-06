@@ -17,6 +17,7 @@ pub struct Updates {
 	pub status: String,
 	pub busy: bool,
 	pub available: bool,
+	pub available_version: Option<String>,
 	pub ready: bool,
 	pub supported: bool,
 	pub flatpak: bool,
@@ -42,6 +43,7 @@ impl Default for Updates {
 			status: "Updates have not been checked yet.".into(),
 			busy: false,
 			available: false,
+			available_version: None,
 			ready: false,
 			supported: false,
 			flatpak: false,
@@ -383,14 +385,23 @@ impl MessagingUi {
 					// Reserve the action's width before laying out the status beside it.
 					ui.vertical(|ui| {
 						ui.spacing_mut().item_spacing.y = 2.0;
-						ui.label(
-							design::semibold(
-								ui,
-								format!("Melon Discord {}", self.build.version),
-								17.0,
-							)
-							.color(colors.text_strong),
-						);
+						ui.horizontal(|ui| {
+							ui.spacing_mut().item_spacing.x = 8.0;
+							ui.label(
+								design::semibold(
+									ui,
+									format!("Melon Discord {}", self.build.version),
+									17.0,
+								)
+								.color(colors.text_strong),
+							);
+							if let Some(version) = self.updates.available_version.as_deref() {
+								ui.label(
+									design::medium(ui, format!("→ {version}"), 13.0)
+										.color(colors.accent),
+								);
+							}
+						});
 						ui.add(
 							egui::Label::new(
 								egui::RichText::new(&self.updates.status)

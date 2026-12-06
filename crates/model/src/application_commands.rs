@@ -28,6 +28,7 @@ pub struct Command {
 	#[serde(rename = "type", default = "chat_input")]
 	pub kind: u8,
 	pub name: String,
+	#[serde(default)]
 	pub description: String,
 	#[serde(default, skip_serializing_if = "Vec::is_empty")]
 	pub options: Vec<CommandOption>,
@@ -151,6 +152,8 @@ pub struct Argument {
 pub struct Invocation {
 	pub command: Command,
 	pub options: Vec<Argument>,
+	/// The message or user a context-menu command targets; `None` for chat input.
+	pub target: Option<Id>,
 }
 
 fn name(value: &str) -> bool {
@@ -431,9 +434,16 @@ impl Command {
 			&& self.version.0 != 0
 			&& self.application_id.0 != 0
 			&& self.guild_id.is_none_or(|id| id.0 != 0)
-			&& self.kind == 1
+			&& matches!(self.kind, 1..=3)
 			&& name(&self.name)
-			&& description(&self.description)
+			&& (if self.kind == 1 {
+				description(&self.description)
+			} else {
+				// USER and MESSAGE commands carry an empty description.
+				self.description.is_empty() || description(&self.description)
+			})
+			// Context-menu commands never take options.
+			&& (self.kind == 1 || self.options.is_empty())
 			&& self.application_name.len() <= 400
 			&& !self.application_name.chars().any(char::is_control)
 			&& self
@@ -517,6 +527,7 @@ impl Command {
 		let invocation = Invocation {
 			command: self.clone(),
 			options,
+			target: None,
 		};
 		if !invocation.valid() {
 			return Err("Command submission exceeds its limits");
@@ -564,6 +575,13 @@ impl Argument {
 impl Invocation {
 	pub fn valid(&self) -> bool {
 		self.command.valid()
+			&& (match self.command.kind {
+				1 => self.target.is_none(),
+				2 | 3 => {
+					self.target.is_some_and(|id| id.0 != 0) && self.options.is_empty()
+				}
+				_ => false,
+			})
 			&& arguments_valid(&self.command.options, &self.options)
 			&& self.command.wire_bytes()
 				+ self.options.iter().map(Argument::wire_bytes).sum::<usize>()

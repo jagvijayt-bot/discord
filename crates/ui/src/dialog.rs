@@ -40,9 +40,22 @@ pub enum Tone {
 /// the footer can run the full width.
 pub fn frame(ctx: &egui::Context) -> egui::Frame {
 	let colors = design::palette_for(ctx);
+	let glass = design::liquid_glass();
+	let dark = ctx.theme() == egui::Theme::Dark;
 	egui::Frame::new()
-		.fill(colors.chat.to_opaque())
-		.stroke(Stroke::new(1.0, colors.border))
+		.fill(if glass {
+			design::glass_overlay_fill(dark, colors.chat, 206, 222)
+		} else {
+			colors.chat.to_opaque()
+		})
+		.stroke(Stroke::new(
+			1.0,
+			if glass {
+				design::glass_border(dark)
+			} else {
+				colors.border
+			},
+		))
 		.corner_radius(RADIUS)
 		.shadow(ctx.style_of(ctx.theme()).visuals.window_shadow)
 		.inner_margin(0)
@@ -51,7 +64,7 @@ pub fn frame(ctx: &egui::Context) -> egui::Frame {
 /// Backdrop that dims the app behind a dialog.
 pub fn backdrop(ctx: &egui::Context) -> Color32 {
 	let _ = ctx;
-	Color32::from_black_alpha(150)
+	Color32::from_black_alpha(if design::liquid_glass() { 105 } else { 150 })
 }
 
 /// A modal dialog with the shared header, body and footer chrome.
@@ -139,10 +152,24 @@ impl Dialog {
 		let width = width.min(available.x - 32.0).max(200.0);
 		let mut close = false;
 		let mut toolbar = toolbar;
+		// The scrim fades in and the dialog body pops in; egui's layer motion adds the
+		// spring scale of the whole surface, so this stays paint-only and input-safe.
+		let pop = crate::ui_fx::pop_in(ctx, crate::motion::Fx::Popups, id.with("pop-in"), 0.96, 6.0);
+		let scrim = crate::ui_fx::scrim(
+			ctx,
+			crate::motion::Fx::Popups,
+			id.with("scrim"),
+			backdrop(ctx),
+		);
 		let modal = egui::Modal::new(id)
-			.backdrop_color(backdrop(ctx))
+			.backdrop_color(scrim)
 			.frame(frame(ctx))
 			.show(ctx, |ui| {
+				let mark = crate::motion::paint_mark(ui);
+				let previous_opacity = ui.opacity();
+				if pop.opacity < 1.0 {
+					ui.multiply_opacity(pop.opacity);
+				}
 				ui.set_width(width);
 				ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
 				ui.spacing_mut().item_spacing.y = 8.0;
@@ -160,6 +187,8 @@ impl Dialog {
 				if !body.footer_drawn {
 					body.ui.add_space(PAD);
 				}
+				ui.set_opacity(previous_opacity);
+				crate::ui_fx::paint_pop(ui, mark, ui.min_rect().center(), pop);
 				inner
 			});
 		// A centred modal positions itself from the previous pass's size, so the first pass
@@ -234,10 +263,23 @@ impl Body<'_> {
 	pub fn footer<R>(&mut self, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
 		self.footer_drawn = true;
 		let colors = design::palette(self.ui);
+		let glass = design::liquid_glass();
+		let dark = self.ui.visuals().dark_mode;
 		self.ui.add_space(PAD - 8.0);
 		egui::Frame::new()
-			.fill(colors.sidebar.to_opaque())
-			.stroke(Stroke::new(1.0, colors.border))
+			.fill(if glass {
+				design::glass_overlay_fill(dark, colors.sidebar, 192, 210)
+			} else {
+				colors.sidebar.to_opaque()
+			})
+			.stroke(Stroke::new(
+				1.0,
+				if glass {
+					design::glass_border(dark)
+				} else {
+					colors.border
+				},
+			))
 			.corner_radius(egui::CornerRadius {
 				nw: 0,
 				ne: 0,
@@ -316,10 +358,22 @@ impl SettingsShell {
 		let height = (size.y - 32.0).max(220.0);
 		let wide = width >= 720.0;
 		let mut close = false;
+		let pop = crate::ui_fx::pop_in(ctx, crate::motion::Fx::Popups, id.with("pop-in"), 0.96, 6.0);
+		let scrim = crate::ui_fx::scrim(
+			ctx,
+			crate::motion::Fx::Popups,
+			id.with("scrim"),
+			backdrop(ctx),
+		);
 		let modal = egui::Modal::new(id)
-			.backdrop_color(backdrop(ctx))
+			.backdrop_color(scrim)
 			.frame(frame(ctx))
 			.show(ctx, |ui| {
+				let mark = crate::motion::paint_mark(ui);
+				let previous_opacity = ui.opacity();
+				if pop.opacity < 1.0 {
+					ui.multiply_opacity(pop.opacity);
+				}
 				ui.set_width(width);
 				ui.set_height(height);
 				ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
@@ -331,7 +385,16 @@ impl SettingsShell {
 						.show_separator_line(false)
 						.frame(
 							egui::Frame::new()
-								.fill(colors.sidebar.to_opaque())
+								.fill(if design::liquid_glass() {
+									design::glass_overlay_fill(
+										ctx.theme() == egui::Theme::Dark,
+										colors.sidebar,
+										188,
+										206,
+									)
+								} else {
+									colors.sidebar.to_opaque()
+								})
 								.corner_radius(egui::CornerRadius {
 									nw: RADIUS,
 									sw: RADIUS,
@@ -392,6 +455,8 @@ impl SettingsShell {
 						}
 						add(ui, ShellRegion::Body);
 					});
+				ui.set_opacity(previous_opacity);
+				crate::ui_fx::paint_pop(ui, mark, ui.min_rect().center(), pop);
 			});
 		close || modal.should_close()
 	}
@@ -400,9 +465,22 @@ impl SettingsShell {
 /// Floating card around one unsaved-changes bar inside a [`SettingsShell`].
 pub fn save_bar_frame(ctx: &egui::Context) -> egui::Frame {
 	let colors = design::palette_for(ctx);
+	let glass = design::liquid_glass();
+	let dark = ctx.theme() == egui::Theme::Dark;
 	egui::Frame::new()
-		.fill(colors.base.to_opaque())
-		.stroke(Stroke::new(1.0, colors.border))
+		.fill(if glass {
+			design::glass_overlay_fill(dark, colors.base, 206, 222)
+		} else {
+			colors.base.to_opaque()
+		})
+		.stroke(Stroke::new(
+			1.0,
+			if glass {
+				design::glass_border(dark)
+			} else {
+				colors.border
+			},
+		))
 		.corner_radius(10)
 		.shadow(ctx.style_of(ctx.theme()).visuals.window_shadow)
 		.inner_margin(egui::Margin::symmetric(14, 12))
@@ -444,7 +522,14 @@ pub fn settings_page<R>(
 /// page of a freshly opened layer appears immediately. Follows `animation_time`, so a zero
 /// animation time disables the motion.
 pub fn page_fade(ui: &mut egui::Ui, page: egui::Id) -> f32 {
-	crate::motion::destination(ui, egui::Id::unique("settings-page-fade"), page, 2.2, 0.35)
+	crate::motion::destination(
+		ui,
+		crate::motion::Fx::Pages,
+		egui::Id::unique("settings-page-fade"),
+		page,
+		2.2,
+		0.35,
+	)
 }
 
 /// Destructive entry at the bottom of a settings sidebar, such as "Delete Server".

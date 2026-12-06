@@ -12,8 +12,17 @@ use std::{
 };
 const MAX_FILES: usize = 8192;
 const MAX_UNPACKED: u64 = 1024 * 1024 * 1024;
+const WINDOWS_EXE: &str = "Melon Discord.exe";
+const MAC_APP_BUNDLE: &str = "Melon Discord.app";
+const UPDATE_LOCK_FILE: &str = ".melon-update.lock";
+const UPDATE_STAGE_PREFIX: &str = ".melon-update-";
+const UPDATE_OWNER_MARKER: &[u8] = b"melon-updater-v1";
 const WINDOWS_FILES: &[&str] = &[
-	"serein.exe",
+	WINDOWS_EXE,
+	"WebView2Loader.dll",
+	"libstdc++-6.dll",
+	"libgcc_s_seh-1.dll",
+	"libwinpthread-1.dll",
 	"README.md",
 	"LICENSE-MIT",
 	"LICENSE-APACHE",
@@ -73,7 +82,7 @@ pub(super) fn linux_package_manager_update_command() -> Option<&'static str> {
 			|| id_like.contains("fedora")
 			|| id_like.contains("rhel")
 		{
-			return Some("sudo dnf upgrade serein");
+			return Some("sudo dnf upgrade melon-discord");
 		}
 		if id == "ubuntu"
 			|| id == "debian"
@@ -82,23 +91,23 @@ pub(super) fn linux_package_manager_update_command() -> Option<&'static str> {
 			|| id_like.contains("debian")
 			|| id_like.contains("ubuntu")
 		{
-			return Some("sudo apt update && sudo apt install --only-upgrade serein");
+			return Some("sudo apt update && sudo apt install --only-upgrade melon-discord");
 		}
 		if id == "arch" || id == "manjaro" || id == "endeavouros" || id_like.contains("arch") {
-			return Some("sudo pacman -Syu serein");
+			return Some("sudo pacman -Syu melon-discord");
 		}
 		if id.contains("suse") || id_like.contains("suse") {
-			return Some("sudo zypper update serein");
+			return Some("sudo zypper update melon-discord");
 		}
 	}
 	if Path::new("/usr/bin/dnf").is_file() {
-		Some("sudo dnf upgrade serein")
+		Some("sudo dnf upgrade melon-discord")
 	} else if Path::new("/usr/bin/apt").is_file() {
-		Some("sudo apt update && sudo apt install --only-upgrade serein")
+		Some("sudo apt update && sudo apt install --only-upgrade melon-discord")
 	} else if Path::new("/usr/bin/pacman").is_file() {
-		Some("sudo pacman -Syu serein")
+		Some("sudo pacman -Syu melon-discord")
 	} else if Path::new("/usr/bin/zypper").is_file() {
-		Some("sudo zypper update serein")
+		Some("sudo zypper update melon-discord")
 	} else {
 		None
 	}
@@ -144,16 +153,19 @@ fn installation() -> Result<PathBuf, String> {
 				);
 			}
 			return Err(
-				"Use your package manager to update Serein, or run a release AppImage.".into(),
+				"Use your package manager to update Melon Discord, or run a release AppImage."
+					.into(),
 			);
 		}
 		let appdir = PathBuf::from(std::env::var_os("APPDIR").ok_or("Missing AppImage mount.")?);
-		if fs::canonicalize(appdir.join("usr/bin/serein"))
-			.ok()
-			.as_ref()
-			!= Some(&exe)
-		{
-			return Err("Run Serein from its AppImage to install updates.".into());
+		let matches_bin = [
+			appdir.join("usr/bin/melon-discord"),
+			appdir.join("usr/bin/serein"),
+		]
+		.into_iter()
+		.any(|candidate| fs::canonicalize(candidate).ok().as_ref() == Some(&exe));
+		if !matches_bin {
+			return Err("Run Melon Discord from its AppImage to install updates.".into());
 		}
 		let image = PathBuf::from(std::env::var_os("APPIMAGE").ok_or("Missing AppImage path.")?);
 		let image = fs::canonicalize(image).map_err(|_| "Cannot locate the installed AppImage.")?;
@@ -179,7 +191,7 @@ fn installation() -> Result<PathBuf, String> {
 			.parent()
 			.and_then(Path::parent)
 			.and_then(Path::parent)
-			.ok_or("Run the installed Serein.app to install updates.")?;
+			.ok_or("Run the installed Melon Discord.app to install updates.")?;
 		if exe.file_name().is_none_or(|name| name != "serein")
 			|| exe
 				.parent()
@@ -187,11 +199,12 @@ fn installation() -> Result<PathBuf, String> {
 				.is_none_or(|name| name != "MacOS")
 			|| app.extension().is_none_or(|extension| extension != "app")
 		{
-			return Err("Run the installed Serein.app to install updates; source builds cannot replace themselves.".into());
+			return Err("Run the installed Melon Discord.app to install updates; source builds cannot replace themselves.".into());
 		}
 		if app.starts_with("/Volumes") || app.to_string_lossy().contains("/AppTranslocation/") {
 			return Err(
-				"Move Serein to Applications or another writable folder before updating.".into(),
+				"Move Melon Discord to Applications or another writable folder before updating."
+					.into(),
 			);
 		}
 		Ok(app.to_owned())
@@ -199,15 +212,17 @@ fn installation() -> Result<PathBuf, String> {
 		let root = exe
 			.parent()
 			.ok_or("Cannot locate the installed application folder.")?;
-		if exe.file_name().is_none_or(|name| name != "serein.exe")
+		if exe
+			.file_name()
+			.and_then(|name| name.to_str())
+			.is_none_or(|name| !name.eq_ignore_ascii_case(WINDOWS_EXE))
 			|| !root.join("THIRD_PARTY_NOTICES.md").is_file()
-			|| !root.join("licenses").is_dir()
 		{
-			return Err("Run Serein from an extracted release package to install updates; source builds cannot replace themselves.".into());
+			return Err("Run Melon Discord from an installed or extracted release package to install updates; source builds cannot replace themselves.".into());
 		}
 		Ok(root.to_owned())
 	} else {
-		Err("Use your package manager to update Serein on Linux.".into())
+		Err("Use your package manager to update Melon Discord on Linux.".into())
 	}
 }
 
@@ -220,7 +235,7 @@ pub(super) fn create_stage() -> Result<Staged, String> {
 	} else {
 		installation.as_path()
 	};
-	let lock_path = parent.join(".serein-update.lock");
+	let lock_path = parent.join(UPDATE_LOCK_FILE);
 	if fs::symlink_metadata(&lock_path).is_ok_and(|metadata| !metadata.is_file()) {
 		return Err("Unexpected update lock file.".into());
 	}
@@ -232,7 +247,7 @@ pub(super) fn create_stage() -> Result<Staged, String> {
 		.open(&lock_path)
 		.map_err(|_| "The installation folder is not writable.".to_owned())?;
 	lock.try_lock()
-		.map_err(|_| "Another Serein instance is preparing update storage.".to_owned())?;
+		.map_err(|_| "Another Melon Discord instance is preparing update storage.".to_owned())?;
 	// One bounded staging directory per installation; discard leftovers only after their owner exits.
 	let mut count = 0;
 	for entry in
@@ -240,13 +255,13 @@ pub(super) fn create_stage() -> Result<Staged, String> {
 	{
 		count += 1;
 		if count > 16_384 {
-			return Err("The installation folder contains too many entries. Move Serein into its own folder.".into());
+			return Err("The installation folder contains too many entries. Move Melon Discord into its own folder.".into());
 		}
 		let entry = entry.map_err(|_| "Cannot inspect update storage.".to_owned())?;
 		let name = entry.file_name();
 		let name = name.to_string_lossy();
 		let Some(pid) = name
-			.strip_prefix(".serein-update-")
+			.strip_prefix(UPDATE_STAGE_PREFIX)
 			.and_then(|pid| pid.parse::<u32>().ok())
 			.filter(|pid| *pid > 0)
 		else {
@@ -266,10 +281,11 @@ pub(super) fn create_stage() -> Result<Staged, String> {
 			.is_some_and(process_alive);
 		if helper_alive || (pid != std::process::id() && process_alive(pid)) {
 			return Err(
-				"Another Serein instance is preparing an update. Close it and try again.".into(),
+				"Another Melon Discord instance is preparing an update. Close it and try again."
+					.into(),
 			);
 		}
-		if fs::read(entry.path().join("owner")).ok().as_deref() != Some(b"serein-updater-v1") {
+		if fs::read(entry.path().join("owner")).ok().as_deref() != Some(UPDATE_OWNER_MARKER) {
 			return Err(
 				"An unrecognized directory occupies update storage; move it before trying again."
 					.into(),
@@ -294,7 +310,7 @@ pub(super) fn create_stage() -> Result<Staged, String> {
 			);
 		}
 	}
-	let directory = parent.join(format!(".serein-update-{}", std::process::id()));
+	let directory = parent.join(format!("{UPDATE_STAGE_PREFIX}{}", std::process::id()));
 	let builder = fs::DirBuilder::new();
 	#[cfg(unix)]
 	let mut builder = builder;
@@ -303,8 +319,8 @@ pub(super) fn create_stage() -> Result<Staged, String> {
 		use std::os::unix::fs::DirBuilderExt;
 		builder.mode(0o700);
 	}
-	builder.create(&directory).map_err(|_| "The installation folder is not writable. Move Serein to a writable folder and try again.".to_owned())?;
-	fs::write(directory.join("owner"), b"serein-updater-v1")
+	builder.create(&directory).map_err(|_| "The installation folder is not writable. Move Melon Discord to a writable folder and try again.".to_owned())?;
+	fs::write(directory.join("owner"), UPDATE_OWNER_MARKER)
 		.map_err(|_| "Cannot mark update storage ownership.".to_owned())?;
 	Ok(Staged {
 		directory,
@@ -387,7 +403,7 @@ pub(super) fn cleanup(directory: &Path) {
 		Err(_) => return,
 	}
 	if fs::remove_dir(directory).is_err() {
-		let _ = fs::write(owner, b"serein-updater-v1");
+		let _ = fs::write(owner, UPDATE_OWNER_MARKER);
 	}
 }
 
@@ -652,7 +668,7 @@ pub(super) fn unpack(
 			.and_then(|p| p.as_os_str().to_str())
 			.ok_or("Invalid package path.")?;
 		if cfg!(target_os = "macos") {
-			if top != "Serein.app" && !WINDOWS_FILES.contains(&top) {
+			if top != MAC_APP_BUNDLE && !WINDOWS_FILES.contains(&top) {
 				return Err("The update contains unexpected package content.".into());
 			}
 		} else if !WINDOWS_FILES.contains(&top) {
@@ -720,15 +736,12 @@ pub(super) fn unpack(
 		}
 	}
 	if cfg!(target_os = "macos") {
-		if !destination
-			.join("Serein.app/Contents/MacOS/serein")
-			.is_file()
-		{
-			return Err("The update does not contain Serein.app.".into());
+		let app = destination.join(MAC_APP_BUNDLE);
+		if !app.join("Contents/MacOS/serein").is_file() {
+			return Err("The update does not contain Melon Discord.app.".into());
 		}
-		verify_mac(&destination.join("Serein.app"), installed)?;
-	} else if !destination.join("serein.exe").is_file()
-		|| !destination.join("licenses").is_dir()
+		verify_mac(&app, installed)?;
+	} else if !destination.join(WINDOWS_EXE).is_file()
 		|| !destination.join("THIRD_PARTY_NOTICES.md").is_file()
 	{
 		return Err("The update is missing its executable or bundled notices.".into());
@@ -765,7 +778,9 @@ fn verify_mac(candidate: &Path, installed: &Path) -> Result<(), String> {
 			.lines()
 			.find_map(|line| line.strip_prefix("TeamIdentifier="))
 			.filter(|team| team.len() == 10 && team.bytes().all(|b| b.is_ascii_alphanumeric()))
-			.ok_or("In-app installation requires a Developer ID signed release of Serein.")?;
+			.ok_or(
+				"In-app installation requires a Developer ID signed release of Melon Discord.",
+			)?;
 		let identifier = text
 			.lines()
 			.find_map(|line| line.strip_prefix("Identifier="))
@@ -775,7 +790,7 @@ fn verify_mac(candidate: &Path, installed: &Path) -> Result<(), String> {
 	let old = identity(installed)?;
 	let new = identity(candidate)?;
 	if old != new || new.1 != "shop.melondev.melondiscord" {
-		return Err("The update was not signed by this Serein publisher.".into());
+		return Err("The update was not signed by this Melon Discord publisher.".into());
 	}
 	let status = Command::new("/usr/sbin/spctl")
 		.args(["--assess", "--type", "execute"])
@@ -819,7 +834,10 @@ pub(super) fn prepare_restart(
 	let _ = version;
 	#[cfg(target_os = "macos")]
 	let mut child = {
-		verify_mac(&directory.join("package/Serein.app"), installation)?;
+		verify_mac(
+			&directory.join("package").join(MAC_APP_BUNDLE),
+			installation,
+		)?;
 		let script = directory.join("install.sh");
 		fs::write(&script, MAC_HELPER)
 			.map_err(|_| "Cannot prepare the update helper.".to_owned())?;
@@ -867,6 +885,8 @@ pub(super) fn prepare_restart(
 			.map_err(|_| "Cannot prepare the update helper.".to_owned())?;
 		let plan = serde_json::json!({
 			"installation": installation,
+			"exe": WINDOWS_EXE,
+			"owner": std::str::from_utf8(UPDATE_OWNER_MARKER).expect("ascii owner marker"),
 			"parent": std::process::id(),
 			"files": WINDOWS_FILES,
 			"marker": marker,
@@ -908,7 +928,7 @@ pub(super) fn prepare_restart(
 		}
 		let _ = child.kill();
 		let _ = child.wait();
-		Err("The update helper did not start. Serein will remain open.".into())
+		Err("The update helper did not start. Melon Discord will remain open.".into())
 	}
 }
 
@@ -949,7 +969,7 @@ if ! /bin/mv "$installed" "$backup"; then
   /usr/bin/open "$installed" || true
   exit 1
 fi
-if ! /bin/mv "$stage/package/Serein.app" "$installed"; then
+if ! /bin/mv "$stage/package/Melon Discord.app" "$installed"; then
   /bin/mv "$backup" "$installed"
   /usr/bin/open "$installed" || true
   exit 1
@@ -971,6 +991,24 @@ const WINDOWS_HELPER: &str = r#"$ErrorActionPreference = 'Stop'
 $stage = $PSScriptRoot
 $plan = Get-Content -LiteralPath (Join-Path $stage 'plan.json') -Raw -Encoding UTF8 | ConvertFrom-Json
 $installation = [string]$plan.installation
+$exeName = if ($plan.exe) { [string]$plan.exe } else { 'Melon Discord.exe' }
+$exePath = Join-Path $installation $exeName
+$ownerMarker = if ($plan.owner) { [string]$plan.owner } else { 'melon-updater-v1' }
+function Move-WithRetry {
+  param(
+    [Parameter(Mandatory = $true)][string]$Source,
+    [Parameter(Mandatory = $true)][string]$Destination
+  )
+  for ($attempt = 0; $attempt -lt 20; $attempt++) {
+    try {
+      Move-Item -LiteralPath $Source -Destination $Destination
+      return
+    } catch {
+      if ($attempt -eq 19) { throw }
+      Start-Sleep -Milliseconds 250
+    }
+  }
+}
 [IO.File]::WriteAllText((Join-Path $stage 'helper-ready'), [string]$PID)
 while (!(Test-Path -LiteralPath $plan.marker)) {
   if (!(Get-Process -Id $plan.parent -ErrorAction SilentlyContinue)) {
@@ -991,26 +1029,30 @@ try {
     if (!(Test-Path -LiteralPath $source)) { continue }
     $target = Join-Path $installation $name
     if (Test-Path -LiteralPath $target) {
-      Move-Item -LiteralPath $target -Destination (Join-Path $backup $name)
+      Move-WithRetry -Source $target -Destination (Join-Path $backup $name)
       $moved.Add($name)
     }
-    Move-Item -LiteralPath $source -Destination $target
+    Move-WithRetry -Source $source -Destination $target
     $replaced.Add($name)
   }
   $uninstallKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Melon Discord'
   if ($plan.version -and (Test-Path -LiteralPath $uninstallKey)) {
     Set-ItemProperty -LiteralPath $uninstallKey -Name 'DisplayVersion' -Value ([string]$plan.version) -ErrorAction SilentlyContinue
   }
-  Start-Process -FilePath (Join-Path $installation 'serein.exe') -WorkingDirectory $installation
+  Start-Process -FilePath $exePath -WorkingDirectory $installation
 } catch {
-  foreach ($name in $replaced) {
+  for ($i = $replaced.Count - 1; $i -ge 0; $i--) {
+    $name = $replaced[$i]
     $target = Join-Path $installation $name
-    if (Test-Path -LiteralPath $target) { Move-Item -LiteralPath $target -Destination (Join-Path (Join-Path $stage 'package') $name) -ErrorAction SilentlyContinue }
+    if (Test-Path -LiteralPath $target) {
+      Move-Item -LiteralPath $target -Destination (Join-Path (Join-Path $stage 'package') $name) -ErrorAction SilentlyContinue
+    }
   }
-  foreach ($name in $moved) {
+  for ($i = $moved.Count - 1; $i -ge 0; $i--) {
+    $name = $moved[$i]
     Move-Item -LiteralPath (Join-Path $backup $name) -Destination (Join-Path $installation $name) -ErrorAction SilentlyContinue
   }
-  Start-Process -FilePath (Join-Path $installation 'serein.exe') -WorkingDirectory $installation -ErrorAction SilentlyContinue
+  Start-Process -FilePath $exePath -WorkingDirectory $installation -ErrorAction SilentlyContinue
   exit 1
 }
 try {
@@ -1029,7 +1071,7 @@ if ($remaining.Count -eq 0) {
   if (Test-Path -LiteralPath (Join-Path $stage 'owner')) { exit 0 }
   Remove-Item -LiteralPath $stage -Force -ErrorAction SilentlyContinue
   if (Test-Path -LiteralPath $stage) {
-    [IO.File]::WriteAllText((Join-Path $stage 'owner'), 'serein-updater-v1')
+    [IO.File]::WriteAllText((Join-Path $stage 'owner'), $ownerMarker)
   }
 }
 "#;
@@ -1063,13 +1105,22 @@ pub(super) fn debug_check() -> Result<(), String> {
 			return Err(format!("Archive path validation accepted {path}"));
 		}
 	}
-	if safe_path("Serein.app/Contents/MacOS/serein").is_err() {
-		return Err("Valid archive path rejected.".into());
+	for valid in [
+		"Melon Discord.exe",
+		"WebView2Loader.dll",
+		"libstdc++-6.dll",
+		"libgcc_s_seh-1.dll",
+		"libwinpthread-1.dll",
+		"Melon Discord.app/Contents/MacOS/serein",
+	] {
+		if safe_path(valid).is_err() {
+			return Err(format!("Valid archive path rejected: {valid}"));
+		}
 	}
 	let mut writer = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
 	writer
 		.start_file(
-			"Serein.app/Contents/MacOS/serein",
+			"Melon Discord.app/Contents/MacOS/serein",
 			zip::write::SimpleFileOptions::default(),
 		)
 		.map_err(|_| "Cannot create synthetic ZIP.")?;
@@ -1118,11 +1169,11 @@ pub(super) fn debug_check() -> Result<(), String> {
 		let mut nonce = [0_u8; 8];
 		getrandom::fill(&mut nonce).map_err(|_| "Cannot create cleanup check storage.")?;
 		let directory = std::env::temp_dir().join(format!(
-			"serein-update-cleanup-check-{:016x}",
+			"melon-update-cleanup-check-{:016x}",
 			u64::from_ne_bytes(nonce)
 		));
 		fs::create_dir(&directory).map_err(|_| "Cannot create cleanup check storage.")?;
-		fs::write(directory.join("owner"), b"serein-updater-v1")
+		fs::write(directory.join("owner"), UPDATE_OWNER_MARKER)
 			.map_err(|_| "Cannot create cleanup ownership marker.")?;
 		let locked = fs::OpenOptions::new()
 			.write(true)
@@ -1159,5 +1210,82 @@ mod tests {
 	#[test]
 	fn guarded_zip_reader_and_archive_limits() {
 		super::debug_check().unwrap();
+	}
+
+	#[cfg(windows)]
+	#[test]
+	fn windows_unpack_accepts_melon_payload_and_rejects_unexpected_files() {
+		use std::io::Write;
+		use std::sync::atomic::AtomicBool;
+
+		let mut nonce = [0_u8; 8];
+		getrandom::fill(&mut nonce).unwrap();
+		let base = std::env::temp_dir().join(format!(
+			"melon-update-unpack-test-{:016x}",
+			u64::from_ne_bytes(nonce)
+		));
+		let write_zip = |dir: &std::path::Path, entries: &[(&str, &[u8])]| {
+			std::fs::create_dir_all(dir).unwrap();
+			let file = std::fs::File::create(dir.join("package.zip")).unwrap();
+			let mut zip = zip::ZipWriter::new(file);
+			for (name, bytes) in entries {
+				zip.start_file(*name, zip::write::SimpleFileOptions::default())
+					.unwrap();
+				zip.write_all(bytes).unwrap();
+			}
+			zip.finish().unwrap();
+		};
+		let cancel = AtomicBool::new(false);
+
+		// Valid Melon Windows payload (exe with space + 4 DLLs + notices + licenses).
+		let valid_dir = base.join("valid");
+		write_zip(
+			&valid_dir,
+			&[
+				("Melon Discord.exe", b"MZ-melon"),
+				("WebView2Loader.dll", b"wv2"),
+				("libstdc++-6.dll", b"stdc++"),
+				("libgcc_s_seh-1.dll", b"gcc"),
+				("libwinpthread-1.dll", b"pthread"),
+				("README.md", b"# Melon"),
+				("LICENSE-MIT", b"MIT"),
+				("LICENSE-APACHE", b"APACHE"),
+				("THIRD_PARTY_NOTICES.md", b"notices"),
+				("licenses/Inter-OFL.txt", b"OFL"),
+			],
+		);
+		super::unpack(&valid_dir, &base, &cancel).unwrap();
+		assert!(valid_dir.join("package/Melon Discord.exe").is_file());
+		assert!(valid_dir.join("package/WebView2Loader.dll").is_file());
+		assert!(valid_dir.join("package/libstdc++-6.dll").is_file());
+		assert!(valid_dir.join("package/libgcc_s_seh-1.dll").is_file());
+		assert!(valid_dir.join("package/libwinpthread-1.dll").is_file());
+		assert!(!valid_dir.join("package.zip").exists());
+
+		// Unexpected top-level entry must be rejected.
+		let extra_dir = base.join("extra");
+		write_zip(
+			&extra_dir,
+			&[
+				("Melon Discord.exe", b"MZ-melon"),
+				("THIRD_PARTY_NOTICES.md", b"notices"),
+				("unexpected.dll", b"evil"),
+			],
+		);
+		assert!(super::unpack(&extra_dir, &base, &cancel).is_err());
+
+		// Old serein.exe payload without Melon Discord.exe must be rejected.
+		let old_dir = base.join("old");
+		write_zip(
+			&old_dir,
+			&[
+				("serein.exe", b"MZ-old"),
+				("THIRD_PARTY_NOTICES.md", b"notices"),
+			],
+		);
+		assert!(super::unpack(&old_dir, &base, &cancel).is_err());
+
+		assert!(!super::WINDOWS_HELPER.contains("serein.exe"));
+		let _ = std::fs::remove_dir_all(&base);
 	}
 }

@@ -4018,6 +4018,8 @@ timeline-deleted-message-actions-toggle-deleted-highlight = Přepněte Odstraně
 # Context: loading_messages
 timeline-loading-messages-loading-messages = Načítání zpráv
 # Context: message_actions
+timeline-message-actions-apps = Aplikace
+# Context: message_actions
 timeline-message-actions-copy = Kopírovat
 # Context: message_actions
 timeline-message-actions-copy-message-id = Kopírovat ID zprávy
@@ -4202,6 +4204,8 @@ updates-update-log = Historie aktualizací
 updates-update-settings-update-checks-are-disabled-in-debug-builds = Kontroly aktualizací jsou v ladicích sestaveních zakázány.
 
 ## crates/ui/src/user_menu.rs
+# Context: contents
+user-menu-apps = Aplikace
 # Context: contents
 user-menu-contents-add-friend-nickname = Přidat přezdívku přítele
 # Context: contents
@@ -4950,7 +4954,7 @@ app-menu-bring-all-to-front = Převést vše do popředí
 # Context: macos_menu_bar
 app-menu-help = Nápověda
 # Context: macos_menu_bar
-app-menu-github = Serein na GitHubu
+app-menu-github = Melon Discord na GitHubu
 # Context: macos_menu_bar
 app-menu-report-issue = Nahlásit problém…
 
@@ -5428,3 +5432,20 @@ timeline-folded-messages-hide =
         [one] Skrýt zprávu
        *[other] Skrýt zprávy
     }
+
+
+## Melon UI copy
+server-invite-dialog-invite-link-settings = Nastavení odkazu pozvánky
+server-invite-dialog-invite-friends = Pozvat přátele na { $name }
+pending-upload-strip-uploading-one = Nahrávání { $name }
+pending-upload-strip-uploading-count = Nahrávání souborů: { $count }
+pending-upload-strip-progress = { $sent } z { $total } · { $percent } %
+pending-upload-strip-sending-message = Odesílání zprávy…
+pending-upload-strip-preparing-upload-size = Příprava nahrávání · { $size }
+pending-upload-strip-preparing-upload = Příprava nahrávání…
+
+lib-delete-message-title = Smazat zprávu?
+lib-delete-message-body = Tímto trvale odstraníte vybranou zprávu z { $conversation } pro všechny.
+lib-delete-message-unavailable = Tuto zprávu nelze smazat.
+lib-delete-message-keep = Ponechat zprávu
+dialog-module-this-conversation = této konverzace

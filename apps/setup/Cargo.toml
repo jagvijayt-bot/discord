@@ -1,0 +1,17 @@
+[package]
+name = "melon-setup"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Branded Windows setup window for Melon Discord. Wraps the NSIS installer."
+
+[dependencies]
+eframe.workspace = true
+image = { version = "=0.25.10", default-features = false, features = ["png"] }
+
+[build-dependencies]
+find-msvc-tools = "=0.1.12"
+
+[lints]
+workspace = true

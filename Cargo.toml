@@ -1,10 +1,10 @@
 [workspace]
-members = ["apps/desktop", "crates/*", "tools/*"]
+members = ["apps/desktop", "apps/setup", "crates/*", "tools/*"]
 default-members = ["apps/desktop"]
 resolver = "3"
 
 [workspace.package]
-version = "0.1.0"
+version = "1.0.0"
 edition = "2024"
 rust-version = "1.100"
 license = "MIT OR Apache-2.0"
@@ -62,12 +62,16 @@ unsafe_code = "forbid"
 
 [profile.release]
 # Fat LTO inlines across the bundled C libraries (libopus, sqlite, sonora) and drops their
-# unused code; stripping the symbol table removes the 7-8 MB `__LINKEDIT`/`.symtab` from the
-# shipped binary. Line tables still land in the split debug file for symbolicating crashes.
+# unused code; one codegen unit gives the whole-program optimizer the entire crate graph at
+# once. The shipped GNU/Windows executable has no `.debug_*` sections, so `debug = false`
+# only removes line-table work from local release builds. `panic = "abort"` is deliberately
+# not set: camera device discovery and the camera worker catch panics from OS drivers
+# (`apps/desktop/src/voice.rs`, `crates/discord-voice/src/camera.rs`) and must keep doing so.
+# Stripping the symbol table removes the 7-8 MB `__LINKEDIT`/`.symtab` from the shipped binary.
 lto = "fat"
 codegen-units = 1
 strip = "symbols"
-debug = "line-tables-only"
+debug = false
 
 # Line tables keep file and line numbers in backtraces, halve the debug and test build size and
 # cut their build time by about a third. For local variables in a debugger, set

@@ -54,22 +54,105 @@ rail edge that grows from an unread tick to a hover and then a selected height. 
 ## Motion
 
 All motion lives in `crates/ui/src/motion.rs`, moves paint only (layout, focus and hit areas
-stay put) and follows `style.animation_time` (0.15 s; 0 under Reduce Motion or
-`MELON_REDUCE_MOTION=1`, which snaps everything).
+stay put), and is governed by the built-in **Animations** plugin (`built_in_plugins::ANIMATIONS`,
+enabled by default in Settings → Plugins).
 
-- Every floating layer (menus, context menus, popovers, tooltips, windows, dialogs, toasts) grows
-  in from its anchor with an exponential ease-out: menus from their top edge at 94% scale,
-  dialogs from their centre while rising 12px, the modal backdrop fading without scaling. A
-  closed layer leaves a ghost of its last frame that fades and shrinks for 0.18 s. This is one
-  egui plugin (`motion::Layers`), so new popups get it without code.
-- The selected channel and the selected settings, server-settings and channel-settings page
-  share one highlight that springs between rows (`motion::glide`, `GlideGroup`); its leading
-  edge runs ahead of the trailing one, so it stretches in flight.
-- Hover fills light at once and trail off; presses dim and shrink icons briefly.
-- Switches are iOS-style: a rounded track tinting to the accent, a white knob with a soft
-  shadow that springs across with slight overshoot and stretches while pressed.
-- A newly opened conversation and a new settings page fade in while rising into place; live
-  messages from others rise 22px into the timeline as they arrive.
+### Animations plugin & `Fx` gating
+
+Every animation site passes a [`motion::Fx`] category to `motion::on(ctx, fx)`,
+`motion::duration(ctx, fx, base_seconds)`, or `motion::scaled_time(ctx, fx, scale)`:
+
+- `Fx::Popups` — floating layer entrances/exit ghosts, tooltips, dialogs, toasts, media zoom and height reveals.
+- `Fx::Highlights` — springing channel and settings highlights (`GlideGroup` / `glide`), rail pills, segmented tabs and Tab keyboard focus glide.
+- `Fx::Messages` — incoming message rise, composer bars, typing indicator, search cascade and jump pills.
+- `Fx::Reactions` — reaction fly arc, Kuratlielia-style reaction pills, impact spring pop, radial spark burst, rolling count, exit shrink+fade and emoji/sticker picker cells.
+- `Fx::Hover` — hover wakes, press feedback, iOS switches, sliders and icon micro-motion.
+- `Fx::Pages` — conversation/settings page fades, launch reveal and theme crossfade.
+
+The public API in `motion.rs` is deliberately small:
+
+```rust
+pub enum Fx { Popups, Highlights, Messages, Reactions, Hover, Pages }
+
+pub struct Settings {
+    pub popups: bool, pub highlights: bool, pub messages: bool,
+    pub reactions: bool, pub hover: bool, pub pages: bool,
+    pub speed_percent: u16, // 50..=200
+}
+
+pub fn publish(ctx: &egui::Context, enabled: bool, settings: Settings);
+pub fn on(ctx: &egui::Context, fx: Fx) -> bool;
+pub fn speed(ctx: &egui::Context) -> f32;                 // 0.5..=2.0
+pub fn duration(ctx: &egui::Context, fx: Fx, base: f32) -> f32;
+pub fn scaled_time(ctx: &egui::Context, fx: Fx, scale: f32) -> f32;
+```
+
+Primitives such as `state`, `hover`, `press`, `spring`, `pop`, `pop_peak`, `glide`,
+`reveal`, `arrival`, `since_seen`, `appear`, `stagger`, `shake`, `burst`, `roll`, `roll_held`
+and `paint_roll` all take an `Fx` and scale their timing by `speed(ctx)`; they return the resting
+value immediately when `on(ctx, fx)` is `false`.
+
+Settings → Plugins → Animations exposes a master switch, an expandable settings drawer with a
+playback speed slider (`0.5x`–`2.0x`, `motion::Settings::speed_percent` in `50..=200`, exposed
+as `motion::speed(ctx)`), and per-category switches for all six `Fx` groups. Preferences persist
+in `AppPreferences::animations` (`local-store`), and legacy preferences migrate with Animations
+enabled and default settings. Whenever the Animations plugin is off, the category switch is off,
+OS Reduce Motion sets `style.animation_time <= 0.0`, or `MELON_REDUCE_MOTION=1` is set,
+`motion::on(ctx, fx)` returns `false`, durations become `0.0`, and every widget snaps instantly
+with zero animation cost.
+
+### Built-in effects & foreground overlays
+
+- **Floating layers (`motion::Layers`)**: every floating layer (menus, context menus, popovers,
+  tooltips, windows, dialogs, toasts) grows in from its anchor with an exponential ease-out: menus
+  from their top edge at 94% scale, dialogs from their centre while rising 12px, the modal
+  backdrop fading without scaling. A closed layer leaves a ghost of its last frame that fades and
+  shrinks for `0.18 s / speed`. Registered once as an egui plugin so new popups get it
+  automatically.
+- **Sliding highlights (`motion::glide`, `GlideGroup`)**: the selected channel and settings pages
+  share one highlight that springs between rows; its leading edge runs ahead of the trailing one,
+  stretching smoothly in flight.
+- **Pill Morph Tabs (`crates/ui/src/pill_tabs.rs`)**: segmented capsules (`pill_tabs`) and the
+  settings navigation rails (`vertical_pill_tabs`) share one active pill that springs between
+  items, its leading edge running ahead of the trailing edge so it stretches in flight and settles
+  on the chosen item. The track is a hairline capsule over a glass-aware fill, labels cross-fade
+  from muted to high contrast, hover leaves a soft wake, arrow keys, Home and End move the
+  selection, and a focus ring follows keyboard focus. Horizontal bars flow onto extra rows instead
+  of overflowing; idle bars request no repaints. Friends, server settings, the server role editor
+  and the emoji picker use the horizontal form.
+- **Hover, press & switches**: hover fills light at once and trail off; presses compress briefly;
+  switches are iOS-style with an accented track and an overshooting sprung knob.
+- **Pages & messages**: newly opened conversations and settings pages fade and rise into place;
+  live incoming messages rise 22px into the timeline.
+- **Foreground flying-sprite overlay (`FlySpec`, `FlySprite`, `spawn_fly`, `eval_fly_arc`)**:
+  rendered by `motion::Layers::on_end_pass` on `egui::Order::Foreground` (above open popups and
+  never clipped by row bounds) using state stored in `ctx.data`. Targets report their current
+  screen rect via `report_target` (plus optional viewport bounds via `report_viewport`). When the
+  user picks a reaction from the emoji picker, hover quick-react bar, or double-click, the sprite
+  flies from the clicked cell along a smooth cubic Bezier arc with `ease_out_back` overshoot,
+  scaling up ~1.35x mid-flight and back down to target size with subtle rotation tilt. It tracks
+  the live target chip (or the message's next-chip insertion slot if the chip does not exist yet);
+  if the target message is scrolled off-screen, it arcs toward the nearest timeline edge and fades
+  out cleanly.
+- **Impact pop, radial spark burst & rolling counter (`spawn_burst`, `pop_impulse_velocity`, `roll`, `roll_held`, `paint_roll`)**:
+  on impact (or direct reaction toggle), the target pill performs a crisp spring pop (`1.0 -> 1.24 -> 1.0`),
+  emits an unclipped foreground radial spark/particle burst + soft expanding ring around the chip,
+  and rolls the count digit vertically (old digit slides up and fades out while the new digit rises
+  in from below, reversing on decrement).
+- **Kuratlielia-style reaction pills & exit shrink+fade (`spawn_exit_pill`)**: reaction chips use
+  full pill corners, smooth spring hover lift/scale, a glowing active accent border and tint when
+  `me` is true, tactile spring press, a quick-add `+` reaction pill, and a foreground shrink+fade
+  ghost when a reaction is removed, so a disappearing chip never vanishes abruptly.
+
+### Zero-idle-CPU rules
+
+- Every motion primitive (`spring`, `pop`, `roll`, `burst`, `reveal`, `Layers` popups/ghosts,
+  flying sprites, foreground bursts and exiting pills) calls `ctx.request_repaint()` **only**
+  while an animation is actively advancing (`age < duration` or spring delta/velocity above its
+  settle threshold).
+- Completed entries are pruned immediately in `on_end_pass`; when nothing is animating or when
+  `motion::on(ctx, fx)` is `false`, state stays empty and **zero** repaints are requested (0%
+  idle CPU).
 
 ## Typography
 

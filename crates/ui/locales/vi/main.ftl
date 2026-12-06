@@ -4064,6 +4064,8 @@ timeline-deleted-message-actions-toggle-deleted-highlight = Chuyển đổi ph�
 # Context: loading_messages
 timeline-loading-messages-loading-messages = Đang tải tin nhắn
 # Context: message_actions
+timeline-message-actions-apps = Ứng dụng
+# Context: message_actions
 timeline-message-actions-copy = Sao chép
 # Context: message_actions
 timeline-message-actions-copy-message-id = Sao chép ID tin nhắn
@@ -4247,6 +4249,8 @@ updates-update-log = Cập nhật nhật ký
 updates-update-settings-update-checks-are-disabled-in-debug-builds = Kiểm tra cập nhật bị vô hiệu hóa trong bản dựng gỡ lỗi.
 
 ## crates/ui/src/user_menu.rs
+# Context: contents
+user-menu-apps = Ứng dụng
 # Context: contents
 user-menu-contents-add-friend-nickname = Thêm biệt danh bạn bè
 # Context: contents
@@ -4993,7 +4997,7 @@ app-menu-bring-all-to-front = Đưa tất cả lên phía trước
 # Context: macos_menu_bar
 app-menu-help = Trợ giúp
 # Context: macos_menu_bar
-app-menu-github = Serein trên GitHub
+app-menu-github = Melon Discord trên GitHub
 # Context: macos_menu_bar
 app-menu-report-issue = Báo cáo sự cố…
 
@@ -5456,3 +5460,20 @@ timeline-folded-ignored-messages = { $count } tin nhắn bị bỏ qua
 timeline-folded-messages-show = Hiện tin nhắn
 # Context: folded_messages
 timeline-folded-messages-hide = Ẩn tin nhắn
+
+
+## Melon UI copy
+server-invite-dialog-invite-link-settings = Cài đặt liên kết mời
+server-invite-dialog-invite-friends = Mời bạn bè đến { $name }
+pending-upload-strip-uploading-one = Đang tải lên { $name }
+pending-upload-strip-uploading-count = Đang tải lên { $count } tệp
+pending-upload-strip-progress = { $sent } / { $total } · { $percent }%
+pending-upload-strip-sending-message = Đang gửi tin nhắn…
+pending-upload-strip-preparing-upload-size = Đang chuẩn bị tải lên · { $size }
+pending-upload-strip-preparing-upload = Đang chuẩn bị tải lên…
+
+lib-delete-message-title = Xóa tin nhắn?
+lib-delete-message-body = Thao tác này sẽ xóa vĩnh viễn tin nhắn đã chọn khỏi { $conversation } đối với mọi người.
+lib-delete-message-unavailable = Không thể xóa tin nhắn này.
+lib-delete-message-keep = Giữ tin nhắn
+dialog-module-this-conversation = cuộc trò chuyện này

@@ -38,6 +38,11 @@ pub fn attachment_spoiler(a: &model::Attachment) -> bool {
 		|| a.filename.starts_with("SPOILER_")
 		|| a.description.as_deref().is_some_and(|s| s.contains("||"))
 }
+/// Case-insensitive suffix test that never allocates; media URLs are checked every frame.
+fn ends_with_ignore_ascii_case(value: &str, suffix: &str) -> bool {
+	value.len() >= suffix.len()
+		&& value.as_bytes()[value.len() - suffix.len()..].eq_ignore_ascii_case(suffix.as_bytes())
+}
 fn link(
 	ui: &mut egui::Ui,
 	label: &str,
@@ -446,13 +451,11 @@ pub(crate) fn gif_for_media(
 ) -> Option<Gif> {
 	let is_gif = |url: &str| {
 		let path = url.split(['?', '#']).next().unwrap_or(url);
-		let lower = path.to_ascii_lowercase();
-		lower.ends_with(".gif")
+		ends_with_ignore_ascii_case(path, ".gif")
 	};
 	let is_webp = |url: &str| {
 		let path = url.split(['?', '#']).next().unwrap_or(url);
-		let lower = path.to_ascii_lowercase();
-		lower.ends_with(".webp")
+		ends_with_ignore_ascii_case(path, ".webp")
 	};
 	let has_gif =
 		media.url.as_deref().is_some_and(is_gif) || media.proxy_url.as_deref().is_some_and(is_gif);

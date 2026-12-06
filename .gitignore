@@ -1,14 +1,19 @@
-/.envrc
-/.direnv/
-/result
-/result-*
+# Build output
 /target/
 /dist/
-.DS_Store
-node_modules/
-__pycache__/
-
 /dist-win/
 /dist-installer/
-/*.log
+/dist-*/
+result
+result-*
 
+# Local tooling and environment
+/.envrc
+/.direnv/
+node_modules/
+__pycache__/
+.DS_Store
+
+# Logs and crash dumps
+/*.log
+/*.dmp

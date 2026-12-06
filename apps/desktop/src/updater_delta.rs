@@ -346,7 +346,7 @@ fn verify(path: &Path, size: u64, expected: &[u8; 32], cancel: &AtomicBool) -> R
 	Ok(())
 }
 
-#[cfg(feature = "demo")]
+#[cfg(any(test, feature = "demo"))]
 pub(super) fn debug_check() -> Result<(), String> {
 	if rolling(b"abc") != (294, 586) {
 		return Err("Legacy rolling checksum compatibility failed.".into());
@@ -358,7 +358,7 @@ pub(super) fn debug_check() -> Result<(), String> {
 		] {
 		return Err("MD4 compatibility failed.".into());
 	}
-	let directory = std::env::temp_dir().join(format!("serein-delta-debug-{}", std::process::id()));
+	let directory = std::env::temp_dir().join(format!("melon-delta-debug-{}", std::process::id()));
 	std::fs::create_dir(&directory).map_err(|e| e.to_string())?;
 	let result = (|| {
 		let mut random = 42_u32;

@@ -22,48 +22,96 @@ pub enum FileKind {
 	Video,
 	Other,
 }
+/// Case-insensitive suffix test that never allocates, for names and URLs shown every frame.
+fn ends_with_ignore_ascii_case(value: &str, suffix: &str) -> bool {
+	value.len() >= suffix.len()
+		&& value.as_bytes()[value.len() - suffix.len()..].eq_ignore_ascii_case(suffix.as_bytes())
+}
+
+fn starts_with_ignore_ascii_case(value: &str, prefix: &str) -> bool {
+	value.len() >= prefix.len()
+		&& value.as_bytes()[..prefix.len()].eq_ignore_ascii_case(prefix.as_bytes())
+}
+
+fn contains_ignore_ascii_case(value: &str, needle: &str) -> bool {
+	!needle.is_empty()
+		&& value
+			.as_bytes()
+			.windows(needle.len())
+			.any(|window| window.eq_ignore_ascii_case(needle.as_bytes()))
+}
+
 pub fn file_kind(filename: &str, content_type: Option<&str>) -> FileKind {
 	let extension = filename
 		.rsplit_once('.')
-		.map(|(_, extension)| extension.to_ascii_lowercase())
+		.map(|(_, extension)| extension)
 		.unwrap_or_default();
+	let ext = |name: &str| extension.eq_ignore_ascii_case(name);
 	let mime = content_type
-		.map(|kind| {
-			kind.split(';')
-				.next()
-				.unwrap_or(kind)
-				.trim()
-				.to_ascii_lowercase()
-		})
+		.map(|kind| kind.split(';').next().unwrap_or(kind).trim())
 		.unwrap_or_default();
-	match extension.as_str() {
-		"png" | "jpg" | "jpeg" | "gif" | "webp" | "avif" | "bmp" | "tiff" | "heic" | "heif"
-		| "svg" => {
-			return FileKind::Image;
-		}
-		"pdf" => return FileKind::Pdf,
-		"zip" | "7z" | "rar" | "tar" | "gz" | "tgz" | "bz2" | "xz" | "zst" => {
-			return FileKind::Archive;
-		}
-		"txt" | "md" | "rtf" | "log" | "csv" | "doc" | "docx" | "odt" => return FileKind::Text,
-		"rs" | "py" | "js" | "ts" | "tsx" | "jsx" | "json" | "toml" | "yaml" | "yml" | "html"
-		| "css" | "c" | "h" | "cpp" | "hpp" | "java" | "kt" | "swift" | "go" | "rb" | "sh"
-		| "xml" | "sql" => return FileKind::Code,
-		"mp3" | "wav" | "ogg" | "flac" | "m4a" | "aac" | "opus" => return FileKind::Audio,
-		"mp4" | "mov" | "webm" | "mkv" | "avi" | "m4v" => return FileKind::Video,
-		_ => {}
+	if [
+		"png", "jpg", "jpeg", "gif", "webp", "avif", "bmp", "tiff", "heic", "heif", "svg",
+	]
+	.iter()
+	.any(|name| ext(name))
+	{
+		return FileKind::Image;
 	}
-	if mime.starts_with("image/") {
+	if ext("pdf") {
+		return FileKind::Pdf;
+	}
+	if [
+		"zip", "7z", "rar", "tar", "gz", "tgz", "bz2", "xz", "zst",
+	]
+	.iter()
+	.any(|name| ext(name))
+	{
+		return FileKind::Archive;
+	}
+	if [
+		"txt", "md", "rtf", "log", "csv", "doc", "docx", "odt",
+	]
+	.iter()
+	.any(|name| ext(name))
+	{
+		return FileKind::Text;
+	}
+	if [
+		"rs", "py", "js", "ts", "tsx", "jsx", "json", "toml", "yaml", "yml", "html", "css", "c",
+		"h", "cpp", "hpp", "java", "kt", "swift", "go", "rb", "sh", "xml", "sql",
+	]
+	.iter()
+	.any(|name| ext(name))
+	{
+		return FileKind::Code;
+	}
+	if ["mp3", "wav", "ogg", "flac", "m4a", "aac", "opus"]
+		.iter()
+		.any(|name| ext(name))
+	{
+		return FileKind::Audio;
+	}
+	if ["mp4", "mov", "webm", "mkv", "avi", "m4v"]
+		.iter()
+		.any(|name| ext(name))
+	{
+		return FileKind::Video;
+	}
+	if starts_with_ignore_ascii_case(mime, "image/") {
 		FileKind::Image
-	} else if mime == "application/pdf" {
+	} else if mime.eq_ignore_ascii_case("application/pdf") {
 		FileKind::Pdf
-	} else if mime.starts_with("audio/") {
+	} else if starts_with_ignore_ascii_case(mime, "audio/") {
 		FileKind::Audio
-	} else if mime.starts_with("video/") {
+	} else if starts_with_ignore_ascii_case(mime, "video/") {
 		FileKind::Video
-	} else if mime.starts_with("text/") {
+	} else if starts_with_ignore_ascii_case(mime, "text/") {
 		FileKind::Text
-	} else if mime.contains("zip") || mime.contains("compressed") || mime.contains("tar") {
+	} else if contains_ignore_ascii_case(mime, "zip")
+		|| contains_ignore_ascii_case(mime, "compressed")
+		|| contains_ignore_ascii_case(mime, "tar")
+	{
 		FileKind::Archive
 	} else {
 		FileKind::Other
@@ -546,18 +594,18 @@ pub(crate) fn show_subset(
 								media_context_menu(&response, attachment, download, opening, demo);
 								// A GIF is one by name, but a webp attachment may be a still: only its
 								// decoded frames say, so the media library answers for those.
-								let name = attachment.filename.to_ascii_lowercase();
 								let mime = attachment
 									.content_type
 									.as_deref()
 									.map(|mime| mime.split(';').next().unwrap_or(mime).trim());
-								let is_gif = name.ends_with(".gif")
+								let is_gif = ends_with_ignore_ascii_case(&attachment.filename, ".gif")
 									|| mime
 										.is_some_and(|mime| mime.eq_ignore_ascii_case("image/gif"));
-								let is_webp = name.ends_with(".webp")
-									|| mime.is_some_and(|mime| {
-										mime.eq_ignore_ascii_case("image/webp")
-									});
+								let is_webp =
+									ends_with_ignore_ascii_case(&attachment.filename, ".webp")
+										|| mime.is_some_and(|mime| {
+											mime.eq_ignore_ascii_case("image/webp")
+										});
 								let animated =
 									is_gif || (is_webp && images.media_animates(&attachment.media));
 								let gif =

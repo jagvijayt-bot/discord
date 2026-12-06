@@ -12,6 +12,12 @@ enum Page {
 	Customize,
 }
 
+/// A previewed invite's destination when the account is already a member.
+enum MemberTarget {
+	Guild(Id),
+	Channel(Id),
+}
+
 fn invite_input(ui: &mut egui::Ui, text: &mut String, focus: bool) -> egui::Response {
 	let colors = design::palette(ui);
 	let response = ui.add_sized(
@@ -211,6 +217,7 @@ impl JoinDialog {
 			return;
 		}
 		let mut close = false;
+		let mut member_target = None;
 		let response = dialog::Dialog::new(
 			"join-server-dialog",
 			crate::i18n::translate("join-server-show-join-join-a-server"),
@@ -220,8 +227,9 @@ impl JoinDialog {
 		))
 		.width(460.0)
 		.show(ctx, |d| {
-			let (ready, member, loading, accepted, parsed) =
+			let (ready, member, loading, accepted, parsed, target) =
 				d.scroll(260.0, |ui| self.body(ui, state, avatars));
+			member_target = target;
 			d.footer(|ui| {
 				let busy = loading || state.invite_join.pending;
 				let enabled = !state.demo && !busy && !member && !accepted;
@@ -256,6 +264,23 @@ impl JoinDialog {
 				}
 			});
 		});
+		// An invite to a server this account is already in opens it instead of joining.
+		if let Some(target) = member_target {
+			match target {
+				MemberTarget::Guild(guild) => {
+					if let Some(command) = state.select_guild(guild) {
+						commands.push(command);
+					}
+				}
+				MemberTarget::Channel(channel) => {
+					if let Some(command) = state.select(channel) {
+						commands.push(command);
+					}
+				}
+			}
+			*self = Self::default();
+			return;
+		}
 		// Like Discord, a successful join lands in the server; the dialog has done its job.
 		let joined = matches!(state.invite_join.result, Some(Ok(target))
 		if match target {
@@ -546,7 +571,7 @@ impl JoinDialog {
 		ui: &mut egui::Ui,
 		state: &State,
 		avatars: &mut crate::avatars::Avatars,
-	) -> (bool, bool, bool, bool, Option<String>) {
+	) -> (bool, bool, bool, bool, Option<String>, Option<MemberTarget>) {
 		let colors = design::palette(ui);
 		let label = ui.label(design::eyebrow(
 			ui,
@@ -595,6 +620,16 @@ impl JoinDialog {
 		let member = preview.is_some_and(|preview| {
 			preview.guild.is_some_and(|g| state.guild(g).is_some())
 				|| preview.channel.is_some_and(|c| state.channel(c).is_some())
+		});
+		let member_target = preview.and_then(|preview| {
+			if preview.guild.is_some_and(|guild| state.guild(guild).is_some()) {
+				preview.guild.map(MemberTarget::Guild)
+			} else {
+				preview
+					.channel
+					.filter(|channel| state.channel(*channel).is_some())
+					.map(MemberTarget::Channel)
+			}
 		});
 		let ready = preview.is_some();
 		let accepted = parsed.as_deref() == Some(state.invite_join.code.as_str())
@@ -775,7 +810,7 @@ impl JoinDialog {
 					"https://discord.com/servers",
 				);
 			});
-		(ready, member, loading, accepted, parsed)
+		(ready, member, loading, accepted, parsed, member_target)
 	}
 
 	/// Look the invite up, or join once a preview is on screen; never both in one click.

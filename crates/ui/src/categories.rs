@@ -217,6 +217,46 @@ pub(super) struct Cache {
 	rows: Vec<CachedRow>,
 	/// Listed text conversations in sidebar order, for previous/next channel shortcuts.
 	order: Vec<Id>,
+	/// When each category last opened, so its channel rows slide into place instead of
+	/// appearing fully formed. Bounded by the number of categories in the tree.
+	reveal: BTreeMap<Id, f64>,
+	/// When each category last closed. Its rows stay listed for one animation so the group
+	/// can fold, then leave. Bounded by the number of categories in the tree.
+	closing: BTreeMap<Id, f64>,
+}
+
+/// One category folding open or shut: where its rows start, how many there are, how much of
+/// the group is still visible, and how far the rows after it have to travel to stay put.
+#[derive(Clone, Copy)]
+struct Fold {
+	header: usize,
+	children: usize,
+	shift: f32,
+	visible: f32,
+}
+
+/// How long a category takes to fold its rows away or open them.
+const FOLD_SECONDS: f32 = 0.26;
+
+/// Smoothstep: the visible share of a group `t` of the way through a fold.
+fn fold_curve(t: f32) -> f32 {
+	let t = t.clamp(0.0, 1.0);
+	t * t * (3.0 - 2.0 * t)
+}
+
+/// Inverse of [`fold_curve`], so a fold reversed mid-flight resumes from the same visible
+/// share instead of jumping. A closed-form estimate plus two Newton steps is exact enough
+/// at animation precision and cheap enough to run on a click.
+fn fold_curve_inverse(value: f32) -> f32 {
+	let value = value.clamp(0.0, 1.0);
+	let mut t = 0.5 + (2.0 * value - 1.0).clamp(-1.0, 1.0).asin() / std::f32::consts::PI;
+	for _ in 0..2 {
+		let slope = 6.0 * t * (1.0 - t);
+		if slope.abs() > 1e-4 {
+			t = (t - (fold_curve(t) - value) / slope).clamp(0.0, 1.0);
+		}
+	}
+	t
 }
 impl Cache {
 	pub(super) fn invalidate(&mut self) {
@@ -428,7 +468,14 @@ fn category_header(
 	} else {
 		colors.muted
 	};
-	let expanded = crate::motion::state(ui, response.id.with("expanded"), !collapsed, 1.2);
+	let expanded = crate::ui_fx::spring(
+		ui.ctx(),
+		crate::motion::Fx::Hover,
+		response.id.with("expanded"),
+		if collapsed { 0.0 } else { 1.0 },
+		0.30,
+	)
+	.clamp(0.0, 1.0);
 	let center = egui::pos2(rect.left() + 7.0, rect.bottom() - 13.0);
 	let rotation = egui::emath::Rot2::from_angle(expanded * std::f32::consts::FRAC_PI_2);
 	let chevron = [
@@ -632,6 +679,21 @@ impl MessagingUi {
 		let scope = Scope::of(self.guild);
 		let shortcuts_available = self.shortcuts_available(state);
 		let now = now_ms();
+		// A closing category keeps its rows for one animation, so the rows below glide up
+		// under the fold instead of jumping. Once the fold finishes they leave for good.
+		let fold_seconds = f64::from(crate::motion::duration(
+			ui.ctx(),
+			crate::motion::Fx::Popups,
+			FOLD_SECONDS,
+		));
+		let time = ui.input(|input| input.time);
+		let folding = self.channel_cache.closing.len();
+		self.channel_cache
+			.closing
+			.retain(|_, start| fold_seconds > 0.0 && time - *start < fold_seconds);
+		if folding != self.channel_cache.closing.len() {
+			self.channel_cache.key = None;
+		}
 		let key = CacheKey {
 			generation: state.generation,
 			revision: state.channel_list_revision(),
@@ -675,6 +737,7 @@ impl MessagingUi {
 				.collapsed_categories
 				.iter()
 				.copied()
+				.filter(|id| !self.channel_cache.closing.contains_key(id))
 				.collect();
 			let mut channel_rows = rows_at(
 				state,
@@ -797,9 +860,63 @@ impl MessagingUi {
 		ui.spacing_mut().item_spacing.y = 0.0;
 		let mut drop_rows = Vec::new();
 		let mut pinned_rows = Vec::new();
+		// Categories folding open or shut this frame. Their rows are already laid out, so
+		// the animation is paint-only: a mark slides everything after the header while the
+		// child rows fade, then the rows leave once the fold has finished.
+		let folds: Vec<Fold> = {
+			let duration = f64::from(crate::motion::duration(
+				ui.ctx(),
+				crate::motion::Fx::Popups,
+				FOLD_SECONDS,
+			));
+			let now = ui.input(|input| input.time);
+			let mut folds = Vec::new();
+			if duration > 0.0 {
+				for (header, row) in self.channel_cache.rows.iter().enumerate() {
+					let CachedRow::Category(channel, _) = *row else {
+						continue;
+					};
+					let Some(category) = state.channels.get(channel) else {
+						continue;
+					};
+					let mut children = 0;
+					for row in &self.channel_cache.rows[header + 1..] {
+						match row {
+							CachedRow::Channel(..) | CachedRow::Participant(_) => children += 1,
+							_ => break,
+						}
+					}
+					if children == 0 {
+						continue;
+					}
+					let group = children as f32 * row_height;
+					let visible = if let Some(start) = self.channel_cache.closing.get(&category.id) {
+						let t = ((now - *start) / duration) as f32;
+						1.0 - fold_curve(t)
+					} else if let Some(start) = self.channel_cache.reveal.get(&category.id) {
+						let t = ((now - *start) / duration) as f32;
+						fold_curve(t)
+					} else {
+						continue;
+					};
+					if visible >= 1.0 {
+						continue;
+					}
+					folds.push(Fold {
+						header,
+						children,
+						shift: -group * (1.0 - visible),
+						visible,
+					});
+				}
+			}
+			folds
+		};
+		let folding_now = !folds.is_empty();
 		// Switching servers fades the new channel list in while it slides in from the rail.
 		let switched = crate::motion::destination(
 			ui,
+			crate::motion::Fx::Pages,
 			egui::Id::unique("channel-list-motion"),
 			egui::Id::unique(("channel-list-guild", self.guild)),
 			2.2,
@@ -847,6 +964,13 @@ impl MessagingUi {
 				// list's content top and scrolls with it.
 				let glide_slot = ui.painter().add(egui::Shape::Noop);
 				let mut glide = None;
+				let mut fold_slides: Vec<(egui::layers::ShapeIdx, f32)> = Vec::new();
+				let mut fold_clips: Vec<(
+					Option<egui::layers::ShapeIdx>,
+					Option<egui::layers::ShapeIdx>,
+					Option<egui::Rect>,
+				)> = folds.iter().map(|_| (None, None, None)).collect();
+				let mut applied_shift = 0.0_f32;
 				for index in range {
 					let list_top = |rect: egui::Rect| rect.top() - index as f32 * row_height;
 					let Some(mut index) = index.checked_sub(banner_rows) else {
@@ -902,6 +1026,38 @@ impl MessagingUi {
 						);
 						continue;
 					};
+					// A folding group clips its own rows to the part still open, and slides
+					// everything after them into the space. Marks are captured here, before the
+					// row paints, so the transform applies to exactly the rows below the fold.
+					let wanted: f32 = folds
+						.iter()
+						.filter(|fold| index >= fold.header + fold.children + 1)
+						.map(|fold| fold.shift)
+						.sum();
+					if (wanted - applied_shift).abs() > 0.01 {
+						fold_slides.push((crate::motion::paint_mark(ui), wanted - applied_shift));
+						applied_shift = wanted;
+					}
+					let row_top = ui.cursor().min.y;
+					let clip_width = ui.clip_rect().x_range();
+					for (slot, fold) in fold_clips.iter_mut().zip(&folds) {
+						if (fold.header + 1..=fold.header + fold.children).contains(&index)
+							&& slot.0.is_none()
+						{
+							let rows_down = (index - fold.header - 1) as f32;
+							let group_top = row_top - rows_down * row_height;
+							let bottom =
+								group_top + fold.children as f32 * row_height * fold.visible;
+							slot.0 = Some(crate::motion::paint_mark(ui));
+							slot.2 = Some(egui::Rect::from_min_max(
+								egui::pos2(clip_width.min, group_top),
+								egui::pos2(clip_width.max, bottom),
+							));
+						}
+						if index == fold.header + fold.children + 1 {
+							slot.1 = Some(crate::motion::paint_mark(ui));
+						}
+					}
 					match row {
 						CachedRow::Heading(heading) => {
 							let (rect, new_message) = eyebrow_row(
@@ -968,6 +1124,12 @@ impl MessagingUi {
 								&& state.can_manage_channel(category.id);
 							let collapsed =
 								self.channel_preferences.category_collapsed(category.id);
+							// Remember when it last opened: its children slide in from below
+							// instead of the group appearing in one hard pop. Closing keeps the
+							// rows for one animation below, so the group can fold away.
+							if collapsed {
+								self.channel_cache.reveal.remove(&category.id);
+							}
 							let response = category_header(
 								ui,
 								category.id,
@@ -996,6 +1158,58 @@ impl MessagingUi {
 								{
 									model::PreferenceEdit::Changed => {
 										self.channel_preferences_changed = true;
+										let now = ui.input(|input| input.time);
+										let duration = f64::from(crate::motion::duration(
+											ui.ctx(),
+											crate::motion::Fx::Popups,
+											FOLD_SECONDS,
+										));
+										if collapsed {
+											// Opening: children rise from the header. A folder
+											// reversed mid-close resumes from the share it still
+											// showed, so nothing jumps.
+											let visible = self
+												.channel_cache
+												.closing
+												.get(&category.id)
+												.map_or(0.0, |start| {
+													if duration > 0.0 {
+														1.0 - fold_curve(
+															((now - *start) / duration) as f32,
+														)
+													} else {
+														0.0
+													}
+												});
+											let t = fold_curve_inverse(visible);
+											self.channel_cache.reveal.insert(
+												category.id,
+												now - f64::from(t) * duration,
+											);
+											self.channel_cache.closing.remove(&category.id);
+										} else if crate::motion::on(
+											ui.ctx(),
+											crate::motion::Fx::Popups,
+										) {
+											// Closing: keep the rows one moment so they fold.
+											// Reversing an open fold starts from the same share.
+											let open = self
+												.channel_cache
+												.reveal
+												.get(&category.id)
+												.map_or(1.0, |start| {
+													if duration > 0.0 {
+														((now - *start) / duration)
+															.clamp(0.0, 1.0) as f32
+													} else {
+														1.0
+													}
+												});
+											self.channel_cache.closing.insert(
+												category.id,
+												now - f64::from(1.0 - open) * duration,
+											);
+										}
 									}
 									model::PreferenceEdit::CapacityReached => {
 										self.channel_menu.report_capacity(state.generation)
@@ -1020,6 +1234,36 @@ impl MessagingUi {
 								&& !state.channel_action_pending()
 								&& state.can_manage_channel(channel.id);
 							let active = state.selected == Some(channel.id);
+							// Rows inside a category that just opened rise a few points into
+							// place. List layout keeps its fixed rows; the offset is paint-only.
+							let reveal = if slot != Slot::Tree
+								|| active
+								|| !crate::motion::on(ui.ctx(), crate::motion::Fx::Hover)
+							{
+								1.0
+							} else {
+								let opened = channel.parent_id.and_then(|parent| {
+									self.channel_cache.reveal.get(&parent).copied()
+								});
+								let duration = crate::motion::duration(
+									ui.ctx(),
+									crate::motion::Fx::Hover,
+									0.28,
+								);
+								opened.map_or(1.0, |opened| {
+									if duration <= 0.0 {
+										1.0
+									} else {
+										let now = ui.input(|input| input.time);
+										crate::motion::expo_out(
+											((now - opened) / f64::from(duration))
+												.clamp(0.0, 1.0) as f32,
+										)
+									}
+								})
+							};
+							let reveal_mark =
+								(reveal < 1.0).then(|| crate::motion::paint_mark(ui));
 							if channel.kind == 2 {
 								let (response, open_chat) = ui
 									.push_id(slot, |ui| {
@@ -1129,6 +1373,13 @@ impl MessagingUi {
 									&self.channel_cache.rows,
 									index,
 								);
+								if let Some(mark) = reveal_mark {
+									crate::motion::slide(
+										ui,
+										mark,
+										egui::vec2(0.0, 8.0 * (1.0 - reveal)),
+									);
+								}
 								continue;
 							}
 							let access = state.channel_access(channel.id);
@@ -1202,6 +1453,7 @@ impl MessagingUi {
 							};
 							let hover = crate::motion::hover(
 								ui,
+								crate::motion::Fx::Hover,
 								response.id.with("channel-hover"),
 								hovered && !active,
 								2.0,
@@ -1663,13 +1915,25 @@ impl MessagingUi {
 								self.timeline.browser_opening = Some(url);
 							}
 							paint_shelf_rule(ui, rect, &self.channel_cache.rows, index);
+							if let Some(mark) = reveal_mark {
+								crate::motion::slide(
+									ui,
+									mark,
+									egui::vec2(0.0, 8.0 * (1.0 - reveal)),
+								);
+							}
 						}
 					}
 				}
 				if let Some((top, target)) = glide {
 					let id = egui::Id::unique(("channel-glide", self.guild));
-					let rect =
-						crate::motion::glide(ui.ctx(), id, target).translate(egui::vec2(0.0, top));
+					let rect = crate::motion::glide(
+						ui.ctx(),
+						crate::motion::Fx::Highlights,
+						id,
+						target,
+					)
+					.translate(egui::vec2(0.0, top));
 					let fill = crate::design::row_highlight(
 						ui,
 						colors.selected.lerp_to_gamma(colors.accent, 0.1),
@@ -1678,7 +1942,24 @@ impl MessagingUi {
 					ui.painter()
 						.set(glide_slot, egui::Shape::rect_filled(rect, 8, fill));
 				}
+				// Clip each folding group to the part still open, then slide the rest of the
+				// list into the space it gives back. Both are paint-only: layout and hit
+				// areas never move.
+				let end_mark = crate::motion::paint_mark(ui);
+				for (from, to, clip) in fold_clips {
+					if let (Some(from), Some(clip)) = (from, clip) {
+						crate::ui_fx::clip_range(ui, from, to.unwrap_or(end_mark), clip);
+					}
+				}
+				for (mark, shift) in fold_slides {
+					if shift.abs() > 0.01 {
+						crate::motion::slide(ui, mark, egui::vec2(0.0, shift));
+					}
+				}
 			});
+		if folding_now {
+			ui.ctx().request_repaint();
+		}
 		crate::motion::slide(ui, switch_mark, egui::vec2(-12.0 * (1.0 - switched), 0.0));
 		self.channel_list_view = Some((output.inner_rect, output.state.unclamped_offset().y));
 		if let Some(drag) = egui::DragAndDrop::payload::<PinnedDmDrag>(ui.ctx())
@@ -1888,6 +2169,22 @@ pub fn debug_thread_navigation_check(state: &mut State) {
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	/// Folding is a smoothstep, and its inverse lets a reversed fold resume from the same
+	/// visible share, so a fast double-click never pops the group fully open or shut.
+	#[test]
+	fn fold_curve_inverse_resumes_from_the_visible_share() {
+		for t in [0.0, 0.1, 0.27, 0.5, 0.73, 0.9, 1.0] {
+			let round_trip = fold_curve_inverse(fold_curve(t));
+			assert!((round_trip - t).abs() < 1e-3, "{t} -> {round_trip}");
+		}
+		assert!((fold_curve(0.5) - 0.5).abs() < 1e-6);
+		// Reversing keeps the same share visible: 1 - smoothstep(1 - t) == smoothstep(t).
+		for t in [0.0, 0.2, 0.5, 0.8, 1.0] {
+			let reversed = 1.0 - fold_curve(1.0 - t);
+			assert!((reversed - fold_curve(t)).abs() < 1e-6);
+		}
+	}
 
 	#[test]
 	fn the_direct_message_heading_offers_new_message_at_the_far_right() {

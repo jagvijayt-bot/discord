@@ -999,6 +999,7 @@ impl SearchUi {
 							// Results cascade in, each a beat after the one above.
 							let cascade = crate::motion::stagger(
 								ui.ctx(),
+								crate::motion::Fx::Messages,
 								egui::Id::unique("search-cascade"),
 								egui::Id::unique((page.hits.first().map(|hit| hit.id), page.hits.len())),
 								cascade_index,
@@ -1282,6 +1283,7 @@ impl SearchUi {
 							// Results cascade in, each a beat after the one above.
 							let cascade = crate::motion::stagger(
 								ui.ctx(),
+								crate::motion::Fx::Messages,
 								egui::Id::unique("search-cascade"),
 								egui::Id::unique((page.hits.first().map(|hit| hit.id), page.hits.len())),
 								cascade_index,

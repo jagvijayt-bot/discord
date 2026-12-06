@@ -19,23 +19,7 @@ fn code(raw: &str) -> Option<String> {
 	} else {
 		raw
 	};
-	let url = url::Url::parse(raw).ok()?;
-	if !matches!(url.scheme(), "https" | "http")
-		|| !url.username().is_empty()
-		|| url.password().is_some()
-		|| url.port().is_some()
-	{
-		return None;
-	}
-	let path = url.path().trim_end_matches('/');
-	let code = match url.host_str()? {
-		"discord.gg" | "www.discord.gg" => path.strip_prefix('/')?,
-		"discord.com" | "www.discord.com" | "discordapp.com" | "www.discordapp.com" => {
-			path.strip_prefix("/invite/")?
-		}
-		_ => return None,
-	};
-	valid_code(code).then(|| code.to_owned())
+	crate::markdown::discord_invite_code(raw)
 }
 pub(super) fn input_code(raw: &str) -> Option<String> {
 	if raw.len() > 2048 {

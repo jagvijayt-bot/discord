@@ -59,6 +59,11 @@ pub enum Action {
 		assigned: bool,
 	},
 	Shortcut(Intent),
+	/// Runs one of an app's USER commands from the right-click Apps menu.
+	AppCommand {
+		command: model::Id,
+		user: model::Id,
+	},
 	/// Opens the timeout, kick or ban confirmation for a server member.
 	Moderate {
 		guild: model::Id,
@@ -81,6 +86,13 @@ pub(super) fn prepare(action: Action, state: &mut State) -> Option<Command> {
 		| Action::Message(_)
 		| Action::StartCall(_)
 		| Action::Moderate { .. } => None,
+		Action::AppCommand { command, user } => match state.prepare_user_command(command, user) {
+			Ok(command) => Some(command),
+			Err(reason) => {
+				state.status = reason;
+				None
+			}
+		},
 		Action::AddFriend(user) => state.add_profile_friend(user.id),
 		Action::AcceptFriend(user) => state.resolve_friend_request(user, true),
 		Action::CloseDm(channel) => state.close_dm(channel),
@@ -225,6 +237,26 @@ pub(super) fn contents(
 	{
 		profile.open_full(user.clone());
 		ui.close();
+	}
+	if !user.webhook
+		&& let Some(channel) = state.selected
+	{
+		// Apps' USER commands act on this person; the index belongs to the open conversation.
+		let commands = state.application_commands_of(channel, 2);
+		if !commands.is_empty() {
+			ui.menu_button(crate::i18n::translate("user-menu-apps"), |ui| {
+				ui.set_min_width(200.0);
+				for command in commands {
+					if crate::slash_commands::menu_app_row(ui, command, None) {
+						*action = Some(Action::AppCommand {
+							command: command.id,
+							user: user.id,
+						});
+						ui.close();
+					}
+				}
+			});
+		}
 	}
 	if !user.webhook
 		&& state.selected.is_some_and(|id| {

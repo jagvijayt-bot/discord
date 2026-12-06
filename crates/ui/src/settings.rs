@@ -430,18 +430,31 @@ impl MessagingUi {
 		signed_out: bool,
 	) {
 		let colors = design::palette_for(ctx);
+		let glass = design::liquid_glass();
+		let dark = ctx.theme() == egui::Theme::Dark;
 		let size = ctx.content_rect().size() - egui::vec2(32.0, 40.0);
 		let width = size.x.clamp(280.0, 1100.0);
 		let height = size.y.clamp(240.0, 820.0);
 		let wide = width >= 620.0;
 		let modal = egui::Modal::new(egui::Id::unique("user-settings"))
-			.backdrop_color(egui::Color32::from_black_alpha(180))
+			.backdrop_color(egui::Color32::from_black_alpha(if glass { 105 } else { 180 }))
 			.frame(
 				egui::Frame::new()
-					.fill(colors.chat.to_opaque())
+					.fill(if glass {
+						design::glass_overlay_fill(dark, colors.chat, 198, 214)
+					} else {
+						colors.chat.to_opaque()
+					})
 					.corner_radius(crate::dialog::RADIUS)
 					.shadow(ctx.style_of(ctx.theme()).visuals.window_shadow)
-					.stroke(egui::Stroke::new(1.0, colors.border)),
+					.stroke(egui::Stroke::new(
+						1.0,
+						if glass {
+							design::glass_border(dark)
+						} else {
+							colors.border
+						},
+					)),
 			)
 			.show(ctx, |ui| {
 				ui.set_width(width);
@@ -452,7 +465,11 @@ impl MessagingUi {
 						.resizable(false)
 						.frame(
 							egui::Frame::new()
-								.fill(colors.sidebar.to_opaque())
+								.fill(if glass {
+									design::glass_overlay_fill(dark, colors.sidebar, 184, 202)
+								} else {
+									colors.sidebar.to_opaque()
+								})
 								.corner_radius(egui::CornerRadius {
 									nw: crate::dialog::RADIUS,
 									sw: crate::dialog::RADIUS,
@@ -666,9 +683,11 @@ impl MessagingUi {
 				self.settings_search(ui, signed_out);
 				ui.add_space(12.0);
 				let query = self.settings.query.to_lowercase();
-				let glide =
-					crate::motion::GlideGroup::begin(ui, egui::Id::unique("settings-nav-glide"));
-				for (heading, pages) in Page::SECTIONS {
+				// Each section is one vertical pill rail: the active pill springs to the chosen
+				// row, so the page list keeps its labelled groups without any filled selection
+				// rows competing with the travelling pill.
+				for (section, entry) in Page::SECTIONS.iter().enumerate() {
+					let (heading, pages) = *entry;
 					let visible: Vec<Page> = pages
 						.iter()
 						.copied()
@@ -683,50 +702,89 @@ impl MessagingUi {
 						language.text(heading),
 						colors.muted,
 					)));
-					ui.add_space(2.0);
-					for page in visible {
-						if nav_item(ui, &page.label(language), self.settings.page == page).clicked()
-						{
-							if page == Page::MessagingPermissions && self.settings.page != page {
-								self.settings.messaging_permissions.requested = false;
+					ui.add_space(4.0);
+					let labels: Vec<String> =
+						visible.iter().map(|page| page.label(language)).collect();
+					let tabs: Vec<crate::pill_tabs::PillTab<'_>> = labels
+						.iter()
+						.map(|label| crate::pill_tabs::PillTab::new(label.as_str()))
+						.collect();
+					let selected = visible.iter().position(|page| *page == self.settings.page);
+					let picked = crate::pill_tabs::vertical_pill_tabs(
+						ui,
+						("settings-nav", section),
+						&tabs,
+						selected,
+					)
+					.picked;
+					if let Some(index) = picked {
+						let page = visible[index];
+						if page == Page::MessagingPermissions && self.settings.page != page {
+							self.settings.messaging_permissions.requested = false;
+						}
+						self.settings.page = page;
+					}
+					if self.settings.page == Page::MessagingPermissions
+						&& visible.contains(&Page::MessagingPermissions)
+					{
+						ui.indent("messaging-permission-sections", |ui| {
+							let all = crate::messaging_permissions::Tab::ALL;
+							let labels: Vec<String> = all
+								.iter()
+								.map(|tab| crate::i18n::translate_if_key(tab.label()))
+								.collect();
+							let tabs: Vec<crate::pill_tabs::PillTab<'_>> = labels
+								.iter()
+								.map(|label| crate::pill_tabs::PillTab::new(label.as_str()))
+								.collect();
+							let selected = all
+								.iter()
+								.position(|tab| *tab == self.settings.messaging_permissions.active);
+							let picked = crate::pill_tabs::vertical_pill_tabs(
+								ui,
+								"settings-messaging-permission-tabs",
+								&tabs,
+								selected,
+							)
+							.picked;
+							if let Some(index) = picked {
+								let tab = all[index];
+								self.settings.messaging_permissions.jump = Some(tab);
+								self.settings.messaging_permissions.active = tab;
 							}
-							self.settings.page = page;
-						}
-						if page == Page::MessagingPermissions && self.settings.page == page {
-							ui.indent("messaging-permission-sections", |ui| {
-								for tab in crate::messaging_permissions::Tab::ALL {
-									if nav_item(
-										ui,
-										tab.label(),
-										self.settings.messaging_permissions.active == tab,
-									)
-									.clicked()
-									{
-										self.settings.messaging_permissions.jump = Some(tab);
-										self.settings.messaging_permissions.active = tab;
-									}
-								}
-							});
-						}
-						if page == Page::Notifications && self.settings.page == page {
-							ui.indent("notification-sections", |ui| {
-								for tab in crate::notification_settings::Tab::ALL {
-									if nav_item(
-										ui,
-										tab.label(),
-										self.settings.notifications.active == tab,
-									)
-									.clicked()
-									{
-										self.settings.notifications.jump = Some(tab);
-										self.settings.notifications.active = tab;
-									}
-								}
-							});
-						}
+						});
+					}
+					if self.settings.page == Page::Notifications
+						&& visible.contains(&Page::Notifications)
+					{
+						ui.indent("notification-sections", |ui| {
+							let all = crate::notification_settings::Tab::ALL;
+							let labels: Vec<String> = all
+								.iter()
+								.map(|tab| crate::i18n::translate_if_key(tab.label()))
+								.collect();
+							let tabs: Vec<crate::pill_tabs::PillTab<'_>> = labels
+								.iter()
+								.map(|label| crate::pill_tabs::PillTab::new(label.as_str()))
+								.collect();
+							let selected = all
+								.iter()
+								.position(|tab| *tab == self.settings.notifications.active);
+							let picked = crate::pill_tabs::vertical_pill_tabs(
+								ui,
+								"settings-notification-tabs",
+								&tabs,
+								selected,
+							)
+							.picked;
+							if let Some(index) = picked {
+								let tab = all[index];
+								self.settings.notifications.jump = Some(tab);
+								self.settings.notifications.active = tab;
+							}
+						});
 					}
 				}
-				glide.finish(ui, 8, nav_selection(&colors));
 				ui.add_space(8.0);
 				ui.separator();
 				ui.add_space(4.0);
@@ -1862,13 +1920,25 @@ pub(super) fn nav_item(ui: &mut egui::Ui, label: &str, selected: bool) -> egui::
 	});
 	let hot = response.hovered() || response.has_focus();
 	// Hover eases in; the selection slides between rows inside a glide group.
-	let lit = crate::motion::hover(ui, response.id.with("nav-hover"), hot && !selected, 2.0);
+	let lit = crate::motion::hover(
+		ui,
+		crate::motion::Fx::Hover,
+		response.id.with("nav-hover"),
+		hot && !selected,
+		2.0,
+	);
 	if lit > 0.0 {
 		ui.painter()
 			.rect_filled(rect, 8, colors.hover.gamma_multiply(lit));
 	}
 	if selected && !crate::motion::glide_report(ui, rect) {
-		let chosen = crate::motion::state(ui, response.id.with("nav-selected"), selected, 1.5);
+		let chosen = crate::motion::state(
+			ui,
+			crate::motion::Fx::Highlights,
+			response.id.with("nav-selected"),
+			selected,
+			1.5,
+		);
 		ui.painter()
 			.rect_filled(rect, 8, nav_selection(&colors).gamma_multiply(chosen));
 	}
@@ -1920,8 +1990,14 @@ pub(super) fn close_control(ui: &mut egui::Ui) -> egui::Response {
 		)
 	});
 	let hot = response.hovered() || response.has_focus();
-	let hover = crate::motion::state(ui, response.id.with("close-hover"), hot, 0.9);
-	let press = crate::motion::press(ui, &response);
+	let hover = crate::motion::state(
+		ui,
+		crate::motion::Fx::Hover,
+		response.id.with("close-hover"),
+		hot,
+		0.9,
+	);
+	let press = crate::motion::press(ui, crate::motion::Fx::Hover, &response);
 	let center = egui::pos2(rect.center().x, rect.top() + 18.0);
 	let button = egui::Rect::from_center_size(center, egui::Vec2::splat(36.0));
 	let button = egui::Rect::from_center_size(center, button.size() * (1.0 - 0.08 * press));

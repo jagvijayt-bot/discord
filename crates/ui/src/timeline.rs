@@ -130,6 +130,8 @@ pub struct TimelineView {
 	pub(super) quick_reaction_used: Option<&'static str>,
 	/// Requested pin change: channel, message, pinned.
 	pub(super) pin_request: Option<(Id, Id, bool)>,
+	/// Requested app MESSAGE command: command id and the message it targets.
+	pub(super) message_app_request: Option<(Id, Id)>,
 	/// Requested new thread: parent channel and the message that starts it.
 	pub(super) thread_request: Option<(Id, Id)>,
 	/// Starter message of the first visible thread card whose latest message is unknown.
@@ -1778,7 +1780,12 @@ fn divider(
 			let gap = (rect.width() - text.size().x - 24.0).max(0.0) / 2.0;
 			// The red "New messages" rule draws outward from its label as it appears.
 			let drawn = if unread {
-				crate::motion::appear(ui.ctx(), egui::Id::unique("unread-divider"), 3.2)
+				crate::motion::appear(
+					ui.ctx(),
+					crate::motion::Fx::Messages,
+					egui::Id::unique("unread-divider"),
+					3.2,
+				)
 			} else {
 				1.0
 			};
@@ -2113,12 +2120,18 @@ fn message_actions(
 		model::ReactionEmoji,
 		&mut Option<(Id, model::ReactionEmoji, bool)>,
 	)>,
+	apps: (
+		&[&model::application_commands::Command],
+		&mut Option<(Id, Id)>,
+		Option<(&mut crate::avatars::Avatars, bool)>,
+	),
 ) {
 	let (mark_read, mark_unread, reply) = selection;
 	let (editing, edit_started) = editing;
 	let (own, can_reply, can_edit, can_delete) = actions;
 	let (can_pin, pinned, pin_request) = pin;
 	let (can_thread, thread_request) = thread;
+	let (apps, app_request, mut app_icons) = apps;
 	popup.show(|ui| {
 		ui.set_min_width(160.0);
 		let target = crate::extensions_ui::MessageTarget {
@@ -2132,6 +2145,23 @@ fn message_actions(
 			extension_actions,
 			extensions::Placement::Top,
 		));
+		if !apps.is_empty() {
+			ui.menu_button(
+				crate::i18n::translate("timeline-message-actions-apps"),
+				|ui| {
+					ui.set_min_width(200.0);
+					for command in apps {
+						let icon = app_icons
+							.as_mut()
+							.map(|(avatars, demo)| (&mut **avatars, *demo));
+						if crate::slash_commands::menu_app_row(ui, command, icon) {
+							*app_request = Some((command.id, message.id));
+							ui.close();
+						}
+					}
+				},
+			);
+		}
 		if crate::select::has_selection(ui.ctx())
 			&& ui
 				.button(crate::i18n::translate("timeline-message-actions-copy"))
@@ -2369,9 +2399,20 @@ fn present_control(
 	);
 	// The pill springs up from the composer when it appears and lifts slightly under the
 	// pointer; a press squeezes it.
-	let shown = crate::motion::appear(ui.ctx(), egui::Id::unique("timeline-present-shown"), 2.6);
-	let lift = crate::motion::hover(ui, response.id.with("lift"), response.hovered(), 1.5);
-	let press = crate::motion::press(ui, &response);
+	let shown = crate::motion::appear(
+		ui.ctx(),
+		crate::motion::Fx::Messages,
+		egui::Id::unique("timeline-present-shown"),
+		2.6,
+	);
+	let lift = crate::motion::hover(
+		ui,
+		crate::motion::Fx::Hover,
+		response.id.with("lift"),
+		response.hovered(),
+		1.5,
+	);
+	let press = crate::motion::press(ui, crate::motion::Fx::Hover, &response);
 	let mark = crate::motion::paint_mark(ui);
 	let mut painter = ui.painter().clone();
 	painter.multiply_opacity(egui::lerp(0.2..=1.0, shown));
@@ -3385,6 +3426,12 @@ impl TimelineView {
 			}));
 		}
 		let area = ui.available_rect_before_wrap().intersect(ui.clip_rect());
+		crate::motion::report_viewport(
+			ui.ctx(),
+			crate::motion::Fx::Reactions,
+			crate::reactions::timeline_viewport_id(),
+			area,
+		);
 		let selection_scroll = crate::select::edge_scroll(ui, area);
 		let autoscroll_delta =
 			session.bind(ui, ui.scope_id().with(("timeline", state.selected)), area)
@@ -3858,14 +3905,20 @@ impl TimelineView {
 					.ctx()
 					.data(|data| data.get_temp::<(egui::Id, f64)>(arrival_slot).is_some());
 				let arrived = if arriving || tracked {
-					crate::motion::arrival(ui.ctx(), arrival_slot, egui::Id::unique(id.0), 2.6)
+					crate::motion::arrival(
+						ui.ctx(),
+						crate::motion::Fx::Messages,
+						arrival_slot,
+						egui::Id::unique(id.0),
+						2.6,
+					)
 				} else {
 					1.0
 				};
 				let arrival_mark = crate::motion::paint_mark(ui);
 				let response = ui.scope_builder(egui::UiBuilder::new().scope_id(row_id), |ui| {
 					if arrived < 1.0 {
-						ui.multiply_opacity(egui::lerp(0.15..=1.0, arrived));
+						ui.multiply_opacity(egui::lerp(0.3..=1.0, arrived));
 					}
 					if starts_day {
 						divider(
@@ -5180,6 +5233,9 @@ impl TimelineView {
 												reaction_menu |= open;
 												self.reaction_users = Some((id, emoji, open));
 											}
+											crate::reactions::Action::Add(anchor, trigger) => {
+												self.reaction_picker = Some((id, anchor, trigger));
+											}
 										}
 									}
 									surface.exclude(egui::Rect::from_min_max(
@@ -5249,17 +5305,40 @@ impl TimelineView {
 							crate::select::clear(ui.ctx());
 							selected_reply = Some(id);
 						}
-					} else if double_click.is_some()
+					} else if let Some(pos) = double_click
 						&& let Some(text) = self.double_click_reaction
 					{
 						let (emoji, reacted, enabled) = quick_reaction(state, message, text);
 						if enabled {
 							// The second click selected the nearest word in the blank band.
 							crate::select::clear(ui.ctx());
-							self.reaction = Some((id, Some(emoji)));
 							if !reacted {
+								let image = crate::emoji::image(ui.ctx(), text, 24.0);
+								let sprite = crate::motion::FlySprite::from_image(
+									ui.ctx(),
+									image.as_ref(),
+									text,
+									colors.text_strong,
+								);
+								let from = egui::Rect::from_center_size(
+									pos,
+									egui::Vec2::splat(24.0),
+								);
+								crate::reactions::spawn_fly(
+									ui.ctx(),
+									id,
+									&emoji,
+									from,
+									egui::Rect::from_center_size(
+										egui::pos2(rect.left() + 80.0, rect.bottom() - 14.0),
+										egui::Vec2::splat(18.0),
+									),
+									sprite,
+									colors.accent,
+								);
 								self.quick_reaction_used = Some(text);
 							}
+							self.reaction = Some((id, Some(emoji)));
 						}
 					}
 					let mentioned = mentions_viewer(message, state);
@@ -5601,10 +5680,32 @@ impl TimelineView {
 										.inner;
 									last = response.rect;
 									if response.clicked() {
-										self.reaction = Some((id, Some(emoji)));
 										if !reacted {
+											let image = crate::emoji::image(ui.ctx(), text, 24.0);
+											let sprite = crate::motion::FlySprite::from_image(
+												ui.ctx(),
+												image.as_ref(),
+												text,
+												colors.text_strong,
+											);
+											crate::reactions::spawn_fly(
+												ui.ctx(),
+												id,
+												&emoji,
+												response.rect.shrink(3.0),
+												egui::Rect::from_center_size(
+													egui::pos2(
+														rect.left() + 80.0,
+														rect.bottom() - 14.0,
+													),
+													egui::Vec2::splat(18.0),
+												),
+												sprite,
+												colors.accent,
+											);
 											self.quick_reaction_used = Some(text);
 										}
+										self.reaction = Some((id, Some(emoji)));
 									}
 								}
 								let x = last.right() + 1.0;
@@ -5800,6 +5901,11 @@ impl TimelineView {
 									.map(|reaction| {
 										(reaction.emoji.clone(), &mut self.reaction_users)
 									}),
+								(
+									&state.application_commands_of(message.channel, 3),
+									&mut self.message_app_request,
+									Some((&mut *avatars, state.demo)),
+								),
 							);
 							self.toolbar = Some((id, toolbar_rect));
 						}
@@ -5811,7 +5917,7 @@ impl TimelineView {
 						.map(|(_, until)| {
 							let left = ((until - ui.input(|input| input.time)) / 2.0) as f32;
 							let left = left.clamp(0.0, 1.0);
-							if ui.style().animation_time > 0.0 && left > 0.0 {
+							if crate::motion::on(ui.ctx(), crate::motion::Fx::Messages) && left > 0.0 {
 								ui.ctx().request_repaint();
 								0.5 * left * left * (3.0 - 2.0 * left)
 							} else {
@@ -5835,7 +5941,7 @@ impl TimelineView {
 					}
 				});
 				// A live arrival rises from below into its slot while it fades in.
-				crate::motion::slide(ui, arrival_mark, egui::vec2(0.0, 22.0 * (1.0 - arrived)));
+				crate::motion::slide(ui, arrival_mark, egui::vec2(0.0, 16.0 * (1.0 - arrived)));
 				if self.observe_shown
 					&& !deleted
 					&& !message.ephemeral
@@ -5877,6 +5983,7 @@ impl TimelineView {
 				// Your message rises out of the composer as it joins the conversation.
 				let sent = crate::motion::since_seen(
 					ui.ctx(),
+					crate::motion::Fx::Messages,
 					egui::Id::unique(("pending-arrival", &pending.nonce)),
 					2.2,
 				);
@@ -7747,6 +7854,7 @@ mod tests {
 							(own, &mut thread_request),
 							(false, &mut None),
 							None,
+							(&[], &mut None, None),
 						)
 					},
 				);

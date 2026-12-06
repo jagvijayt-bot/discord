@@ -4005,6 +4005,8 @@ timeline-deleted-message-actions-toggle-deleted-highlight = Gelöschte Hervorheb
 # Context: loading_messages
 timeline-loading-messages-loading-messages = Nachrichten werden geladen
 # Context: message_actions
+timeline-message-actions-apps = Apps
+# Context: message_actions
 timeline-message-actions-copy = Kopieren
 # Context: message_actions
 timeline-message-actions-copy-message-id = Nachrichten-ID kopieren
@@ -4188,6 +4190,8 @@ updates-update-log = Update-Verlauf
 updates-update-settings-update-checks-are-disabled-in-debug-builds = Update-Prüfungen sind in Debug-Builds deaktiviert.
 
 ## crates/ui/src/user_menu.rs
+# Context: contents
+user-menu-apps = Apps
 # Context: contents
 user-menu-contents-add-friend-nickname = Spitznamen des Freundes hinzufügen
 # Context: contents
@@ -4940,7 +4944,7 @@ app-menu-bring-all-to-front = Alle nach vorne bringen
 # Context: macos_menu_bar
 app-menu-help = Hilfe
 # Context: macos_menu_bar
-app-menu-github = Serein auf GitHub
+app-menu-github = Melon Discord auf GitHub
 # Context: macos_menu_bar
 app-menu-report-issue = Problem melden …
 
@@ -5403,3 +5407,20 @@ timeline-folded-messages-hide =
         [one] Nachricht ausblenden
        *[other] Nachrichten ausblenden
     }
+
+
+## Melon UI copy
+server-invite-dialog-invite-link-settings = Einstellungen für Einladungslink
+server-invite-dialog-invite-friends = Freunde zu { $name } einladen
+pending-upload-strip-uploading-one = { $name } wird hochgeladen
+pending-upload-strip-uploading-count = { $count } Dateien werden hochgeladen
+pending-upload-strip-progress = { $sent } von { $total } · { $percent } %
+pending-upload-strip-sending-message = Nachricht wird gesendet…
+pending-upload-strip-preparing-upload-size = Upload wird vorbereitet · { $size }
+pending-upload-strip-preparing-upload = Upload wird vorbereitet…
+
+lib-delete-message-title = Nachricht löschen?
+lib-delete-message-body = Dadurch wird die ausgewählte Nachricht für alle dauerhaft aus { $conversation } entfernt.
+lib-delete-message-unavailable = Diese Nachricht kann nicht gelöscht werden.
+lib-delete-message-keep = Nachricht behalten
+dialog-module-this-conversation = dieser Unterhaltung

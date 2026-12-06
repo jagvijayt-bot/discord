@@ -479,29 +479,44 @@ fn upload_strip(ui: &mut egui::Ui, pending: &Pending, upload: Option<&Upload>, c
 	let colors = design::palette(ui);
 	let count = pending.attachments.len();
 	let title = if count == 1 {
-		format!("Uploading {}", pending.attachments[0])
+		let name = pending.attachments[0].to_string();
+		crate::i18n::translate_args(
+			"pending-upload-strip-uploading-one",
+			&[("name", name.as_str())],
+		)
 	} else {
-		format!("Uploading {count} files")
+		crate::i18n::translate_count("pending-upload-strip-uploading-count", count, &[])
 	};
 	let (fraction, detail) = match upload.and_then(|u| u.progress) {
-		Some((sent, total)) if total > 0 && sent < total => (
-			(sent as f32 / total as f32).clamp(0.0, 1.0),
-			format!(
-				"{} of {} · {}%",
-				attachments::format_size(sent),
-				attachments::format_size(total),
-				sent.saturating_mul(100) / total
-			),
+		Some((sent, total)) if total > 0 && sent < total => {
+			let percent = (sent.saturating_mul(100) / total).to_string();
+			(
+				(sent as f32 / total as f32).clamp(0.0, 1.0),
+				crate::i18n::translate_args(
+					"pending-upload-strip-progress",
+					&[
+						("sent", attachments::format_size(sent).as_str()),
+						("total", attachments::format_size(total).as_str()),
+						("percent", percent.as_str()),
+					],
+				),
+			)
+		}
+		Some((_, total)) if total > 0 => (
+			1.0,
+			crate::i18n::translate("pending-upload-strip-sending-message"),
 		),
-		Some((_, total)) if total > 0 => (1.0, "Sending message…".into()),
 		_ => (
 			0.0,
 			match upload {
-				Some(upload) => format!(
-					"Preparing upload · {}",
-					attachments::format_size(upload.bytes())
-				),
-				None => "Preparing upload…".into(),
+				Some(upload) => {
+					let size = attachments::format_size(upload.bytes());
+					crate::i18n::translate_args(
+						"pending-upload-strip-preparing-upload-size",
+						&[("size", size.as_str())],
+					)
+				}
+				None => crate::i18n::translate("pending-upload-strip-preparing-upload"),
 			},
 		),
 	};

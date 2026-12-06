@@ -4005,6 +4005,8 @@ timeline-deleted-message-actions-toggle-deleted-highlight = Basculer la surbrill
 # Context: loading_messages
 timeline-loading-messages-loading-messages = Chargement des messages
 # Context: message_actions
+timeline-message-actions-apps = Applications
+# Context: message_actions
 timeline-message-actions-copy = Copier
 # Context: message_actions
 timeline-message-actions-copy-message-id = Copier l'ID du message
@@ -4188,6 +4190,8 @@ updates-update-log = Journal des mises à jour
 updates-update-settings-update-checks-are-disabled-in-debug-builds = Les vérifications de mise à jour sont désactivées dans les versions de débogage.
 
 ## crates/ui/src/user_menu.rs
+# Context: contents
+user-menu-apps = Applications
 # Context: contents
 user-menu-contents-add-friend-nickname = Ajouter un pseudo d'ami
 # Context: contents
@@ -4940,7 +4944,7 @@ app-menu-bring-all-to-front = Tout ramener au premier plan
 # Context: macos_menu_bar
 app-menu-help = Aide
 # Context: macos_menu_bar
-app-menu-github = Serein sur GitHub
+app-menu-github = Melon Discord sur GitHub
 # Context: macos_menu_bar
 app-menu-report-issue = Signaler un problème…
 
@@ -5403,3 +5407,20 @@ timeline-folded-messages-hide =
         [one] Masquer le message
        *[other] Masquer les messages
     }
+
+
+## Melon UI copy
+server-invite-dialog-invite-link-settings = Paramètres du lien d'invitation
+server-invite-dialog-invite-friends = Inviter des amis sur { $name }
+pending-upload-strip-uploading-one = Envoi de { $name }
+pending-upload-strip-uploading-count = Envoi de { $count } fichiers
+pending-upload-strip-progress = { $sent } sur { $total } · { $percent } %
+pending-upload-strip-sending-message = Envoi du message…
+pending-upload-strip-preparing-upload-size = Préparation de l'envoi · { $size }
+pending-upload-strip-preparing-upload = Préparation de l'envoi…
+
+lib-delete-message-title = Supprimer le message ?
+lib-delete-message-body = Cela supprime définitivement le message sélectionné de { $conversation } pour tout le monde.
+lib-delete-message-unavailable = La suppression de ce message est indisponible.
+lib-delete-message-keep = Conserver le message
+dialog-module-this-conversation = cette conversation

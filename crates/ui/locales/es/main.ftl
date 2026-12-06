@@ -4005,6 +4005,8 @@ timeline-deleted-message-actions-toggle-deleted-highlight = Alternar resaltado e
 # Context: loading_messages
 timeline-loading-messages-loading-messages = Cargando mensajes
 # Context: message_actions
+timeline-message-actions-apps = Aplicaciones
+# Context: message_actions
 timeline-message-actions-copy = Copiar
 # Context: message_actions
 timeline-message-actions-copy-message-id = Copiar ID del mensaje
@@ -4188,6 +4190,8 @@ updates-update-log = Registro de actualizaciones
 updates-update-settings-update-checks-are-disabled-in-debug-builds = Las comprobaciones de actualización están deshabilitadas en las compilaciones de depuración.
 
 ## crates/ui/src/user_menu.rs
+# Context: contents
+user-menu-apps = Aplicaciones
 # Context: contents
 user-menu-contents-add-friend-nickname = Agregar apodo de amigo
 # Context: contents
@@ -4943,7 +4947,7 @@ app-menu-bring-all-to-front = Traer todo al frente
 # Context: macos_menu_bar
 app-menu-help = Ayuda
 # Context: macos_menu_bar
-app-menu-github = Serein en GitHub
+app-menu-github = Melon Discord en GitHub
 # Context: macos_menu_bar
 app-menu-report-issue = Informar de un problema…
 
@@ -5406,3 +5410,20 @@ timeline-folded-messages-hide =
         [one] Ocultar mensaje
        *[other] Ocultar mensajes
     }
+
+
+## Melon UI copy
+server-invite-dialog-invite-link-settings = Ajustes del enlace de invitación
+server-invite-dialog-invite-friends = Invita a amigos a { $name }
+pending-upload-strip-uploading-one = Subiendo { $name }
+pending-upload-strip-uploading-count = Subiendo { $count } archivos
+pending-upload-strip-progress = { $sent } de { $total } · { $percent } %
+pending-upload-strip-sending-message = Enviando mensaje…
+pending-upload-strip-preparing-upload-size = Preparando la subida · { $size }
+pending-upload-strip-preparing-upload = Preparando la subida…
+
+lib-delete-message-title = ¿Eliminar mensaje?
+lib-delete-message-body = Esto elimina permanentemente el mensaje seleccionado de { $conversation } para todos.
+lib-delete-message-unavailable = No puedes eliminar este mensaje.
+lib-delete-message-keep = Conservar mensaje
+dialog-module-this-conversation = esta conversación

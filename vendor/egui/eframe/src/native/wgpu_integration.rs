@@ -877,10 +877,13 @@ impl WgpuWinitRunning<'_> {
         }
 
         // A view below egui's surface shows through it, so the surface has to keep its alpha.
-        // It stays that way once it is: a view that was shown is likely shown again, and each
-        // switch reconfigures the surface.
+        // Apps may also toggle surface transparency live (e.g. Liquid Glass on Windows 11).
         let shows_views_below = winit_integration::shows_views_below(&platform_output);
-        if shows_views_below {
+        if viewport_id == ViewportId::ROOT
+            && let Some(transparent) = integration.frame.wgpu_transparent
+        {
+            painter.set_transparent(viewport_id, transparent || shows_views_below);
+        } else if shows_views_below {
             painter.set_transparent(viewport_id, true);
         }
 

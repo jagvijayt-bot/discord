@@ -131,7 +131,8 @@ pub fn decode(bytes: &[u8], guild: Option<Id>) -> Result<Vec<Command>, DecodeErr
 	for raw in index.application_commands.0 {
 		let header: Header = serde_json::from_str(raw.get()).map_err(|_| DecodeError)?;
 		// Account/channel age eligibility is not represented by this client yet.
-		if header.kind != 1
+		// CHAT_INPUT (1), USER (2) and MESSAGE (3) commands are all usable by this client.
+		if !matches!(header.kind, 1..=3)
 			|| header.nsfw
 			|| header.guild_id.is_some_and(|id| Some(id) != guild)
 			|| header

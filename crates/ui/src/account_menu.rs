@@ -194,12 +194,26 @@ impl MessagingUi {
 					.corner_radius(10),
 			)
 			.show(|ui| {
+				let pop = crate::ui_fx::pop_in(
+					ui.ctx(),
+					crate::motion::Fx::Popups,
+					id.with("pop-in"),
+					0.96,
+					6.0,
+				);
+				let mark = crate::motion::paint_mark(ui);
+				let previous_opacity = ui.opacity();
+				if pop.opacity < 1.0 {
+					ui.multiply_opacity(pop.opacity);
+				}
 				ui.set_width(340.0);
 				let height = available_height;
 				egui::ScrollArea::vertical()
 					.min_scrolled_height(height)
 					.max_height(height)
 					.show(ui, |ui| self.account_menu_contents(ui, state, commands));
+				ui.set_opacity(previous_opacity);
+				crate::ui_fx::paint_pop(ui, mark, ui.min_rect().center(), pop);
 			});
 		self.account_menu.open = open && !std::mem::take(&mut self.account_menu.close);
 		if self.account_menu.custom_open {

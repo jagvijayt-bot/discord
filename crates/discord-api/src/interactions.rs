@@ -39,6 +39,23 @@ fn component(c: &model::Component, depth: usize) -> Result<Value, Failure> {
 	Ok(out)
 }
 
+fn command_data(invocation: &model::application_commands::Invocation) -> Value {
+	let command = &invocation.command;
+	let mut data = json!({"type":command.kind,"id":command.id,"version":command.version,
+		"name":command.name,"application_command":command});
+	if command.kind == 1 {
+		data["options"] = json!(invocation.options);
+		data["attachments"] = json!([]);
+	} else if let Some(target) = invocation.target {
+		// USER and MESSAGE commands name their target and take no options.
+		data["target_id"] = json!(target);
+	}
+	if let Some(guild) = command.guild_id {
+		data["guild_id"] = json!(guild);
+	}
+	data
+}
+
 pub(crate) fn valid_uploads(request: &Request, count: usize) -> bool {
 	fn walk(
 		c: &model::Component,
@@ -120,16 +137,7 @@ impl DiscordApi {
 				"Interaction unavailable while reconnecting",
 			))?;
 		let (kind, mut data) = match &request.data {
-			Data::ApplicationCommand { invocation } => {
-				let command = &invocation.command;
-				let mut data = json!({"type":1,"id":command.id,"version":command.version,
-					"name":command.name,"application_command":command,"options":invocation.options,
-					"attachments":[]});
-				if let Some(guild) = command.guild_id {
-					data["guild_id"] = json!(guild);
-				}
-				(2, data)
-			}
+			Data::ApplicationCommand { invocation } => (2, command_data(invocation)),
 			Data::Component {
 				custom_id,
 				component_type,
@@ -234,7 +242,12 @@ mod tests {
 						{"type":5,"name":"private","description":"Private"},
 						{"type":6,"name":"user","description":"User"}]}]}]});
 			let index =
-				json!({"application_commands":[definition,{"type":2},{"type":1,"nsfw":true},
+				json!({"application_commands":[definition,
+				{"type":2,"id":"30","version":"31","application_id":"12","name":"Translate",
+					"description":"","contexts":[0]},
+				{"type":3,"id":"40","version":"41","application_id":"12","name":"Report",
+					"description":"","contexts":[0]},
+				{"type":1,"nsfw":true},
 				{"type":1,"contexts":[1]}, {"type":1,"guild_id":"99"}],
 				"applications":[{"id":"12","name":"Synthetic App","icon":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
 					"permissions":{"user":false,"roles":{"20":true},"channels":{"19":true}}}]})
@@ -367,7 +380,21 @@ mod tests {
 			else {
 				panic!("catalog failed")
 			};
-			assert_eq!(commands.len(), 1);
+			assert_eq!(commands.len(), 3);
+			let context = commands
+				.iter()
+				.find(|command| command.kind == 3)
+				.cloned()
+				.expect("message command indexed");
+			assert_eq!(context.name, "Report");
+			assert!(context.description.is_empty());
+			assert_eq!(context.application_name, "Synthetic App");
+			let user = commands
+				.iter()
+				.find(|command| command.kind == 2)
+				.cloned()
+				.expect("user command indexed");
+			assert_eq!(user.name, "Translate");
 			let command = commands.remove(0);
 			assert_eq!(command.application_name, "Synthetic App");
 			assert_eq!(
@@ -416,6 +443,7 @@ mod tests {
 						],
 					}],
 				}],
+				target: None,
 			};
 			let request = Request {
 				request: 8,
@@ -539,6 +567,58 @@ mod tests {
 		.await
 		.unwrap();
 	}
+	#[test]
+	fn context_menu_command_payload_names_the_target_and_omits_options() {
+		use model::{
+			Id,
+			application_commands::{Command, Invocation},
+		};
+		let command = |kind, name: &str| Command {
+			id: Id(10),
+			version: Id(11),
+			application_id: Id(12),
+			guild_id: Some(Id(20)),
+			kind,
+			name: name.into(),
+			description: String::new(),
+			options: vec![],
+			contexts: None,
+			integration_types: None,
+			application_name: "Synthetic App".into(),
+			application_icon: None,
+			default_member_permissions: None,
+			permissions: Default::default(),
+			application_permissions: Default::default(),
+		};
+		let message = Invocation {
+			command: command(3, "Report"),
+			options: vec![],
+			target: Some(Id(77)),
+		};
+		let data = command_data(&message);
+		assert_eq!(data["type"], 3);
+		assert_eq!(data["target_id"], "77");
+		assert!(data.get("options").is_none());
+		assert!(data.get("attachments").is_none());
+		assert_eq!(data["guild_id"], "20");
+		assert_eq!(data["application_command"]["type"], 3);
+		let user = command_data(&Invocation {
+			command: command(2, "Translate"),
+			options: vec![],
+			target: Some(Id(55)),
+		});
+		assert_eq!(user["type"], 2);
+		assert_eq!(user["target_id"], "55");
+		assert!(
+			!Invocation {
+				command: command(3, "Report"),
+				options: vec![],
+				target: None,
+			}
+			.valid()
+		);
+	}
+
 	#[test]
 	fn modal_submission_projects_input_values_without_schema_metadata() {
 		let input = model::Component {

@@ -46,9 +46,9 @@ impl InviteDialog {
 		let mut close = false;
 		let settings_open = self.settings.is_some();
 		let title = if settings_open {
-			"Invite Link Settings".to_owned()
+			"server-invite-dialog-invite-link-settings".to_owned()
 		} else {
-			format!("Invite friends to {name}")
+			crate::i18n::translate_args("server-invite-dialog-invite-friends", &[("name", name)])
 		};
 		let response = crate::dialog::Dialog::new("server-invite-dialog", title)
 			.subtitle(crate::i18n::translate_if_key(if settings_open {

@@ -4066,6 +4066,8 @@ timeline-deleted-message-actions-toggle-deleted-highlight = Toggle Deleted Highl
 # Context: loading_messages
 timeline-loading-messages-loading-messages = Loading messages
 # Context: message_actions
+timeline-message-actions-apps = Apps
+# Context: message_actions
 timeline-message-actions-copy = Copy
 # Context: message_actions
 timeline-message-actions-copy-message-id = Copy Message ID
@@ -4249,6 +4251,8 @@ updates-update-log = Update log
 updates-update-settings-update-checks-are-disabled-in-debug-builds = Update checks are disabled in debug builds.
 
 ## crates/ui/src/user_menu.rs
+# Context: contents
+user-menu-apps = Apps
 # Context: contents
 user-menu-contents-add-friend-nickname = Add Friend Nickname
 # Context: contents
@@ -5476,3 +5480,20 @@ timeline-folded-messages-hide =
         [one] Hide message
        *[other] Hide messages
     }
+
+
+## Melon UI copy
+server-invite-dialog-invite-link-settings = Invite Link Settings
+server-invite-dialog-invite-friends = Invite friends to { $name }
+pending-upload-strip-uploading-one = Uploading { $name }
+pending-upload-strip-uploading-count = Uploading { $count } files
+pending-upload-strip-progress = { $sent } of { $total } · { $percent }%
+pending-upload-strip-sending-message = Sending message…
+pending-upload-strip-preparing-upload-size = Preparing upload · { $size }
+pending-upload-strip-preparing-upload = Preparing upload…
+
+lib-delete-message-title = Delete message?
+lib-delete-message-body = This permanently removes the selected message from { $conversation } for everyone.
+lib-delete-message-unavailable = Deleting this message is unavailable.
+lib-delete-message-keep = Keep Message
+dialog-module-this-conversation = this conversation

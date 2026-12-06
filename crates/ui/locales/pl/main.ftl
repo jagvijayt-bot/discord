@@ -3899,6 +3899,8 @@ timeline-deleted-message-actions-toggle-deleted-highlight = Przełącz wyróżni
 # Context: loading_messages
 timeline-loading-messages-loading-messages = Ładowanie wiadomości
 # Context: message_actions
+timeline-message-actions-apps = Aplikacje
+# Context: message_actions
 timeline-message-actions-copy = Kopiuj
 # Context: message_actions
 timeline-message-actions-copy-message-id = Skopiuj identyfikator wiadomości
@@ -4083,6 +4085,8 @@ updates-update-log = Dziennik aktualizacji
 updates-update-settings-update-checks-are-disabled-in-debug-builds = Sprawdzanie aktualizacji jest wyłączone w kompilacjach diagnostycznych.
 
 ## crates/ui/src/user_menu.rs
+# Context: contents
+user-menu-apps = Aplikacje
 # Context: contents
 user-menu-contents-add-friend-nickname = Dodaj pseudonim znajomego
 # Context: contents
@@ -4741,7 +4745,7 @@ app-menu-bring-all-to-front = Przenieś wszystkie okna na wierzch
 # Context: macos_menu_bar
 app-menu-help = Pomoc
 # Context: macos_menu_bar
-app-menu-github = Serein w serwisie GitHub
+app-menu-github = Melon Discord w serwisie GitHub
 # Context: macos_menu_bar
 app-menu-report-issue = Zgłoś problem…
 
@@ -5424,3 +5428,20 @@ timeline-folded-messages-hide =
         [one] Ukryj wiadomość
        *[other] Ukryj wiadomości
     }
+
+
+## Melon UI copy
+server-invite-dialog-invite-link-settings = Ustawienia linku zaproszenia
+server-invite-dialog-invite-friends = Zaproś znajomych do { $name }
+pending-upload-strip-uploading-one = Przesyłanie { $name }
+pending-upload-strip-uploading-count = Przesyłanie plików: { $count }
+pending-upload-strip-progress = { $sent } z { $total } · { $percent }%
+pending-upload-strip-sending-message = Wysyłanie wiadomości…
+pending-upload-strip-preparing-upload-size = Przygotowywanie przesyłania · { $size }
+pending-upload-strip-preparing-upload = Przygotowywanie przesyłania…
+
+lib-delete-message-title = Usunąć wiadomość?
+lib-delete-message-body = Spowoduje to trwałe usunięcie wybranej wiadomości z { $conversation } dla wszystkich.
+lib-delete-message-unavailable = Nie można usunąć tej wiadomości.
+lib-delete-message-keep = Zachowaj wiadomość
+dialog-module-this-conversation = tej rozmowy

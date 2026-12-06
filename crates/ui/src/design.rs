@@ -73,6 +73,10 @@ pub fn rail_name(response: &egui::Response, name: impl AsRef<str>) {
 		style.visuals.window_stroke(),
 		egui::StrokeKind::Inside,
 	);
+	if liquid_glass() {
+		let radius = f32::from(style.visuals.menu_corner_radius.nw);
+		paint_specular_top_edge(&painter, rect, radius, style.visuals.dark_mode);
+	}
 	painter.galley(rect.min + margin.left_top(), galley, text_color);
 }
 
@@ -423,6 +427,8 @@ thread_local! {
 	static WINDOW_EFFECTS: std::cell::Cell<(bool, u8, u8)> = const { std::cell::Cell::new((false, 15, 50)) };
 	/// Liquid Glass: system backdrop blur plus a translucent aurora and glass-edged cards.
 	static LIQUID_GLASS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+	/// Whether the OS is currently blurring the desktop behind the window (e.g. Win11 Acrylic).
+	static NATIVE_BACKDROP_ACTIVE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 	static BACKGROUND_IMAGE: std::cell::RefCell<Option<(std::sync::Arc<egui::ColorImage>, egui::TextureHandle)>> = const { std::cell::RefCell::new(None) };
 }
 
@@ -432,6 +438,14 @@ pub fn set_liquid_glass(enabled: bool) {
 
 pub fn liquid_glass() -> bool {
 	LIQUID_GLASS.get()
+}
+
+pub fn set_native_backdrop_active(active: bool) {
+	NATIVE_BACKDROP_ACTIVE.set(active);
+}
+
+pub fn native_backdrop_active() -> bool {
+	NATIVE_BACKDROP_ACTIVE.get()
 }
 
 /// Transparency always covers every surface: rail, sidebars, headers, chat and composer.
@@ -459,7 +473,7 @@ pub fn window_effects() -> (bool, u8, u8) {
 	let blur = style.blur.unwrap_or(defaults.2);
 	(
 		defaults.0 && (glass || style.transparency_blur.unwrap_or(true)),
-		if glass { 32 } else { transparency },
+		if glass { 44 } else { transparency },
 		if glass { 50 } else { blur },
 	)
 }
@@ -680,14 +694,126 @@ pub fn glass(ui: &egui::Ui, color: Color32) -> (Color32, Stroke) {
 
 /// The faint edge that outlines glass and see-through cards.
 fn hairline(ui: &egui::Ui) -> Stroke {
+	let dark = ui.visuals().dark_mode;
+	if liquid_glass() {
+		return Stroke::new(1.0, glass_border(dark));
+	}
 	Stroke::new(
 		1.0,
-		if ui.visuals().dark_mode {
+		if dark {
 			Color32::from_white_alpha(18)
 		} else {
 			Color32::from_black_alpha(18)
 		},
 	)
+}
+
+/// Crisp frosted-glass rim for Liquid Glass cards, popups, menus and dialogs.
+pub fn glass_border(dark: bool) -> Color32 {
+	if dark {
+		Color32::from_white_alpha(38)
+	} else {
+		Color32::from_black_alpha(28)
+	}
+}
+
+/// Translucent glass fill for floating surfaces (menus, popups, dialogs, settings, toasts).
+pub fn glass_overlay_fill(dark: bool, color: Color32, dark_alpha: u8, light_alpha: u8) -> Color32 {
+	let [r, g, b, _] = color.to_srgba_unmultiplied();
+	Color32::from_rgba_unmultiplied(r, g, b, if dark { dark_alpha } else { light_alpha })
+}
+
+/// One specular highlight line tucked inside the top edge of a Liquid Glass card or sheet.
+pub fn paint_specular_top_edge(painter: &egui::Painter, rect: egui::Rect, radius: f32, dark: bool) {
+	if rect.width() <= radius * 2.0 + 4.0 {
+		return;
+	}
+	painter.line_segment(
+		[
+			egui::pos2(rect.left() + radius, rect.top() + 1.0),
+			egui::pos2(rect.right() - radius, rect.top() + 1.0),
+		],
+		Stroke::new(
+			1.0,
+			Color32::from_white_alpha(if dark { 46 } else { 88 }),
+		),
+	);
+}
+
+/// Cursor-reactive specular sheen on a hovered Liquid Glass card or popover.
+///
+/// Only paints when Liquid Glass is on and the pointer is inside `rect`, and never requests
+/// repaints on its own — egui already repaints on cursor movement, so idle CPU stays at 0%.
+pub fn paint_glass_card_sheen(ui: &egui::Ui, rect: egui::Rect, radius: f32) {
+	if !liquid_glass() || rect.width() <= 8.0 || rect.height() <= 8.0 {
+		return;
+	}
+	let Some(pointer) = ui.ctx().input(|input| input.pointer.hover_pos()) else {
+		return;
+	};
+	if !rect.contains(pointer) {
+		return;
+	}
+	let dark = ui.visuals().dark_mode;
+	let inner = rect.shrink(1.0);
+	let painter = ui
+		.painter()
+		.with_clip_rect(inner.intersect(ui.painter().clip_rect()));
+
+	// 1. Soft radial light bloom beneath the cursor.
+	let glow_radius = (rect.width().min(rect.height()) * 0.72).clamp(56.0, 150.0);
+	let center_color = Color32::from_white_alpha(if dark { 16 } else { 38 });
+	let mut fan = egui::Mesh::default();
+	fan.colored_vertex(pointer, center_color);
+	const SEGMENTS: u32 = 16;
+	for step in 0..=SEGMENTS {
+		let angle = std::f32::consts::TAU * step as f32 / SEGMENTS as f32;
+		let edge = pointer + egui::vec2(angle.cos(), angle.sin()) * glow_radius;
+		fan.colored_vertex(edge, Color32::TRANSPARENT);
+		if step > 0 {
+			fan.add_triangle(0, step, step + 1);
+		}
+	}
+	painter.add(egui::Shape::mesh(fan));
+
+	// 2. Concentrated refractive glint tracking the cursor along the top inner rim.
+	let rim_left = rect.left() + radius;
+	let rim_right = rect.right() - radius;
+	if rim_right > rim_left + 8.0 {
+		let y = rect.top() + 1.0;
+		let vertical = ((pointer.y - rect.top()) / rect.height().max(1.0)).clamp(0.0, 1.0);
+		let strength = 1.0 - 0.55 * vertical;
+		let peak_alpha = ((if dark { 86.0 } else { 144.0 }) * strength).round() as u8;
+		let half_span = (rect.width() * 0.28).clamp(32.0, 110.0);
+		let peak_x = pointer.x.clamp(rim_left, rim_right);
+		let start_x = (peak_x - half_span).max(rim_left);
+		let end_x = (peak_x + half_span).min(rim_right);
+		if end_x > start_x + 2.0 {
+			let peak = Color32::from_white_alpha(peak_alpha);
+			let clear = Color32::TRANSPARENT;
+			let mut rim = egui::Mesh::default();
+			rim.colored_vertex(egui::pos2(start_x, y - 0.5), clear);
+			rim.colored_vertex(egui::pos2(peak_x, y - 0.5), peak);
+			rim.colored_vertex(egui::pos2(end_x, y - 0.5), clear);
+			rim.colored_vertex(egui::pos2(start_x, y + 0.75), clear);
+			rim.colored_vertex(egui::pos2(peak_x, y + 0.75), peak);
+			rim.colored_vertex(egui::pos2(end_x, y + 0.75), clear);
+			rim.add_triangle(0, 1, 3);
+			rim.add_triangle(1, 4, 3);
+			rim.add_triangle(1, 2, 4);
+			rim.add_triangle(2, 5, 4);
+			painter.add(egui::Shape::mesh(rim));
+		}
+	}
+}
+
+/// Top specular highlight rim plus cursor-reactive hover sheen for a Liquid Glass card/popover.
+pub fn paint_glass_card_chrome(ui: &egui::Ui, rect: egui::Rect, radius: f32) {
+	if !liquid_glass() {
+		return;
+	}
+	paint_specular_top_edge(ui.painter(), rect, radius, ui.visuals().dark_mode);
+	paint_glass_card_sheen(ui, rect, radius);
 }
 
 /// A [`glass`] frame whose hairline sits inside `margin`, so see-through and opaque surfaces
@@ -942,6 +1068,37 @@ pub fn colors(dark: bool, variant: Variant) -> Palette {
 	let mut palette = resolved_colors(dark, variant);
 	let (enabled, transparency, _) = window_effects();
 	if enabled && transparency > 0 {
+		if liquid_glass() {
+			// Layered frosted-glass depth: rail/title bar are most open, sidebars sit a step
+			// denser, chat preserves high text contrast, and floating cards stay crisp.
+			let with_alpha = |color: Color32, target: u8| {
+				let [r, g, b, a] = color.to_srgba_unmultiplied();
+				Color32::from_rgba_unmultiplied(
+					r,
+					g,
+					b,
+					(u16::from(a) * u16::from(target) / 255) as u8,
+				)
+			};
+			let (base_a, sidebar_a, chat_a, raised_a) = match (dark, native_backdrop_active()) {
+				(true, true) => (114, 134, 154, 184),
+				(false, true) => (128, 148, 168, 198),
+				// Graceful opaque-aurora fallback (e.g. Windows 10): slightly denser panels over
+				// the opaque aurora canvas so text contrast stays crisp without system blur.
+				(true, false) => (144, 164, 182, 206),
+				(false, false) => (156, 174, 192, 214),
+			};
+			palette.base = with_alpha(palette.base, base_a);
+			palette.sidebar = with_alpha(palette.sidebar, sidebar_a);
+			palette.surface = with_alpha(palette.surface, sidebar_a);
+			palette.chat = with_alpha(palette.chat, chat_a);
+			palette.canvas = with_alpha(palette.canvas, chat_a);
+			palette.raised = with_alpha(palette.raised, raised_a);
+			palette.backdrop = palette.backdrop.map(|stops| {
+				stops.map(|color| with_alpha(color, chat_a))
+			});
+			return palette;
+		}
 		let alpha = 100 - u16::from(transparency);
 		for surface in [
 			&mut palette.base,
@@ -1093,53 +1250,35 @@ pub fn paint_backdrop(ctx: &egui::Context) {
 	});
 }
 
-/// Liquid Glass backdrop: a slow aurora under translucent surfaces. The colours drift
-/// independently, so the glass has real parallax instead of a fixed gradient. Reduce Motion
-/// freezes the pattern instead of stopping the app from repainting forever.
+/// Liquid Glass backdrop: a subtle chromatic aurora wash + top specular sheen under frosted
+/// panels. When the OS draws a real blurred backdrop (Windows 11 Acrylic), the wash stays very
+/// sheer so the blurred desktop shows clearly through; when system blur is unavailable (Windows 10),
+/// it renders fully opaque so the window never turns black. Never schedules idle repaints.
 fn paint_liquid_backdrop(ctx: &egui::Context) {
 	let rect = ctx.content_rect();
 	if rect.width() <= 1.0 || rect.height() <= 1.0 {
 		return;
 	}
 	let dark = ctx.theme() == egui::Theme::Dark;
-	let accent = colors(dark, variant()).accent;
-	let animate = ctx.global_style().animation_time > 0.0
-		&& ctx.input(|input| input.focused);
-	let time = if animate {
-		ctx.input(|input| input.time) as f32
-	} else {
-		0.0
-	};
+	let accent = resolved_colors(dark, variant()).accent;
 	let (base, cyan, violet) = if dark {
-		(rgb(0x070c09), rgb(0x1e8fa3), rgb(0x5b3a9c))
+		(rgb(0x090f0d), rgb(0x1f8fa8), rgb(0x6340a8))
 	} else {
-		(rgb(0xedf2ec), rgb(0x96dce9), rgb(0xd6bff2))
+		(rgb(0xeef3ee), rgb(0x8fd8ea), rgb(0xd4bdf2))
 	};
 	let blobs = [
-		(
-			0.18 + 0.12 * (time * 0.31).sin(),
-			0.14 + 0.08 * (time * 0.23).cos(),
-			0.38,
-			accent,
-			0.62,
-		),
-		(
-			0.86 + 0.10 * (time * 0.19).cos(),
-			0.24 + 0.10 * (time * 0.27).sin(),
-			0.48,
-			cyan,
-			0.42,
-		),
-		(
-			0.58 + 0.14 * (time * 0.17).sin(),
-			0.92 + 0.08 * (time * 0.21).cos(),
-			0.54,
-			violet,
-			0.46,
-		),
+		(0.18_f32, 0.14_f32, 0.42_f32, accent, 0.58_f32),
+		(0.86_f32, 0.24_f32, 0.50_f32, cyan, 0.42_f32),
+		(0.56_f32, 0.90_f32, 0.56_f32, violet, 0.44_f32),
 	];
 	let (enabled, transparency, _) = window_effects();
-	let alpha = if enabled && transparency > 0 { 218 } else { 255 };
+	// Over a live DWM backdrop keep the aurora sheer (~11-12%) so the real blurred desktop
+	// shines through the frosted panels instead of being smothered by a second opaque coat.
+	let alpha = if enabled && transparency > 0 && native_backdrop_active() {
+		if dark { 30 } else { 24 }
+	} else {
+		255
+	};
 	const COLUMNS: usize = 16;
 	const ROWS: usize = 10;
 	let mut mesh = egui::Mesh::default();
@@ -1151,7 +1290,7 @@ fn paint_liquid_backdrop(ctx: &egui::Context) {
 			for (blob_x, blob_y, radius, blob, strength) in blobs {
 				let distance =
 					((x - blob_x).powi(2) + (y - blob_y).powi(2)) / (radius * radius);
-				let weight = (-distance * 2.6).exp() * strength;
+				let weight = (-distance * 2.5).exp() * strength;
 				color = mix(color, blob, weight.clamp(0.0, 0.72));
 			}
 			let [r, g, b, _] = color.to_srgba_unmultiplied();
@@ -1173,24 +1312,27 @@ fn paint_liquid_backdrop(ctx: &egui::Context) {
 			mesh.add_triangle(right, below + 1, below);
 		}
 	}
-	ctx.layer_painter(egui::LayerId::background())
-		.add(egui::Shape::mesh(mesh));
-	// A thin specular wash along the top edge sells the glass more than any border can.
+	let painter = ctx.layer_painter(egui::LayerId::background());
+	painter.add(egui::Shape::mesh(mesh));
+	// A thin specular wash and crisp rim along the top edge sell the glass depth.
 	let mut sheen = egui::Mesh::default();
-	let top = Color32::from_white_alpha(if dark { 22 } else { 34 });
+	let top = Color32::from_white_alpha(if dark { 24 } else { 42 });
 	let clear = Color32::TRANSPARENT;
-	let bottom = rect.top() + rect.height() * 0.24;
+	let bottom = rect.top() + rect.height() * 0.16;
 	sheen.colored_vertex(rect.left_top(), top);
 	sheen.colored_vertex(rect.right_top(), top);
 	sheen.colored_vertex(egui::pos2(rect.right(), bottom), clear);
 	sheen.colored_vertex(egui::pos2(rect.left(), bottom), clear);
 	sheen.add_triangle(0, 1, 2);
 	sheen.add_triangle(0, 2, 3);
-	ctx.layer_painter(egui::LayerId::background())
-		.add(egui::Shape::mesh(sheen));
-	if animate {
-		ctx.request_repaint_after(std::time::Duration::from_millis(33));
-	}
+	painter.add(egui::Shape::mesh(sheen));
+	painter.line_segment(
+		[
+			egui::pos2(rect.left(), rect.top() + 0.5),
+			egui::pos2(rect.right(), rect.top() + 0.5),
+		],
+		Stroke::new(1.0, Color32::from_white_alpha(if dark { 38 } else { 82 })),
+	);
 }
 
 pub const SEMIBOLD: &str = "semibold";
@@ -1296,6 +1438,18 @@ pub fn ink_family(ui: &egui::Ui, weight: Weight, text: Color32, surface: Color32
 		}
 	}
 	family(ui.ctx(), weight)
+}
+
+/// Readable ink for text drawn on a solid `fill`: whichever of two near-black/near-white
+/// extremes wins contrast. Used for filled actions whose palette colour varies by theme.
+pub fn ink_on_fill(fill: Color32) -> Color32 {
+	const LIGHT: Color32 = Color32::WHITE;
+	const DARK: Color32 = Color32::from_rgb(0x08, 0x14, 0x0b);
+	if contrast(DARK, fill) >= contrast(LIGHT, fill) {
+		DARK
+	} else {
+		LIGHT
+	}
 }
 
 /// Coverage ramp for light text on dark surfaces; [`apply`] gives it to dark mode.
@@ -1427,14 +1581,19 @@ pub fn apply(ctx: &egui::Context) {
 			FontColorTransferFunction::Off
 		};
 		style.visuals.interact_cursor = Some(egui::CursorIcon::PointingHand);
-		style.visuals.window_fill = if glass { window.raised } else { p.raised.to_opaque() };
+		style.visuals.window_fill = if glass {
+			glass_overlay_fill(dark, p.raised, 206, 224)
+		} else {
+			p.raised.to_opaque()
+		};
 		style.visuals.window_corner_radius = (metrics.window_radius.unwrap_or(14)
 			+ if glass { 4 } else { 0 })
 		.into();
 		style.visuals.menu_corner_radius = (metrics.menu_radius.unwrap_or(10)
 			+ if glass { 4 } else { 0 })
 		.into();
-		style.visuals.window_stroke = Stroke::new(1.0, p.border);
+		style.visuals.window_stroke =
+			Stroke::new(1.0, if glass { glass_border(dark) } else { p.border });
 		// Two soft, offset shadows like macOS: a wide ambient one for windows and dialogs,
 		// a tighter one for menus and popovers.
 		let dark_shadow = p.backdrop.is_some() || theme == egui::Theme::Dark;
@@ -1453,9 +1612,13 @@ pub fn apply(ctx: &egui::Context) {
 		style.visuals.override_text_color = Some(p.text);
 		style.visuals.weak_text_color = Some(p.muted);
 		style.visuals.hyperlink_color = p.link;
-		style.visuals.extreme_bg_color = p.raised;
-		style.visuals.text_edit_bg_color = Some(p.raised);
-		style.visuals.code.bg_color = p.raised;
+		style.visuals.extreme_bg_color = if glass {
+			glass_overlay_fill(dark, p.raised, 168, 196)
+		} else {
+			p.raised
+		};
+		style.visuals.text_edit_bg_color = Some(style.visuals.extreme_bg_color);
+		style.visuals.code.bg_color = style.visuals.extreme_bg_color;
 		style.visuals.faint_bg_color = p.hover;
 		style.visuals.selection.bg_fill = p.accent.gamma_multiply(0.35);
 		style.visuals.selection.stroke = Stroke::new(1.0, p.accent);
@@ -1472,10 +1635,27 @@ pub fn apply(ctx: &egui::Context) {
 			widget.bg_stroke = Stroke::NONE;
 			widget.expansion = 0.0;
 		}
-		style.visuals.widgets.noninteractive.bg_fill = p.sidebar;
-		style.visuals.widgets.noninteractive.bg_stroke = Stroke::new(1.0, p.border);
-		style.visuals.widgets.inactive.bg_fill = p.raised;
-		style.visuals.widgets.inactive.weak_bg_fill = p.raised;
+		style.visuals.widgets.noninteractive.bg_fill =
+			if glass { window.sidebar } else { p.sidebar };
+		style.visuals.widgets.noninteractive.bg_stroke = Stroke::new(
+			1.0,
+			if glass {
+				if dark {
+					Color32::from_white_alpha(24)
+				} else {
+					Color32::from_black_alpha(20)
+				}
+			} else {
+				p.border
+			},
+		);
+		let inactive_fill = if glass {
+			glass_overlay_fill(dark, p.raised, 184, 210)
+		} else {
+			p.raised
+		};
+		style.visuals.widgets.inactive.bg_fill = inactive_fill;
+		style.visuals.widgets.inactive.weak_bg_fill = inactive_fill;
 		style.visuals.widgets.inactive.fg_stroke = Stroke::new(1.0, p.text);
 		style.visuals.widgets.hovered.bg_fill = p.selected;
 		style.visuals.widgets.hovered.weak_bg_fill = p.hover;
@@ -1729,22 +1909,19 @@ pub fn window_controls(ui: &mut egui::Ui) {
 	let c = rect.center();
 	let stroke = Stroke::new(1.0, color);
 	if maximized {
-		// Native Windows 11 restore glyph: two overlapping squares with 1px stroke.
-		let back_top_left = c + egui::vec2(-2.0, -5.0);
-		let back_top_right = c + egui::vec2(5.0, -5.0);
-		let back_bottom_right = c + egui::vec2(5.0, 2.0);
-		ui.painter()
-			.line_segment([back_top_left, back_top_right], stroke);
-		ui.painter()
-			.line_segment([back_top_right, back_bottom_right], stroke);
-		ui.painter()
-			.line_segment([c + egui::vec2(3.0, 2.0), back_bottom_right], stroke);
-		ui.painter()
-			.line_segment([back_top_left, c + egui::vec2(-2.0, -3.0)], stroke);
+		// Native Windows 11 restore glyph: draw only the exposed back edges so translucent
+		// glass and hovered caption buttons never show an extra filled square inside the front box.
+		let back = [
+			(-2.0, -2.0),
+			(-2.0, -5.0),
+			(5.0, -5.0),
+			(5.0, 2.0),
+			(3.0, 2.0),
+		]
+		.map(|(x, y)| c + egui::vec2(x, y));
+		ui.painter().add(egui::Shape::line(back.to_vec(), stroke));
 
 		let front = egui::Rect::from_min_max(c + egui::vec2(-5.0, -2.0), c + egui::vec2(3.0, 6.0));
-		let base_color = window_palette(ui).base;
-		ui.painter().rect_filled(front, 0.0, base_color);
 		ui.painter()
 			.rect_stroke(front, 0.0, stroke, egui::StrokeKind::Middle);
 	} else {
@@ -1879,7 +2056,9 @@ pub fn positive_icon_button(
 		Some(icon),
 		p.positive,
 		Stroke::NONE,
-		Color32::WHITE,
+		// White misses 4.5:1 on both positive greens; the near-black ink keeps the
+		// label readable against the accent at either appearance.
+		crate::design::ink_on_fill(p.positive),
 	)
 }
 /// Full-width neutral companion to [`primary_button`].
@@ -1944,8 +2123,14 @@ fn wide_button(
 	response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), &label));
 	let enabled = ui.is_enabled();
 	let fill = if enabled {
-		let hover = crate::motion::state(ui, response.id.with("hover"), response.hovered(), 0.9);
-		let press = crate::motion::press(ui, &response);
+		let hover = crate::motion::state(
+			ui,
+			crate::motion::Fx::Hover,
+			response.id.with("hover"),
+			response.hovered(),
+			0.9,
+		);
+		let press = crate::motion::press(ui, crate::motion::Fx::Hover, &response);
 		fill.lerp_to_gamma(fill.linear_multiply(1.12), hover)
 			.lerp_to_gamma(fill.gamma_multiply(0.85), press)
 	} else {
@@ -2199,7 +2384,7 @@ pub fn presence_dot(ui: &egui::Ui, rect: egui::Rect, status: &str, ring: Color32
 /// Scale for a status dot that springs when `status` changes.
 pub(crate) fn status_pop(ctx: &egui::Context, id: egui::Id, status: &str) -> f32 {
 	let key = status.bytes().fold(1u64, |hash, byte| hash.wrapping_mul(31) ^ u64::from(byte));
-	crate::motion::pop(ctx, id, key, None, 0.55)
+	crate::motion::pop(ctx, crate::motion::Fx::Hover, id, key, None, 0.55)
 }
 
 /// Role mentions paint the role color at this alpha. The text sits on that tint
@@ -2409,6 +2594,23 @@ mod tests {
 			super::contrast(on_panel, surface) < 4.5,
 			"checking the bare panel already cleared the pill"
 		);
+	}
+
+	#[test]
+	fn filled_action_inks_stay_readable_on_every_preset() {
+		for variant in Variant::ALL {
+			for dark in [true, false] {
+				let palette = builtin_colors(dark, variant);
+				for fill in [palette.accent, palette.badge_fill(), palette.positive] {
+					let ink = ink_on_fill(fill);
+					assert!(
+						contrast(ink, fill) >= 4.5,
+						"{variant:?} dark={dark}: {ink:?} on {fill:?} is {:.2}:1",
+						contrast(ink, fill)
+					);
+				}
+			}
+		}
 	}
 
 	#[test]
@@ -2698,20 +2900,28 @@ pub(crate) fn paint_switch(
 ) {
 	let p = palette(ui);
 	let painter = ui.painter();
-	let on = crate::motion::state(ui, response.id.with("switch"), enabled, 1.4);
+	let on = crate::motion::state(
+		ui,
+		crate::motion::Fx::Hover,
+		response.id.with("switch"),
+		enabled,
+		1.4,
+	);
 	let travel = crate::motion::spring(
 		ui.ctx(),
+		crate::motion::Fx::Hover,
 		response.id.with("switch-knob"),
 		if enabled { 1.0 } else { 0.0 },
 		0.34,
 	);
 	let hover = crate::motion::state(
 		ui,
+		crate::motion::Fx::Hover,
 		response.id.with("switch-hover"),
 		response.hovered(),
 		0.8,
 	);
-	let press = crate::motion::press(ui, response);
+	let press = crate::motion::press(ui, crate::motion::Fx::Hover, response);
 	let off_track = p.border.lerp_to_gamma(p.muted, 0.22 + 0.12 * hover);
 	let mut fill = off_track.lerp_to_gamma(p.accent, on);
 	if !usable {
@@ -2789,7 +2999,12 @@ fn sized_button(ui: &mut egui::Ui, label: &str, kind: ButtonKind, full: bool) ->
 	let p = palette(ui);
 	let (fill, stroke, text) = match kind {
 		ButtonKind::Primary => (p.accent, Stroke::NONE, p.accent_text),
-		ButtonKind::Danger => (p.danger, Stroke::NONE, Color32::WHITE),
+		// `danger` is tuned for red text on dark surfaces and is too light for white button
+		// text, so a filled danger action uses the deeper badge red.
+		ButtonKind::Danger => {
+			let fill = p.badge_fill();
+			(fill, Stroke::NONE, ink_on_fill(fill))
+		}
 		ButtonKind::Neutral => (Color32::TRANSPARENT, Stroke::NONE, p.text),
 		ButtonKind::Outline => (
 			Color32::TRANSPARENT,
@@ -2831,8 +3046,14 @@ fn sized_button(ui: &mut egui::Ui, label: &str, kind: ButtonKind, full: bool) ->
 			ButtonKind::Neutral | ButtonKind::Outline => p.hover,
 			_ => fill.linear_multiply(1.1),
 		};
-		let hover = crate::motion::state(ui, response.id.with("hover"), hot, 0.9);
-		let press = crate::motion::press(ui, &response);
+		let hover = crate::motion::state(
+			ui,
+			crate::motion::Fx::Hover,
+			response.id.with("hover"),
+			hot,
+			0.9,
+		);
+		let press = crate::motion::press(ui, crate::motion::Fx::Hover, &response);
 		fill.lerp_to_gamma(hovered, hover)
 			.lerp_to_gamma(hovered.gamma_multiply(0.75), press)
 	} else {
@@ -2876,18 +3097,27 @@ pub fn hint(ui: &mut egui::Ui, text: &str) {
 /// Text input with the dialog's inset fill and an accent focus ring.
 pub fn input(ui: &mut egui::Ui, edit: egui::TextEdit<'_>) -> egui::Response {
 	let colors = palette(ui);
+	let glass = liquid_glass();
+	let dark = ui.visuals().dark_mode;
+	let fill = if glass {
+		glass_overlay_fill(dark, colors.base, 152, 184)
+	} else {
+		colors.base
+	};
 	let response = ui.add(
 		edit.desired_width(f32::INFINITY)
-			.background_color(colors.base)
+			.background_color(fill)
 			.frame(
 				egui::Frame::new()
-					.fill(colors.base)
+					.fill(fill)
 					.corner_radius(8)
 					.inner_margin(egui::Margin::symmetric(12, 9)),
 			),
 	);
 	let stroke = if response.has_focus() {
 		Stroke::new(2.0, colors.accent)
+	} else if glass {
+		Stroke::new(1.0, glass_border(dark))
 	} else {
 		Stroke::new(1.0, colors.border)
 	};
@@ -2920,7 +3150,12 @@ pub fn notice(ui: &mut egui::Ui, level: Level, text: &str) {
 	let shake = (level == Level::Error).then(|| {
 		let key = text.bytes().fold(1u64, |hash, byte| hash.wrapping_mul(31) ^ u64::from(byte));
 		(
-			crate::motion::shake(ui.ctx(), ui.next_auto_id().with("notice-shake"), key),
+			crate::motion::shake(
+				ui.ctx(),
+				crate::motion::Fx::Popups,
+				ui.next_auto_id().with("notice-shake"),
+				key,
+			),
 			crate::motion::paint_mark(ui),
 		)
 	});
@@ -3020,43 +3255,24 @@ pub fn card<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
 	let p = palette(ui);
 	let glass = liquid_glass();
 	let dark = ui.visuals().dark_mode;
-	let edge = if glass {
-		if dark {
-			Color32::from_white_alpha(30)
-		} else {
-			Color32::from_black_alpha(26)
-		}
-	} else {
-		p.border
-	};
+	let edge = if glass { glass_border(dark) } else { p.border };
 	let fill = if glass {
-		window_palette(ui).raised
+		glass_overlay_fill(dark, p.raised, 168, 188)
 	} else {
 		p.raised
 	};
+	let radius: u8 = if glass { 14 } else { 10 };
 	let shown = egui::Frame::new()
 		.fill(fill)
 		.stroke(Stroke::new(1.0, edge))
-		.corner_radius(if glass { 14 } else { 10 })
+		.corner_radius(radius)
 		.inner_margin(egui::Margin::symmetric(16, 12))
 		.show(ui, |ui| {
 			ui.set_width(ui.available_width());
 			add(ui)
 		});
 	if glass {
-		// One specular line inside the top edge; the fill stays translucent beneath it.
-		let rect = shown.response.rect;
-		let inset = 14.0;
-		ui.painter().line_segment(
-			[
-				egui::pos2(rect.left() + inset, rect.top() + 1.0),
-				egui::pos2(rect.right() - inset, rect.top() + 1.0),
-			],
-			Stroke::new(
-				1.0,
-				Color32::from_white_alpha(if dark { 42 } else { 64 }),
-			),
-		);
+		paint_glass_card_chrome(ui, shown.response.rect, f32::from(radius));
 	}
 	shown.inner
 }
@@ -3064,11 +3280,27 @@ pub fn card<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
 /// Shared chrome for clickable cards; callers retain their own layout and response.
 pub fn interactive_card_frame(ui: &egui::Ui, response: &egui::Response) -> egui::Frame {
 	let p = palette(ui);
+	let glass = liquid_glass();
+	let dark = ui.visuals().dark_mode;
 	let hot = ui.is_enabled() && (response.hovered() || response.has_focus());
+	let fill = if glass {
+		glass_overlay_fill(dark, if hot { p.hover } else { p.raised }, 172, 194)
+	} else if hot {
+		p.hover
+	} else {
+		p.raised
+	};
+	let border = if hot {
+		p.accent
+	} else if glass {
+		glass_border(dark)
+	} else {
+		p.border
+	};
 	egui::Frame::new()
-		.fill(if hot { p.hover } else { p.raised })
-		.stroke(Stroke::new(1.0, if hot { p.accent } else { p.border }))
-		.corner_radius(8)
+		.fill(fill)
+		.stroke(Stroke::new(1.0, border))
+		.corner_radius(if glass { 12 } else { 8 })
 }
 
 /// Centered icon, title and explanation for empty, idle and loading views.
@@ -3184,13 +3416,24 @@ pub fn segmented(ui: &mut egui::Ui, labels: &[&str], selected: usize) -> Option<
 	let mut clicked = None;
 	// The selection slides to the chosen segment, stretching ahead of itself on the way.
 	if let Some((segment, _)) = segments.get(selected) {
-		let shown = crate::motion::glide(ui.ctx(), base.id.with("segment-glide"), *segment);
+		let shown = crate::motion::glide(
+			ui.ctx(),
+			crate::motion::Fx::Highlights,
+			base.id.with("segment-glide"),
+			*segment,
+		);
 		painter.rect_filled(shown, 8, p.selected);
 	}
 	for (index, (segment, response)) in segments.iter().enumerate() {
 		let active = index == selected;
 		let hot = enabled && (response.hovered() || response.has_focus());
-		let lit = crate::motion::hover(ui, response.id.with("lit"), hot && !active, 2.0);
+		let lit = crate::motion::hover(
+			ui,
+			crate::motion::Fx::Hover,
+			response.id.with("lit"),
+			hot && !active,
+			2.0,
+		);
 		if lit > 0.0 {
 			painter.rect_filled(*segment, 8, p.hover.gamma_multiply(lit));
 		}
@@ -3290,19 +3533,32 @@ impl Select {
 		response.widget_info(|| {
 			egui::WidgetInfo::labeled(egui::Role::ComboBox, ui.is_enabled(), &label)
 		});
+		let glass = liquid_glass();
+		let dark = ui.visuals().dark_mode;
 		let open = egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(&response));
 		if ui.is_rect_visible(rect) {
+			let idle_border = if glass { glass_border(dark) } else { p.border };
 			let stroke = if !ui.is_enabled() {
-				Stroke::new(1.0, p.border.gamma_multiply(0.6))
+				Stroke::new(1.0, idle_border.gamma_multiply(0.6))
 			} else if open || response.has_focus() {
 				Stroke::new(1.0, p.accent)
 			} else if response.hovered() {
 				Stroke::new(1.0, p.muted)
 			} else {
-				Stroke::new(1.0, p.border)
+				Stroke::new(1.0, idle_border)
 			};
-			ui.painter()
-				.rect(rect, 8, p.base, stroke, egui::StrokeKind::Inside);
+			let field_fill = if glass {
+				glass_overlay_fill(dark, p.base, 148, 182)
+			} else {
+				p.base
+			};
+			ui.painter().rect(
+				rect,
+				if glass { 10 } else { 8 },
+				field_fill,
+				stroke,
+				egui::StrokeKind::Inside,
+			);
 			let ink = if ui.is_enabled() {
 				p.text_strong
 			} else {
@@ -3343,17 +3599,29 @@ impl Select {
 				if open { p.text_strong } else { p.muted },
 			);
 		}
+		let popup_radius: u8 = if glass { 12 } else { 8 };
 		let inner = egui::Popup::menu(&response)
 			.width(width)
 			.gap(6.0)
 			.frame(
 				egui::Frame::popup(ui.style())
-					.fill(p.base)
-					.stroke(Stroke::new(1.0, p.border))
+					.fill(if glass {
+						glass_overlay_fill(dark, p.raised, 212, 228)
+					} else {
+						p.base
+					})
+					.stroke(Stroke::new(
+						1.0,
+						if glass { glass_border(dark) } else { p.border },
+					))
 					.inner_margin(6)
-					.corner_radius(8),
+					.corner_radius(popup_radius),
 			)
 			.show(|ui| {
+				if glass {
+					let popup_rect = ui.max_rect().expand(6.0);
+					paint_glass_card_chrome(ui, popup_rect, f32::from(popup_radius));
+				}
 				ui.set_min_width(width - 12.0);
 				let visuals = ui.visuals_mut();
 				visuals.selection.bg_fill = p.selected;
@@ -3716,6 +3984,7 @@ pub fn slider<T: egui::emath::Numeric>(
 	// The grab follows a drag tightly and springs to a clicked or keyed value.
 	let x = crate::motion::spring(
 		ui.ctx(),
+		crate::motion::Fx::Hover,
 		id.with("knob"),
 		track.left() + track.width() * t,
 		if response.dragged() { 0.06 } else { 0.3 },
@@ -3723,6 +3992,7 @@ pub fn slider<T: egui::emath::Numeric>(
 	let knob = egui::pos2(x.clamp(track.left(), track.right()), track.center().y);
 	let grab = crate::motion::spring(
 		ui.ctx(),
+		crate::motion::Fx::Hover,
 		id.with("grab"),
 		if response.dragged() { 9.5 } else { 8.0 },
 		0.3,
@@ -4023,5 +4293,211 @@ mod sign_in_widget_tests {
 			.drop_without_applying_deltas();
 		}
 		set_extension_theme(None);
+	}
+
+	#[test]
+	fn liquid_glass_backdrop_transparency_fallback_and_no_idle_repaint() {
+		struct GlassRestore {
+			glass: bool,
+			backdrop: bool,
+			effects: (bool, u8, u8),
+		}
+		impl Drop for GlassRestore {
+			fn drop(&mut self) {
+				set_liquid_glass(self.glass);
+				set_native_backdrop_active(self.backdrop);
+				set_window_effects(self.effects.0, self.effects.1, self.effects.2);
+			}
+		}
+		let _restore = GlassRestore {
+			glass: liquid_glass(),
+			backdrop: native_backdrop_active(),
+			effects: default_window_effects(),
+		};
+
+		// Off: surfaces stay opaque.
+		set_liquid_glass(false);
+		set_native_backdrop_active(false);
+		set_window_effects(false, 15, 50);
+		let opaque = colors(true, Variant::Standard);
+		assert_eq!(opaque.base.a(), 255);
+		assert_eq!(opaque.chat.a(), 255);
+
+		// On with native Windows 11 backdrop: layered translucent surfaces, sheer aurora,
+		// and zero continuous repaint requests when idle.
+		set_liquid_glass(true);
+		set_native_backdrop_active(true);
+		set_window_effects(true, 15, 50);
+		let glass = colors(true, Variant::Standard);
+		assert!(glass.base.a() < glass.sidebar.a());
+		assert!(glass.sidebar.a() < glass.chat.a());
+		assert!(glass.chat.a() < glass.raised.a());
+		assert!(glass.chat.a() < 180);
+
+		let ctx = egui::Context::default();
+		apply(&ctx);
+		let mut input = egui::RawInput {
+			screen_rect: Some(egui::Rect::from_min_size(
+				egui::Pos2::ZERO,
+				egui::vec2(1000.0, 700.0),
+			)),
+			focused: true,
+			..Default::default()
+		};
+		// First frame settles initial context state; second idle frame must not schedule repaints.
+		ctx.run_ui(input.clone(), |ui| {
+			paint_backdrop(ui.ctx());
+		})
+		.drop_without_applying_deltas();
+		input.time = Some(0.5);
+		let output = ctx.run_ui(input.clone(), |ui| {
+			paint_backdrop(ui.ctx());
+		});
+		let delay = output
+			.viewport_output
+			.get(&egui::ViewportId::ROOT)
+			.map_or(std::time::Duration::MAX, |v| v.repaint_delay);
+		assert_eq!(
+			delay,
+			std::time::Duration::MAX,
+			"Liquid Glass must not schedule continuous idle repaints"
+		);
+		let first_mesh_alpha = output
+			.shapes
+			.iter()
+			.find_map(|clipped| match &clipped.shape {
+				egui::Shape::Mesh(mesh) => mesh.vertices.first().map(|v| v.color.a()),
+				_ => None,
+			})
+			.expect("Liquid Glass paints an aurora mesh");
+		output.drop_without_applying_deltas();
+		assert!(
+			first_mesh_alpha < 64,
+			"Aurora over live desktop blur must stay sheer (got alpha {first_mesh_alpha})"
+		);
+
+		// Windows 10 fallback (no native backdrop): aurora mesh renders fully opaque.
+		set_native_backdrop_active(false);
+		input.time = Some(1.0);
+		let fallback = ctx.run_ui(input, |ui| {
+			paint_backdrop(ui.ctx());
+		});
+		let fallback_alpha = fallback
+			.shapes
+			.iter()
+			.find_map(|clipped| match &clipped.shape {
+				egui::Shape::Mesh(mesh) => mesh.vertices.first().map(|v| v.color.a()),
+				_ => None,
+			})
+			.expect("Windows 10 fallback paints an opaque aurora mesh");
+		fallback.drop_without_applying_deltas();
+		assert_eq!(fallback_alpha, 255);
+	}
+
+	#[test]
+	fn liquid_glass_cursor_sheen_reacts_on_hover_without_idle_repaints() {
+		struct GlassRestore {
+			glass: bool,
+			backdrop: bool,
+			effects: (bool, u8, u8),
+		}
+		impl Drop for GlassRestore {
+			fn drop(&mut self) {
+				set_liquid_glass(self.glass);
+				set_native_backdrop_active(self.backdrop);
+				set_window_effects(self.effects.0, self.effects.1, self.effects.2);
+			}
+		}
+		let _restore = GlassRestore {
+			glass: liquid_glass(),
+			backdrop: native_backdrop_active(),
+			effects: default_window_effects(),
+		};
+
+		let mesh_count = |shapes: &[egui::epaint::ClippedShape]| {
+			shapes
+				.iter()
+				.filter(|clipped| matches!(clipped.shape, egui::Shape::Mesh(_)))
+				.count()
+		};
+
+		let ctx = egui::Context::default();
+		let mut input = egui::RawInput {
+			screen_rect: Some(egui::Rect::from_min_size(
+				egui::Pos2::ZERO,
+				egui::vec2(600.0, 400.0),
+			)),
+			focused: true,
+			events: vec![egui::Event::PointerMoved(egui::pos2(120.0, 60.0))],
+			..Default::default()
+		};
+
+		// Off: no glass meshes even while hovering over a card.
+		set_liquid_glass(false);
+		set_native_backdrop_active(false);
+		set_window_effects(false, 15, 50);
+		apply(&ctx);
+		let off = ctx.run_ui(input.clone(), |ui| {
+			egui::CentralPanel::default().show_inside(ui, |ui| {
+				card(ui, |ui| {
+					ui.label("Glass card");
+				});
+			});
+		});
+		assert_eq!(mesh_count(&off.shapes), 0);
+		off.drop_without_applying_deltas();
+
+		// On + hovered: paints cursor-reactive radial sheen + top rim glint with 0 idle repaints.
+		set_liquid_glass(true);
+		set_native_backdrop_active(true);
+		set_window_effects(true, 15, 50);
+		apply(&ctx);
+		input.time = Some(0.25);
+		ctx.run_ui(input.clone(), |ui| {
+			egui::CentralPanel::default().show_inside(ui, |ui| {
+				card(ui, |ui| {
+					ui.label("Glass card");
+				});
+			});
+		})
+		.drop_without_applying_deltas();
+
+		// Same pointer position (stationary): still renders sheen and requests zero idle repaints.
+		input.time = Some(0.5);
+		input.events.clear();
+		let hovered = ctx.run_ui(input.clone(), |ui| {
+			egui::CentralPanel::default().show_inside(ui, |ui| {
+				card(ui, |ui| {
+					ui.label("Glass card");
+				});
+			});
+		});
+		let delay = hovered
+			.viewport_output
+			.get(&egui::ViewportId::ROOT)
+			.map_or(std::time::Duration::MAX, |v| v.repaint_delay);
+		assert_eq!(
+			delay,
+			std::time::Duration::MAX,
+			"Hovered glass card sheen must not schedule idle repaints"
+		);
+		assert!(
+			mesh_count(&hovered.shapes) >= 2,
+			"Hovered glass card should paint radial sheen + top rim glint meshes"
+		);
+		hovered.drop_without_applying_deltas();
+
+		// Move pointer outside the card: sheen disappears cleanly.
+		input.time = Some(0.75);
+		input.events = vec![egui::Event::PointerMoved(egui::pos2(550.0, 360.0))];
+		let unhovered = ctx.run_ui(input, |ui| {
+			egui::CentralPanel::default().show_inside(ui, |ui| {
+				card(ui, |ui| {
+					ui.label("Glass card");
+				});
+			});
+		});
+		assert_eq!(mesh_count(&unhovered.shapes), 0);
+		unhovered.drop_without_applying_deltas();
 	}
 }

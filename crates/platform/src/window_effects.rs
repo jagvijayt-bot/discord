@@ -18,14 +18,31 @@ pub fn visual_styles() -> bool {
 	dwm::visual_styles()
 }
 
+/// Whether this platform can draw a native blurred system backdrop behind a translucent window.
+/// Returns `false` on Windows 10 (pre-22621) or when DWM composition is disabled so Liquid Glass
+/// degrades to its opaque aurora fallback instead of showing a black window.
+pub fn supports_system_backdrop() -> bool {
+	#[cfg(target_os = "windows")]
+	{
+		dwm::supports_system_backdrop()
+	}
+	#[cfg(not(target_os = "windows"))]
+	{
+		true
+	}
+}
+
 pub struct Blur {
 	#[cfg(target_os = "linux")]
 	wayland: Option<wayland::Blur>,
 	#[cfg(target_os = "macos")]
 	macos: Option<macos::Blur>,
-	native_enabled: bool,
+	requested_enabled: bool,
+	native_active: bool,
 	#[cfg(target_os = "windows")]
 	decorated: bool,
+	#[cfg(target_os = "windows")]
+	dark_mode: Option<bool>,
 	// Keep the native display and surface alive until the protocol objects are dropped.
 	window: Arc<Window>,
 }
@@ -38,11 +55,35 @@ impl Blur {
 			wayland: wayland::Blur::new(&window),
 			#[cfg(target_os = "macos")]
 			macos: macos::Blur::new(&window),
-			native_enabled: false,
+			requested_enabled: false,
+			native_active: false,
 			#[cfg(target_os = "windows")]
 			decorated: window.is_decorated(),
+			#[cfg(target_os = "windows")]
+			dark_mode: None,
 			window,
 		}
+	}
+
+	/// Whether a native blurred system backdrop is currently active on this window.
+	pub fn is_active(&self) -> bool {
+		self.native_active
+	}
+
+	/// Keep the native DWM backdrop and frame dark/light tint aligned with the app theme.
+	pub fn set_dark_mode(&mut self, dark: bool) {
+		#[cfg(target_os = "windows")]
+		{
+			if self.dark_mode == Some(dark) {
+				return;
+			}
+			self.dark_mode = Some(dark);
+			if let Err(error) = dwm::set_dark_mode(&self.window, dark) {
+				eprintln!("Window dark mode: {error}");
+			}
+		}
+		#[cfg(not(target_os = "windows"))]
+		let _ = dark;
 	}
 
 	/// Linux Wayland: keep the blur inside a rounded window of `[width, height, radius]`
@@ -58,32 +99,34 @@ impl Blur {
 
 	pub fn set_enabled(&mut self, enabled: bool) {
 		#[cfg(target_os = "linux")]
-		let enabled = if let Some(wayland) = &mut self.wayland {
+		let (requested, fallback_enabled) = if let Some(wayland) = &mut self.wayland {
 			// Prefer the standard protocol; retain winit's KDE fallback without stacking effects.
 			let supported = wayland.set_enabled(enabled);
-			enabled && !supported
+			(enabled, enabled && !supported)
 		} else {
-			enabled
+			(enabled, enabled)
 		};
-		let unchanged = enabled == self.native_enabled;
+		#[cfg(not(target_os = "linux"))]
+		let requested = enabled;
+		let unchanged = requested == self.requested_enabled;
 		#[cfg(target_os = "windows")]
 		let unchanged = unchanged && self.decorated == self.window.is_decorated();
 		if unchanged {
 			return;
 		}
-		self.native_enabled = enabled;
+		self.requested_enabled = requested;
 		#[cfg(target_os = "windows")]
 		{
-			use winit::platform::windows::{BackdropType, WindowExtWindows};
 			self.decorated = self.window.is_decorated();
-			if let Err(error) = dwm::extend_frame(&self.window, enabled) {
-				eprintln!("Window blur: {error}");
+			match dwm::set_system_backdrop(&self.window, requested) {
+				Ok(()) => self.native_active = requested,
+				Err(error) => {
+					self.native_active = false;
+					if requested {
+						eprintln!("Window blur: {error}");
+					}
+				}
 			}
-			self.window.set_system_backdrop(if enabled {
-				BackdropType::TransientWindow
-			} else {
-				BackdropType::None
-			});
 		}
 		#[cfg(target_os = "linux")]
 		{
@@ -92,20 +135,31 @@ impl Blur {
 				self.window.window_handle().map(|h| h.as_raw()),
 				Ok(RawWindowHandle::Xlib(_))
 			) {
-				if let Err(error) = x11::set_blur(&self.window, enabled) {
-					eprintln!("Window blur: {error}");
+				match x11::set_blur(&self.window, fallback_enabled) {
+					Ok(()) => self.native_active = requested,
+					Err(error) => {
+						self.native_active = false;
+						eprintln!("Window blur: {error}");
+					}
 				}
 			} else {
-				self.window.set_blur(enabled);
+				self.window.set_blur(fallback_enabled);
+				self.native_active = requested;
 			}
 		}
 		#[cfg(target_os = "macos")]
-		if let Some(macos) = &self.macos {
-			macos.set_enabled(enabled);
-		} else {
-			self.window.set_blur(enabled);
+		{
+			if let Some(macos) = &self.macos {
+				macos.set_enabled(requested);
+			} else {
+				self.window.set_blur(requested);
+			}
+			self.native_active = requested;
 		}
 		#[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
-		self.window.set_blur(enabled);
+		{
+			self.window.set_blur(requested);
+			self.native_active = requested;
+		}
 	}
 }

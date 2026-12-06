@@ -1,60 +1,80 @@
-name: Feature Request
-description: Suggest an enhancement or new capability for Serein
+name: Feature request
+description: Suggest a capability, a plugin, or a change to Melon Discord
 title: "[Feature]: "
 labels: ["enhancement"]
 body:
   - type: markdown
     attributes:
       value: |
-        Thank you for suggesting a feature for Serein!
+        Thanks for the suggestion. Melon Discord is a small fork, so the most useful requests are
+        specific, scoped, and explain why the official client is not enough.
 
   - type: textarea
     id: problem
     attributes:
-      label: Problem Statement
-      description: Is your feature request related to a specific problem, limitation, or missing Discord feature?
-      placeholder: "A clear and concise description of what the problem or gap is (e.g. 'I'm always frustrated when...')."
+      label: What problem does this solve?
+      description: Describe the gap, not the implementation.
+      placeholder: I cannot tell which server a muted channel belongs to without hovering each one.
     validations:
       required: true
 
   - type: textarea
     id: solution
     attributes:
-      label: Proposed Solution
-      description: Describe what you would like Serein to do.
-      placeholder: "Provide a detailed description of how the feature should behave and integrate into the UI/UX."
+      label: Proposed behaviour
+      description: What should the client do? Where does it live in the interface?
+      placeholder: Muted channels show a small crossed-bell glyph in the channel list, not only in the tooltip.
     validations:
       required: true
 
   - type: textarea
     id: alternatives
     attributes:
-      label: Alternatives Considered
-      description: Have you considered any alternative solutions, workflows, or workarounds?
-      placeholder: "Describe any alternate approaches or why existing workarounds are insufficient."
+      label: Alternatives considered
+      description: Existing workarounds, other clients, or a narrower version of the request.
 
   - type: dropdown
-    id: parity
+    id: area
     attributes:
-      label: Discord Feature Alignment
-      description: Does this feature mirror official Discord functionality or is it unique to Serein?
+      label: Area
       options:
-        - "Official Discord desktop feature parity"
-        - "Native desktop enhancement (custom shortcuts, windowing, tray, system notifications)"
-        - "Performance / Resource optimization"
-        - "Developer / Customization / Theme feature"
-        - "Other"
+        - Chat and messages
+        - Servers and channels
+        - Voice, video, and screen share
+        - Plugins and animations
+        - Themes, appearance, and Liquid Glass
+        - Settings, onboarding, and notifications
+        - Windows packaging and updates
+        - Extensions and the SDK
+        - Other
+    validations:
+      required: true
+
+  - type: dropdown
+    id: origin
+    attributes:
+      label: Is this a Vencord or Equicord plugin?
+      description: Name the plugin if it is. Ports are welcome but must be reimplemented natively in Rust.
+      options:
+        - "No, it is new"
+        - "Yes, a Vencord plugin"
+        - "Yes, an Equicord plugin"
+        - "Not sure"
     validations:
       required: true
 
   - type: textarea
-    id: visual_reference
+    id: references
     attributes:
-      label: Visual References & Mockups
-      description: Drag & drop UI mockups, screenshots of Discord behavior, or sketches illustrating the proposal.
+      label: References
+      description: Mockups, screenshots of the behaviour elsewhere, upstream plugin names, or links.
 
-  - type: textarea
-    id: additional_context
+  - type: checkboxes
+    id: checklist
     attributes:
-      label: Additional Context
-      description: Any other context, references, or API details relevant to this request.
+      label: Checklist
+      options:
+        - label: I searched existing issues and pull requests for this request.
+          required: true
+        - label: I understand this asks to reimplement behaviour in Rust, not to load JavaScript patches.
+          required: true

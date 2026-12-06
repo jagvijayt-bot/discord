@@ -4035,6 +4035,8 @@ timeline-deleted-message-actions-toggle-deleted-highlight = Переключит
 # Context: loading_messages
 timeline-loading-messages-loading-messages = Загрузка сообщений
 # Context: message_actions
+timeline-message-actions-apps = Приложения
+# Context: message_actions
 timeline-message-actions-copy = Копировать
 # Context: message_actions
 timeline-message-actions-copy-message-id = Копировать ID сообщения
@@ -4220,6 +4222,8 @@ updates-update-log = Журнал обновлений
 updates-update-settings-update-checks-are-disabled-in-debug-builds = Проверки обновлений отключены в отладочных сборках.
 
 ## crates/ui/src/user_menu.rs
+# Context: contents
+user-menu-apps = Приложения
 # Context: contents
 user-menu-contents-add-friend-nickname = Добавить никнейм друга
 # Context: contents
@@ -4969,7 +4973,7 @@ app-menu-bring-all-to-front = Все окна — на передний план
 # Context: macos_menu_bar
 app-menu-help = Справка
 # Context: macos_menu_bar
-app-menu-github = Serein на GitHub
+app-menu-github = Melon Discord на GitHub
 # Context: macos_menu_bar
 app-menu-report-issue = Сообщить о проблеме…
 
@@ -5445,3 +5449,20 @@ timeline-folded-messages-hide =
         [one] Скрыть сообщение
        *[other] Скрыть сообщения
     }
+
+
+## Melon UI copy
+server-invite-dialog-invite-link-settings = Настройки ссылки-приглашения
+server-invite-dialog-invite-friends = Пригласить друзей на { $name }
+pending-upload-strip-uploading-one = Отправка { $name }
+pending-upload-strip-uploading-count = Отправка файлов: { $count }
+pending-upload-strip-progress = { $sent } из { $total } · { $percent } %
+pending-upload-strip-sending-message = Отправка сообщения…
+pending-upload-strip-preparing-upload-size = Подготовка к отправке · { $size }
+pending-upload-strip-preparing-upload = Подготовка к отправке…
+
+lib-delete-message-title = Удалить сообщение?
+lib-delete-message-body = Это навсегда удалит выбранное сообщение из { $conversation } для всех.
+lib-delete-message-unavailable = Удаление этого сообщения недоступно.
+lib-delete-message-keep = Оставить сообщение
+dialog-module-this-conversation = этого разговора

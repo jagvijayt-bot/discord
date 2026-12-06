@@ -435,12 +435,16 @@ impl MessagingUi {
 		{
 			commands.push(command);
 		}
-		// Quicker than the rail hover easing so opening a folder never feels sluggish.
-		let motion = rail_motion(ui) * 0.6;
 		let closing = self.folder_ui.closing.len();
-		self.folder_ui
-			.closing
-			.retain(|&id| ui.ctx().animate_bool_with_time(open_id(id), false, motion) > 0.0);
+		self.folder_ui.closing.retain(|&id| {
+			crate::ui_fx::spring(
+				ui.ctx(),
+				crate::motion::Fx::Highlights,
+				open_id(id),
+				0.0,
+				0.30,
+			) > 0.0
+		});
 		if self.folder_ui.closing.len() != closing {
 			self.folder_ui.key = None;
 		}
@@ -471,9 +475,18 @@ impl MessagingUi {
 			let (item, group) = self.folder_ui.rows[index];
 			if let Item::Folder(id) = item {
 				let open = self.folder_ui.expanded.contains(&id);
+				// A spring gives the folder list a soft landing instead of a linear pop, and
+				// settles exactly so a closed folder stops asking for frames.
 				openness = (
 					id,
-					ui.ctx().animate_bool_with_time(open_id(id), open, motion),
+					crate::ui_fx::spring(
+						ui.ctx(),
+						crate::motion::Fx::Highlights,
+						open_id(id),
+						if open { 1.0 } else { 0.0 },
+						0.30,
+					)
+					.clamp(0.0, 1.0),
 				);
 			}
 			let parent = match item {

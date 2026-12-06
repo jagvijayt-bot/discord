@@ -160,12 +160,11 @@ fn badge_scaled(ui: &egui::Ui, center: egui::Pos2, count: u32, ring: Color32, sc
 /// Duration of rail hover/selection motion: egui's `animation_time` (1/12 s by default),
 /// so 0 disables it. Hover feedback must feel immediate; longer reads as lag.
 pub(super) fn rail_motion(ui: &egui::Ui) -> f32 {
-	ui.style().animation_time
+	crate::motion::scaled_time(ui.ctx(), crate::motion::Fx::Highlights, 1.0)
 }
 /// Rail pill on the window edge: short for unread, taller on hover, full when selected.
-/// Each state eases on wall-clock time under `id`, so slow frames never stretch the motion
-/// (egui's `animate_value` advances at most one frame step per frame); idle frames only
-/// read the stored values.
+/// The height is one spring, so a state change overshoots a touch and settles exactly;
+/// with motion off it lands on the target at once.
 pub(super) fn rail_indicator(
 	ui: &egui::Ui,
 	id: egui::Id,
@@ -178,10 +177,23 @@ pub(super) fn rail_indicator(
 	if !ui.is_rect_visible(rect.expand2(egui::vec2(16.0, 0.0))) {
 		return;
 	}
-	let ease = |key: &str, on: bool| crate::motion::state(ui, id.with(key), on, 1.15);
-	let height = (36.0 * ease("rail-pill-selected", selected))
-		.max(20.0 * ease("rail-pill-hover", hovered))
-		.max(8.0 * ease("rail-pill-unread", unread));
+	let target = if selected {
+		36.0
+	} else if hovered {
+		20.0
+	} else if unread {
+		8.0
+	} else {
+		0.0
+	};
+	let height = crate::ui_fx::spring(
+		ui.ctx(),
+		crate::motion::Fx::Highlights,
+		id.with("rail-pill"),
+		target,
+		0.26,
+	)
+	.clamp(0.0, 40.0);
 	if height < 0.5 {
 		return;
 	}
@@ -207,7 +219,14 @@ pub(super) fn rail_badge(ui: &egui::Ui, id: egui::Id, rect: egui::Rect, count: u
 		return;
 	}
 	// A count that changes bumps the badge so a new mention is noticed.
-	let bump = crate::motion::pop(ui.ctx(), id.with("rail-badge-bump"), u64::from(count), None, 1.28);
+	let bump = crate::motion::pop(
+		ui.ctx(),
+		crate::motion::Fx::Highlights,
+		id.with("rail-badge-bump"),
+		u64::from(count),
+		None,
+		1.28,
+	);
 	badge_scaled(
 		ui,
 		rect.right_bottom() - egui::vec2(8.0, 8.0),

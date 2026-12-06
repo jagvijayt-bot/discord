@@ -260,7 +260,7 @@ impl Menu {
 			}
 		}
 		for command in &state.application_commands.commands {
-			if !state.can_use_application_command(channel, command) {
+			if command.kind != 1 || !state.can_use_application_command(channel, command) {
 				continue;
 			}
 			self.applications.insert(command.application_id);
@@ -1240,6 +1240,80 @@ fn command_icon(
 			}
 		}
 	}
+}
+
+/// Draws an application's icon into `rect` without changing the caller's layout, so a
+/// context-menu row keeps its own click geometry.
+pub(super) fn menu_app_icon(
+	ui: &mut egui::Ui,
+	rect: egui::Rect,
+	command: &model::application_commands::Command,
+	icon: Option<(&mut Avatars, bool)>,
+) {
+	let Some((avatars, demo)) = icon else {
+		icons::paint(
+			ui.painter(),
+			icons::Icon::GameController,
+			rect.shrink(1.0),
+			design::palette(ui).text,
+		);
+		return;
+	};
+	let Some(hash) = command.application_icon.as_deref() else {
+		icons::paint(
+			ui.painter(),
+			icons::Icon::GameController,
+			rect.shrink(1.0),
+			design::palette(ui).text,
+		);
+		return;
+	};
+	let label = command.application_name.clone();
+	let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect));
+	avatars.show_icon(
+		&mut child,
+		Some(format!(
+			"application-icon-{}-{hash}",
+			command.application_id
+		)),
+		rect.width(),
+		demo,
+		&label,
+	);
+}
+
+/// One "Apps" submenu entry: the application icon and the command name. Returns whether the
+/// reader chose it this frame (pointer or Enter on a focused row).
+pub(super) fn menu_app_row(
+	ui: &mut egui::Ui,
+	command: &model::application_commands::Command,
+	icon: Option<(&mut Avatars, bool)>,
+) -> bool {
+	let colors = design::palette(ui);
+	let width = ui.available_width().clamp(160.0, 260.0);
+	let (rect, response) =
+		ui.allocate_exact_size(egui::vec2(width, 30.0), egui::Sense::click());
+	let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
+	if response.hovered() || response.has_focus() {
+		ui.painter().rect_filled(rect, 6, colors.hover);
+	}
+	let icon_rect = egui::Rect::from_min_size(
+		egui::pos2(rect.left() + 6.0, rect.center().y - 9.0),
+		egui::Vec2::splat(18.0),
+	);
+	menu_app_icon(ui, icon_rect, command, icon);
+	ui.painter().with_clip_rect(rect).text(
+		egui::pos2(icon_rect.right() + 8.0, rect.center().y),
+		egui::Align2::LEFT_CENTER,
+		&command.name,
+		egui::FontId::proportional(14.0),
+		colors.text,
+	);
+	response.widget_info(|| {
+		egui::WidgetInfo::labeled(egui::Role::Button, true, command.name.as_str())
+	});
+	response.clicked()
+		|| (response.has_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter)))
 }
 
 /// Placeholder rows for application commands still loading. A flat list gives each row its

@@ -709,35 +709,38 @@ impl RolesUi {
 			}
 		});
 		ui.add_space(22.0);
-		ui.horizontal_wrapped(|ui| {
-			if role != guild {
-				tab_button(
-					ui,
-					&mut self.tab,
-					Tab::Display,
-					"server-roles-editor-display",
-				);
-			}
-			tab_button(
-				ui,
-				&mut self.tab,
-				Tab::Permissions,
-				"server-roles-editor-permissions",
-			);
-			if role != guild && state.can_open_member_settings(guild) {
-				tab_button(
-					ui,
-					&mut self.tab,
-					Tab::Members,
-					&format!(
-						"Manage Members ({})",
-						draft
-							.member_count
-							.map_or_else(|| "?".into(), |count| count.to_string())
-					),
-				);
-			}
-		});
+		let mut entries: Vec<(Tab, String)> = Vec::new();
+		if role != guild {
+			entries.push((
+				Tab::Display,
+				crate::i18n::translate_if_key("server-roles-editor-display"),
+			));
+		}
+		entries.push((
+			Tab::Permissions,
+			crate::i18n::translate_if_key("server-roles-editor-permissions"),
+		));
+		if role != guild && state.can_open_member_settings(guild) {
+			entries.push((
+				Tab::Members,
+				format!(
+					"Manage Members ({})",
+					draft
+						.member_count
+						.map_or_else(|| "?".into(), |count| count.to_string())
+				),
+			));
+		}
+		let tabs: Vec<crate::pill_tabs::PillTab<'_>> = entries
+			.iter()
+			.map(|(_, label)| crate::pill_tabs::PillTab::new(label.as_str()))
+			.collect();
+		let selected = entries.iter().position(|(tab, _)| *tab == self.tab);
+		if let Some(index) =
+			crate::pill_tabs::pill_tabs(ui, "server-role-tabs", &tabs, selected).picked
+		{
+			self.tab = entries[index].0;
+		}
 		ui.separator();
 		ui.add_space(20.0);
 		if !state.can_edit_guild_role(guild, role) {
@@ -1388,37 +1391,6 @@ fn rgb(color: u32) -> Color32 {
 	} else {
 		Color32::from_rgb((color >> 16) as u8, (color >> 8) as u8, color as u8)
 	}
-}
-fn tab_button(ui: &mut egui::Ui, tab: &mut Tab, value: Tab, label: &str) {
-	let label = crate::i18n::translate_if_key(label);
-	let colors = design::palette(ui);
-	let response = ui.add(
-		egui::Button::new(design::medium(ui, &label, 15.0).color(if *tab == value {
-			colors.text
-		} else {
-			colors.muted
-		}))
-		.frame(false)
-		.min_size(egui::vec2(80.0, 32.0)),
-	);
-	if response.clicked() {
-		*tab = value;
-	}
-	if *tab == value {
-		ui.painter().hline(
-			response.rect.x_range(),
-			response.rect.bottom(),
-			egui::Stroke::new(2.0, colors.accent),
-		);
-	}
-	response.widget_info(|| {
-		egui::WidgetInfo::selected(
-			egui::Role::RadioButton,
-			ui.is_enabled(),
-			*tab == value,
-			&label,
-		)
-	});
 }
 /// Height of a role row, of a table heading or count cell, and of a row's square buttons.
 const ROLE_ROW: f32 = 58.0;

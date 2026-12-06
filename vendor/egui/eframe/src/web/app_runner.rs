@@ -152,6 +152,9 @@ impl AppRunner {
                 .then_some(web_options.wgpu_options.surface),
 
             #[cfg(feature = "wgpu_no_default_features")]
+            wgpu_transparent: None,
+
+            #[cfg(feature = "wgpu_no_default_features")]
             wgpu_render_state,
 
             embedded_views,

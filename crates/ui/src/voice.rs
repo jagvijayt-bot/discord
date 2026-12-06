@@ -739,6 +739,7 @@ impl MessagingUi {
 				// Someone joining slides in from the channel's edge and fades up.
 				let joined = crate::motion::appear(
 					ui.ctx(),
+					crate::motion::Fx::Pages,
 					egui::Id::unique(("voice-joined", entry.channel, entry.participant.user)),
 					2.4,
 				);
@@ -1561,8 +1562,18 @@ impl MessagingUi {
 		focused: bool,
 	) -> Option<StageFocus> {
 		let id = egui::Id::unique(("voice-tile-motion", channel, tile.key()));
-		let shown = crate::motion::spring_rect(ui.ctx(), id, rect);
-		let grown = crate::motion::appear(ui.ctx(), id.with("grown"), 2.6);
+		let shown = crate::motion::spring_rect(
+			ui.ctx(),
+			crate::motion::Fx::Highlights,
+			id,
+			rect,
+		);
+		let grown = crate::motion::appear(
+			ui.ctx(),
+			crate::motion::Fx::Pages,
+			id.with("grown"),
+			2.6,
+		);
 		let mark = crate::motion::paint_mark(ui);
 		let focus = self.tile_at(ui, state, channel, tile, rect, frameless, focused);
 		let shown = egui::Rect::from_center_size(shown.center(), shown.size() * egui::lerp(0.86..=1.0, grown));
@@ -5033,6 +5044,7 @@ fn paint_mute_toggle(
 	let colors = design::palette(ui);
 	let hover = crate::motion::hover(
 		ui,
+		crate::motion::Fx::Hover,
 		response.id.with("hover"),
 		response.hovered() || response.has_focus(),
 		2.0,
@@ -5041,9 +5053,22 @@ fn paint_mute_toggle(
 		ui.painter()
 			.rect_filled(rect, 6, colors.hover.gamma_multiply(hover));
 	}
-	let red = crate::motion::state(ui, response.id.with("latched"), active, 1.2);
-	let squash = crate::motion::pop(ui.ctx(), response.id, u64::from(active), None, 0.72);
-	let press = crate::motion::press(ui, response);
+	let red = crate::motion::state(
+		ui,
+		crate::motion::Fx::Hover,
+		response.id.with("latched"),
+		active,
+		1.2,
+	);
+	let squash = crate::motion::pop(
+		ui.ctx(),
+		crate::motion::Fx::Hover,
+		response.id,
+		u64::from(active),
+		None,
+		0.72,
+	);
+	let press = crate::motion::press(ui, crate::motion::Fx::Hover, response);
 	let glyph = rect.shrink(rect.width() * 0.2);
 	let glyph = egui::Rect::from_center_size(glyph.center(), glyph.size() * squash * (1.0 - 0.1 * press));
 	crate::icons::paint(ui.painter(), icon, glyph, color.lerp_to_gamma(colors.danger, red));
@@ -5053,7 +5078,7 @@ fn ringing_pulse(ui: &egui::Ui, avatar: egui::Rect) {
 	const PERIOD: f64 = 1.6;
 	// Three staggered ripples spread from the avatar while it rings; Reduce Motion keeps one
 	// still ring.
-	let moving = ui.style().animation_time > 0.0;
+	let moving = crate::motion::on(ui.ctx(), crate::motion::Fx::Hover);
 	for ring in 0..if moving { 3 } else { 1 } {
 		let offset = f64::from(ring) / 3.0 * PERIOD;
 		let phase = if moving {
@@ -5071,16 +5096,24 @@ fn ringing_pulse(ui: &egui::Ui, avatar: egui::Rect) {
 			),
 		);
 	}
-	// The pulse only needs a smooth 30 fps while someone is being rung.
-	ui.ctx()
-		.request_repaint_after(std::time::Duration::from_millis(33));
+	if moving {
+		// The pulse only needs a smooth 30 fps while someone is being rung.
+		ui.ctx()
+			.request_repaint_after(std::time::Duration::from_millis(33));
+	}
 }
 
 fn speaking_avatar(ui: &egui::Ui, avatar: &egui::Response, name: &str, speaking: bool) {
 	let colors = design::palette(ui);
 	// The ring lights the moment someone speaks and fades softly after they stop, so short
 	// pauses do not flicker it; a faint halo breathes just outside.
-	let lit = crate::motion::hover(ui, avatar.id.with("speaking"), speaking, 2.4);
+	let lit = crate::motion::hover(
+		ui,
+		crate::motion::Fx::Hover,
+		avatar.id.with("speaking"),
+		speaking,
+		2.4,
+	);
 	if lit <= 0.0 {
 		return;
 	}
@@ -5575,7 +5608,14 @@ fn live_badge(ui: &mut egui::Ui) {
 	let (rect, response) = ui.allocate_exact_size(egui::vec2(width, 16.0), egui::Sense::hover());
 	let colors = design::palette(ui);
 	// A stream going live pops its badge in once.
-	let scale = crate::motion::pop(ui.ctx(), response.id.with("live"), 0, Some(0.5), 1.0);
+	let scale = crate::motion::pop(
+		ui.ctx(),
+		crate::motion::Fx::Hover,
+		response.id.with("live"),
+		0,
+		Some(0.5),
+		1.0,
+	);
 	let mark = crate::motion::paint_mark(ui);
 	ui.painter().rect_filled(rect, 4, colors.badge_fill());
 	ui.painter().galley(

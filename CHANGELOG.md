@@ -1,35 +1,78 @@
 # Changelog
 
-All notable changes to the Melon Discord fork. Dates are local (2026).
+Notable changes to the Melon Discord fork. Releases are cut from `main` by tag; dates are local.
+
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html); prerelease builds carry a suffix such
+as `-nightly.1`.
 
 ## [Unreleased]
 
+## [1.0.0] — 2026-12-06
+
 ### Added
 
-- Project documentation: `MELON_PLAN.md`, `MELON_PROGRESS.md`, `KNOWN_ISSUES.md`,
-  `TEST_REPORT.md`, `PERFORMANCE_REPORT.md`, `ARCHITECTURE.md`.
-- Complete Vencord/Equicord inventory (`PLUGIN_INVENTORY.json`,
-  `PLUGIN_COMPATIBILITY.md`): 377 deduplicated entries from 546 source directories.
-- Melon branding audit and 1024 px icon candidates from the owner's
-  `melon-mark.svg` (`docs/melon/`).
+- **Liquid Glass window mode.** DWM acrylic/Mica blur on Windows, translucent glass panels and
+  cards, specular edges, deeper corner radii, and a slow aurora behind the interface. One switch
+  in **Settings › Appearance › Window Effects**, persisted between launches, and the normal
+  transparency controls return when it is off.
+- **Animations plugin.** A single switch for the interface motion system, independent of Reduce
+  Motion: reaction fly arcs, particle bursts, count rolls, picker pops, and micro-interactions.
+- **Spotify Dynamic Island.** A live now-playing pill with album art, track and artist, and
+  play/pause, skip, and seek controls.
+- **Pill Morph Tabs.** Selected channel and settings tabs morph into a pill with a travelling
+  highlight.
+- **FakeNitro.** Custom emoji and stickers from unboosted servers, sent as public CDN images or
+  named links.
+- **Unified Plugins page.** Built-in Vencord-style switches, installable plugin packages, package
+  import, and a consent flow in one place under **Settings › Customization**.
+- **Melon identity.** Name, tray mark, window icon, About panel, and 1024 px icon set from the
+  owner's `melon-mark.svg`.
+- **Windows setup window.** `melon-discord-<version>-setup.exe` opens a branded installer with
+  an install ring around the app icon, desktop-shortcut and start-with-Windows switches, update
+  and reinstall screens, and light/dark themes. It runs the per-user NSIS installer underneath,
+  so `/S` and the other switches still install silently. AppUserModelID for notifications and a
+  portable PowerShell install path.
+- **Message and user Apps.** Right-click a message or a user to run a bot's context-menu
+  commands (for example moderation bots' mute).
+- **Discord links open in the app.** Invite links open the join dialog and user links open the
+  profile instead of a browser.
+- **Built-in auto-updater.** Release builds check GitHub Releases on launch, verify the download,
+  and install in place.
+- Project documentation: `KNOWN_ISSUES.md`, `PERFORMANCE_REPORT.md`, `ARCHITECTURE.md`,
+  `docs/RELEASING.md` and the 1.1 roadmap.
+- Complete Vencord/Equicord inventory (`PLUGIN_INVENTORY.json`, `PLUGIN_COMPATIBILITY.md`): 377
+  deduplicated entries from 546 source directories.
+- Community health files: issue forms, pull request template, code of conduct, security policy,
+  and contributing guide.
 
 ### Changed
 
-- Discord's hosted web login is now the primary sign-in control, with the native
-  email/password form and QR below it.
-- The QR ticket exchange now sends the QR session fingerprint rather than the login-page
-  fingerprint.
+- Discord's hosted web login is now the primary sign-in control, with the native email/password
+  form and QR below it.
+- The QR ticket exchange sends the QR session fingerprint rather than the login-page fingerprint.
+- The release executable is shipped as `Melon Discord.exe`; the Cargo binary name stays `serein`
+  so upstream patches keep applying.
+- CI is scoped to the fork: format, Clippy, and unit tests on Windows and Linux. Upstream
+  packaging, Nix, and package-repository workflows no longer run on push.
 
 ### Fixed
 
 - Opening the hosted login no longer collapses the host window to roughly 124×154.
+- Branding and update checks no longer read from the upstream repository.
+- Liquid Glass now composites on Windows 11 and toggles live without a restart.
+- White text on red and green buttons now meets 4.5:1 contrast in dark mode.
+- Upload progress, the invite dialog and the delete-message confirmation are now translated.
 
 ### Known issues
 
 - Discord rejects QR tickets with code `20042` after captcha; hosted login is the workaround.
-- Discord's passkey MFA path fails inside the embedded WKWebView; authenticator-app TOTP is
-  under test.
-- Branding, Melon identity and packaging are not applied yet.
+- Screen share starts, but other people in the call can't see it yet. Planned for 1.1.0.
+- Discord's passkey MFA path fails inside the embedded WKWebView; authenticator-app TOTP is under
+  test.
+- The Windows binary is unsigned. SmartScreen warns and Smart App Control can block it.
+- Live Discord behaviour still depends on Discord's service and your account entitlements; see
+  `KNOWN_ISSUES.md`.
 
 ## [0.1.0-melon.0] — 2026-12-04
 

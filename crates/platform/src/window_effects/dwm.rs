@@ -3,8 +3,17 @@
 //! composition swapchain then lets the acrylic show through wherever surfaces are translucent.
 #![allow(unsafe_code)]
 
+use std::sync::OnceLock;
+use windows::core::BOOL;
 use windows::Win32::Foundation::{HANDLE, HWND, LPARAM, LRESULT, WPARAM};
-use windows::Win32::Graphics::Dwm::DwmExtendFrameIntoClientArea;
+use windows::Win32::Graphics::Dwm::{
+	DWM_SYSTEMBACKDROP_TYPE, DWM_WINDOW_CORNER_PREFERENCE, DWMSBT_NONE, DWMSBT_TRANSIENTWINDOW,
+	DWMWA_SYSTEMBACKDROP_TYPE, DWMWA_USE_IMMERSIVE_DARK_MODE, DWMWA_WINDOW_CORNER_PREFERENCE,
+	DWMWCP_DONOTROUND, DWMWCP_ROUND, DwmExtendFrameIntoClientArea, DwmIsCompositionEnabled,
+	DwmSetWindowAttribute,
+};
+use windows::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
+use windows::Win32::System::SystemInformation::OSVERSIONINFOW;
 use windows::Win32::UI::Controls::MARGINS;
 use windows::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -124,10 +133,128 @@ fn set_custom_caption(hwnd: HWND, enabled: bool) -> Result<(), String> {
 	Ok(())
 }
 
-pub fn extend_frame(window: &Window, extended: bool) -> Result<(), String> {
+/// Windows 11 22H2 (build 22621) introduced `DWMWA_SYSTEMBACKDROP_TYPE` for Mica and Acrylic.
+const WIN11_SYSTEM_BACKDROP_BUILD: u32 = 22621;
+
+pub(super) fn supports_system_backdrop_version(major: u32, build: u32) -> bool {
+	major > 10 || (major == 10 && build >= WIN11_SYSTEM_BACKDROP_BUILD)
+}
+
+fn windows_version() -> Option<(u32, u32)> {
+	type RtlGetVersion = unsafe extern "system" fn(*mut OSVERSIONINFOW) -> i32;
+	// SAFETY: `ntdll.dll` is always loaded in every Win32 process; `RtlGetVersion` writes a
+	// plain-old-data `OSVERSIONINFOW` struct whose `dwOSVersionInfoSize` is initialized below.
+	unsafe {
+		let module = GetModuleHandleW(w!("ntdll.dll")).ok()?;
+		let proc = GetProcAddress(module, windows::core::s!("RtlGetVersion"))?;
+		let rtl_get_version: RtlGetVersion = std::mem::transmute(proc);
+		let mut info = OSVERSIONINFOW {
+			dwOSVersionInfoSize: std::mem::size_of::<OSVERSIONINFOW>() as u32,
+			..Default::default()
+		};
+		(rtl_get_version(&mut info) == 0).then_some((info.dwMajorVersion, info.dwBuildNumber))
+	}
+}
+
+/// Whether this Windows installation supports `DWMWA_SYSTEMBACKDROP_TYPE` (Windows 11 22H2+)
+/// with DWM composition enabled. Windows 10 returns `false` so Liquid Glass degrades to its
+/// opaque aurora fallback instead of leaving a black or unblurred client area.
+pub(super) fn supports_system_backdrop() -> bool {
+	static OS_SUPPORTED: OnceLock<bool> = OnceLock::new();
+	let os_supported = *OS_SUPPORTED.get_or_init(|| {
+		windows_version()
+			.is_some_and(|(major, build)| supports_system_backdrop_version(major, build))
+	});
+	if !os_supported {
+		return false;
+	}
+	// SAFETY: `DwmIsCompositionEnabled` only reads the system compositor flag.
+	unsafe { DwmIsCompositionEnabled() }.is_ok_and(BOOL::as_bool)
+}
+
+fn win32_hwnd(window: &Window) -> Result<HWND, String> {
 	let Ok(RawWindowHandle::Win32(handle)) = window.window_handle().map(|h| h.as_raw()) else {
 		return Err("Expected a Win32 window.".to_owned());
 	};
+	Ok(HWND(handle.hwnd.get() as _))
+}
+
+pub(super) fn set_dark_mode(window: &Window, dark: bool) -> Result<(), String> {
+	let hwnd = win32_hwnd(window)?;
+	let value = BOOL::from(dark);
+	// SAFETY: `hwnd` is alive for the borrowed `window` and `value` outlives the call.
+	unsafe {
+		DwmSetWindowAttribute(
+			hwnd,
+			DWMWA_USE_IMMERSIVE_DARK_MODE,
+			(&raw const value).cast(),
+			std::mem::size_of::<BOOL>() as u32,
+		)
+	}
+	.map_err(|error| error.to_string())
+}
+
+fn set_backdrop_attribute(hwnd: HWND, backdrop: DWM_SYSTEMBACKDROP_TYPE) -> Result<(), String> {
+	// SAFETY: `hwnd` is a live Win32 window handle and `backdrop` outlives the call.
+	unsafe {
+		DwmSetWindowAttribute(
+			hwnd,
+			DWMWA_SYSTEMBACKDROP_TYPE,
+			(&raw const backdrop).cast(),
+			std::mem::size_of::<DWM_SYSTEMBACKDROP_TYPE>() as u32,
+		)
+	}
+	.map_err(|error| error.to_string())
+}
+
+fn set_corner_preference(hwnd: HWND) {
+	let preference: DWM_WINDOW_CORNER_PREFERENCE = if visual_styles() {
+		DWMWCP_ROUND
+	} else {
+		DWMWCP_DONOTROUND
+	};
+	// SAFETY: `hwnd` is a live Win32 window handle and `preference` outlives the call.
+	// Ignored on Windows 10 where `DWMWA_WINDOW_CORNER_PREFERENCE` is unsupported.
+	let _ = unsafe {
+		DwmSetWindowAttribute(
+			hwnd,
+			DWMWA_WINDOW_CORNER_PREFERENCE,
+			(&raw const preference).cast(),
+			std::mem::size_of::<DWM_WINDOW_CORNER_PREFERENCE>() as u32,
+		)
+	};
+}
+
+/// Apply or remove the Windows 11 Acrylic system backdrop (`DWMSBT_TRANSIENTWINDOW`).
+///
+/// Enabling extends the DWM frame across the client area first and rolls it back if DWM rejects
+/// the backdrop attribute, preventing a black/transparent window on Windows 10 or without DWM.
+/// Disabling clears the backdrop before collapsing the frame margins to avoid a white/black flash.
+pub(super) fn set_system_backdrop(window: &Window, enabled: bool) -> Result<(), String> {
+	let hwnd = win32_hwnd(window)?;
+	if enabled {
+		if !supports_system_backdrop() {
+			return Err("Windows system backdrop requires Windows 11 22H2 or later.".to_owned());
+		}
+		extend_frame(window, true)?;
+		if let Err(error) = set_backdrop_attribute(hwnd, DWMSBT_TRANSIENTWINDOW) {
+			let _ = extend_frame(window, false);
+			return Err(error);
+		}
+		set_corner_preference(hwnd);
+		Ok(())
+	} else {
+		if supports_system_backdrop() {
+			let _ = set_backdrop_attribute(hwnd, DWMSBT_NONE);
+		}
+		let result = extend_frame(window, false);
+		set_corner_preference(hwnd);
+		result
+	}
+}
+
+pub fn extend_frame(window: &Window, extended: bool) -> Result<(), String> {
+	let hwnd = win32_hwnd(window)?;
 	// -1 on every side extends the frame over the full client area ("sheet of glass").
 	let inset = if extended { -1 } else { 0 };
 	let margins = MARGINS {
@@ -137,7 +264,6 @@ pub fn extend_frame(window: &Window, extended: bool) -> Result<(), String> {
 		cyBottomHeight: inset,
 	};
 	// SAFETY: winit keeps this HWND alive for the borrowed window, and `margins` outlives the call.
-	let hwnd = HWND(handle.hwnd.get() as _);
 	set_custom_caption(hwnd, extended && !window.is_decorated())?;
 	// Re-run winit's undecorated WM_NCCALCSIZE handling after DWM changes the frame.
 	unsafe { DwmExtendFrameIntoClientArea(hwnd, &margins) }.map_err(|error| error.to_string())?;
@@ -391,6 +517,15 @@ mod tests {
 			DestroyWindow(other).unwrap();
 			DestroyWindow(hwnd).unwrap();
 		}
+	}
+
+	#[test]
+	fn system_backdrop_requires_windows_11_22h2() {
+		assert!(!supports_system_backdrop_version(10, 19045));
+		assert!(!supports_system_backdrop_version(10, 22000));
+		assert!(supports_system_backdrop_version(10, 22621));
+		assert!(supports_system_backdrop_version(10, 26200));
+		assert!(supports_system_backdrop_version(11, 0));
 	}
 
 	#[test]

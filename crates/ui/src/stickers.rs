@@ -218,11 +218,16 @@ impl Browser {
 													|| response.has_focus();
 												let grow = crate::motion::spring(
 													ui.ctx(),
+													crate::motion::Fx::Reactions,
 													response.id.with("grow"),
 													if hot { 1.0 } else { 0.0 },
 													0.26,
 												);
-												let press = crate::motion::press(ui, &response);
+												let press = crate::motion::press(
+													ui,
+													crate::motion::Fx::Reactions,
+													&response,
+												);
 												crate::motion::scale_since(
 													ui,
 													mark,

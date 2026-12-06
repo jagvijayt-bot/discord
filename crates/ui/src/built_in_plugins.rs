@@ -8,6 +8,7 @@ use std::{collections::BTreeSet, sync::Arc};
 
 const KEY: &str = "built-in-plugins";
 
+pub const ANIMATIONS: &str = "animations";
 pub const FAKE_NITRO: &str = "fake-nitro";
 pub const MESSAGE_LOGGER: &str = "message-logger";
 pub const SHOW_ME_YOUR_NAME: &str = "show-me-your-name";
@@ -20,16 +21,19 @@ pub const REVEAL_ALL_SPOILERS: &str = "reveal-all-spoilers";
 pub const ALWAYS_ANIMATE: &str = "always-animate";
 pub const NO_NITRO_UPSELL: &str = "no-nitro-upsell";
 pub const PARTY_MODE: &str = "party-mode";
+pub const SPOTIFY_ISLAND: &str = "spotify-island";
 const SHOW_HIDDEN_CHANNELS: &str = "show-hidden-channels";
 
 /// Switched on for new installs and for preferences saved before this list existed.
-pub const DEFAULTS: [&str; 6] = [
+pub const DEFAULTS: [&str; 8] = [
+	ANIMATIONS,
 	FAKE_NITRO,
 	MESSAGE_LOGGER,
 	SHOW_ME_YOUR_NAME,
 	MEMBER_COUNT,
 	SERVER_INFO,
 	PERMISSIONS_VIEWER,
+	SPOTIFY_ISLAND,
 ];
 
 /// Most saved ids, so one device preference stays small.
@@ -63,6 +67,12 @@ const PLUGINS: &[Plugin] = &[
 		name: "AlwaysExpandRoles",
 		description: "Show every role on a profile instead of a +N chip.",
 		kind: Kind::Tweak(T::ExpandedRoles),
+	},
+	Plugin {
+		id: ANIMATIONS,
+		name: "Animations",
+		description: "Smooth Apple-style motion across popups & menus, sliding highlights, messages, reactions, hover effects and page transitions.",
+		kind: Kind::Native,
 	},
 	Plugin {
 		id: "anonymise-file-names",
@@ -251,6 +261,12 @@ const PLUGINS: &[Plugin] = &[
 		kind: Kind::Tweak(T::SilentTyping),
 	},
 	Plugin {
+		id: SPOTIFY_ISLAND,
+		name: "Spotify Dynamic Island",
+		description: "Live Spotify now-playing Dynamic Island with play/pause, skip, seek, and album art.",
+		kind: Kind::Native,
+	},
+	Plugin {
 		id: "typing-tweaks",
 		name: "TypingTweaks",
 		description: "Color names in the typing indicator by role.",
@@ -297,10 +313,29 @@ pub fn from_saved(saved: Option<&[String]>) -> BTreeSet<String> {
 		.collect()
 }
 
+/// Restores saved plugin ids and enables [`ANIMATIONS`] when migrating preferences that
+/// predate the Animations plugin (`include_animations == true`).
+pub fn from_saved_migrated(saved: Option<&[String]>, include_animations: bool) -> BTreeSet<String> {
+	let mut ids = from_saved(saved);
+	if include_animations && saved.is_some() {
+		ids.insert(ANIMATIONS.to_owned());
+	}
+	ids
+}
+
 impl MessagingUi {
 	/// Restores the saved built-in plugin switches; `None` means the defaults.
 	pub fn set_built_in_plugins(&mut self, saved: Option<&[String]>) {
-		self.built_in_plugins = Arc::new(from_saved(saved));
+		self.set_built_in_plugins_migrated(saved, false);
+	}
+	/// Restores saved built-in plugin switches, optionally enabling [`ANIMATIONS`] for
+	/// preference files saved before the Animations plugin existed.
+	pub fn set_built_in_plugins_migrated(
+		&mut self,
+		saved: Option<&[String]>,
+		include_animations: bool,
+	) {
+		self.built_in_plugins = Arc::new(from_saved_migrated(saved, include_animations));
 		self.refresh_interface_tweaks();
 	}
 	/// The switched-on built-in plugins, for saving.
@@ -408,7 +443,118 @@ impl MessagingUi {
 					}
 				}
 			}
+			if plugin.id == ANIMATIONS {
+				self.animations_plugin_settings(ui, on);
+			}
 		}
+	}
+
+	fn animations_plugin_settings(&mut self, ui: &mut egui::Ui, enabled: bool) {
+		let open_id = egui::Id::unique("animations-plugin-settings-open");
+		let mut open = ui.data(|data| data.get_temp::<bool>(open_id)).unwrap_or(false);
+		let colors = design::palette(ui);
+		ui.add_space(4.0);
+		ui.horizontal(|ui| {
+			let label = if open {
+				"Hide animation settings"
+			} else {
+				"Animation settings (speed & categories)"
+			};
+			if ui
+				.add(
+					egui::Button::new(egui::RichText::new(label).size(12.5).color(colors.accent))
+						.frame(false),
+				)
+				.clicked()
+			{
+				open = !open;
+				ui.data_mut(|data| data.insert_temp(open_id, open));
+			}
+			if !enabled {
+				ui.label(
+					egui::RichText::new("Turn Animations on to enable motion.")
+						.size(12.0)
+						.color(colors.muted),
+				);
+			}
+		});
+		let settings = &mut self.animation_settings;
+		crate::motion::reveal(
+			ui,
+			crate::motion::Fx::Popups,
+			egui::Id::unique("animations-plugin-settings"),
+			open,
+			|ui| {
+				ui.add_enabled_ui(enabled, |ui| {
+					ui.add_space(6.0);
+					egui::Frame::new()
+						.fill(colors.base.gamma_multiply(0.5))
+						.stroke(egui::Stroke::new(1.0, colors.border))
+						.corner_radius(10)
+						.inner_margin(egui::Margin::symmetric(12, 10))
+						.show(ui, |ui| {
+							let mut speed = settings.speed();
+							if design::slider_row(
+								ui,
+								"Speed",
+								Some("0.5x slower, 1.0x normal, 2.0x faster."),
+								&mut speed,
+								0.5..=2.0,
+								"x",
+							)
+							.changed()
+							{
+								settings.speed_percent = (speed * 100.0).round().clamp(
+									f32::from(crate::motion::Settings::MIN_SPEED_PERCENT),
+									f32::from(crate::motion::Settings::MAX_SPEED_PERCENT),
+								) as u16;
+							}
+							design::card_divider(ui);
+							design::switch(
+								ui,
+								"Popups & menus",
+								Some("Entrances, exit ghosts, tooltips, dialogs, toasts and media zoom."),
+								&mut settings.popups,
+							);
+							design::card_divider(ui);
+							design::switch(
+								ui,
+								"Sliding highlights",
+								Some("Springing channel and settings highlights, rail pills and focus glide."),
+								&mut settings.highlights,
+							);
+							design::card_divider(ui);
+							design::switch(
+								ui,
+								"Messages",
+								Some("Incoming message rise, composer bars, typing indicator and search cascade."),
+								&mut settings.messages,
+							);
+							design::card_divider(ui);
+							design::switch(
+								ui,
+								"Reactions",
+								Some("Flying reaction arc, chip spring-pop, count roll, bursts and emoji picker cells."),
+								&mut settings.reactions,
+							);
+							design::card_divider(ui);
+							design::switch(
+								ui,
+								"Hover effects",
+								Some("Hover wakes, press feedback, switches, sliders and icon micro-motion."),
+								&mut settings.hover,
+							);
+							design::card_divider(ui);
+							design::switch(
+								ui,
+								"Page transitions",
+								Some("Conversation and settings fades, launch reveal and theme crossfades."),
+								&mut settings.pages,
+							);
+						});
+				});
+			},
+		);
 	}
 
 	fn plugin_enabled(&self, plugin: &Plugin) -> bool {
@@ -502,6 +648,18 @@ mod tests {
 			["silent-typing".to_owned()].into()
 		);
 		assert!(from_saved(Some(&[])).is_empty());
+	}
+
+	#[test]
+	fn animations_migrate_on_for_saved_lists_from_before_it_existed() {
+		let saved = vec!["silent-typing".to_owned()];
+		let migrated = from_saved_migrated(Some(&saved), true);
+		assert!(migrated.contains(ANIMATIONS));
+		assert!(migrated.contains("silent-typing"));
+		// A list saved after this plugin existed keeps the user's own choice.
+		let kept = from_saved_migrated(Some(&saved), false);
+		assert!(!kept.contains(ANIMATIONS));
+		assert!(from_saved_migrated(None, true).contains(ANIMATIONS));
 	}
 
 	#[test]
