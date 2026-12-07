@@ -351,7 +351,7 @@ pub fn show(
 					crate::motion::Fx::Reactions,
 					chip,
 					pop_trigger,
-					1.24,
+					1.14,
 				)
 			} else {
 				// Keep pop key synced when un-reacting so a subsequent toggle re-triggers.
@@ -386,7 +386,7 @@ pub fn show(
 						center: rect.center(),
 						radius: rect.height() * 0.56,
 						color: colors.accent,
-						duration: 0.44,
+						duration: 0.28,
 					},
 				);
 			}
@@ -409,14 +409,6 @@ pub fn show(
 			let alpha = if landing_pad { 0.28 } else { 1.0 };
 
 			let mark = crate::motion::paint_mark(ui);
-			if active_t > 0.02 {
-				ui.painter().rect_stroke(
-					rect.expand(1.5),
-					PILL_RADIUS + 1.5,
-					egui::Stroke::new(2.4, colors.accent.gamma_multiply(0.18 * active_t * alpha)),
-					egui::StrokeKind::Outside,
-				);
-			}
 			ui.painter().rect(
 				rect,
 				PILL_RADIUS,

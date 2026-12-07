@@ -1784,7 +1784,7 @@ fn divider(
 					ui.ctx(),
 					crate::motion::Fx::Messages,
 					egui::Id::unique("unread-divider"),
-					3.2,
+					1.6,
 				)
 			} else {
 				1.0
@@ -1934,14 +1934,20 @@ fn copy_action_button(
 		label
 	});
 	let (icon, scale, color) = if let Some(age) = age {
-		let t = (age as f32 / 0.2).clamp(0.0, 1.0);
-		let scale =
-			0.65 + 0.35 * (1.0 - (1.0 - t).powi(3)) + 0.12 * (std::f32::consts::PI * t).sin();
-		if age < 0.2 {
-			ui.ctx().request_repaint();
+		let dur = f64::from(crate::motion::duration(
+			ui.ctx(),
+			crate::motion::Fx::Hover,
+			0.18,
+		));
+		let scale = if dur <= 0.0 || age >= dur {
+			1.0
 		} else {
+			ui.ctx().request_repaint();
+			egui::lerp(0.85..=1.0, crate::motion::expo_out((age / dur) as f32))
+		};
+		if age >= dur {
 			ui.ctx()
-				.request_repaint_after(std::time::Duration::from_secs_f64(1.5 - age));
+				.request_repaint_after(std::time::Duration::from_secs_f64((1.5 - age).max(0.0)));
 		}
 		(crate::icons::Icon::Check, scale, colors.positive)
 	} else {
@@ -2403,7 +2409,7 @@ fn present_control(
 		ui.ctx(),
 		crate::motion::Fx::Messages,
 		egui::Id::unique("timeline-present-shown"),
-		2.6,
+		1.4,
 	);
 	let lift = crate::motion::hover(
 		ui,
@@ -2469,12 +2475,12 @@ fn present_control(
 			egui::StrokeKind::Outside,
 		);
 	}
-	crate::motion::slide(ui, mark, egui::vec2(0.0, 26.0 * (1.0 - shown) - 2.0 * lift));
+	crate::motion::slide(ui, mark, egui::vec2(0.0, 10.0 * (1.0 - shown) - 2.0 * lift));
 	crate::motion::scale_since(
 		ui,
 		mark,
 		rect.center(),
-		egui::lerp(0.8..=1.0, shown) * (1.0 - 0.05 * press),
+		egui::lerp(0.95..=1.0, shown) * (1.0 - 0.05 * press),
 	);
 	let name = crate::i18n::translate("timeline-present-control-jump-to-present");
 	let name = new_below.map_or(name.clone(), |label| format!("{label} · {name}"));
@@ -3904,7 +3910,7 @@ impl TimelineView {
 						crate::motion::Fx::Messages,
 						arrival_slot,
 						egui::Id::unique(id.0),
-						2.6,
+						1.4,
 					)
 				} else {
 					1.0
@@ -5902,20 +5908,26 @@ impl TimelineView {
 							self.toolbar = Some((id, toolbar_rect));
 						}
 					}
-					// A jumped-to message glows, then the glow fades over its two seconds.
+					// A jumped-to message highlights cleanly, then settles out.
 					let glow =
 						self.highlighted
 							.filter(|(target, _)| *target == id)
 							.map(|(_, until)| {
-								let left = ((until - ui.input(|input| input.time)) / 2.0) as f32;
-								let left = left.clamp(0.0, 1.0);
-								if crate::motion::on(ui.ctx(), crate::motion::Fx::Messages)
-									&& left > 0.0
-								{
+								let elapsed =
+									(2.0 - (until - ui.input(|input| input.time))).max(0.0);
+								let fade_dur = f64::from(crate::motion::duration(
+									ui.ctx(),
+									crate::motion::Fx::Messages,
+									1.1,
+								));
+								if fade_dur > 0.0 && elapsed < fade_dur {
 									ui.ctx().request_repaint();
-									0.5 * left * left * (3.0 - 2.0 * left)
-								} else {
+									let t = (elapsed / fade_dur).clamp(0.0, 1.0) as f32;
+									0.38 * (1.0 - crate::motion::expo_out(t))
+								} else if fade_dur <= 0.0 {
 									0.25
+								} else {
+									0.0
 								}
 							});
 					let strength = if selected_reply.or(state.reply_target()) == Some(id) {
@@ -5935,7 +5947,7 @@ impl TimelineView {
 					}
 				});
 				// A live arrival rises from below into its slot while it fades in.
-				crate::motion::slide(ui, arrival_mark, egui::vec2(0.0, 16.0 * (1.0 - arrived)));
+				crate::motion::slide(ui, arrival_mark, egui::vec2(0.0, 10.0 * (1.0 - arrived)));
 				if self.observe_shown
 					&& !deleted
 					&& !message.ephemeral
@@ -5979,7 +5991,7 @@ impl TimelineView {
 					ui.ctx(),
 					crate::motion::Fx::Messages,
 					egui::Id::unique(("pending-arrival", &pending.nonce)),
-					2.2,
+					1.4,
 				);
 				let sent_mark = crate::motion::paint_mark(ui);
 				let response = ui.push_id(("pending", &pending.nonce), |ui| {
@@ -6011,7 +6023,7 @@ impl TimelineView {
 						),
 					);
 				});
-				crate::motion::slide(ui, sent_mark, egui::vec2(0.0, 16.0 * (1.0 - sent)));
+				crate::motion::slide(ui, sent_mark, egui::vec2(0.0, 10.0 * (1.0 - sent)));
 				let measured = response.response.rect.height();
 				if (measured - height).abs() > 1.0 {
 					ui.ctx().request_discard("Pending message height settled");

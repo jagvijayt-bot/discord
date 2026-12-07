@@ -5525,3 +5525,27 @@ spotify-island-pause = 일시정지
 spotify-island-next-track = 다음 트랙
 spotify-island-status-pill-voice = 음성 · { $name }
 spotify-island-ad-playing = 광고 재생 중
+
+# 1.1.0
+plugins-filter-built-in = 기본 제공
+plugins-filter-installed = 설치됨
+plugins-search-placeholder = 플러그인 검색
+plugins-toolbar-import-package = 패키지 가져오기…
+plugins-enabled-count = 전체 { $total }개 중 { $enabled }개 사용 중
+plugins-empty-enabled-title = 사용 중인 플러그인 없음
+plugins-empty-enabled-detail = 기본 제공 플러그인을 켜거나 패키지를 설치해 시작하세요.
+spotify-lyrics-switch = 동기화된 가사
+spotify-lyrics-privacy = 기본적으로 꺼져 있습니다. 이 옵션을 켜면 곡 제목, 아티스트, 앨범, 길이가 lrclib.net으로 전송됩니다.
+spotify-lyrics-position = 가사 위치
+spotify-lyrics-position-island = 아일랜드 안
+spotify-lyrics-position-top = 창 상단
+spotify-lyrics-position-off = 끔
+spotify-island-accent-from-artwork = 앨범 아트에서 강조색
+spotify-island-accent-from-artwork-description = 테마 강조색 대신 현재 커버의 색상을 사용합니다.
+spotify-island-start-expanded = 펼친 채로 시작
+spotify-island-start-expanded-description = 곡이 시작될 때 컴팩트 알약 대신 전체 플레이어를 엽니다.
+spotify-island-solid-background = 불투명 배경
+spotify-island-solid-background-description = 반투명 유리 대신 불투명 카드를 사용합니다.
+spotify-island-settings-off = 이 설정을 변경하려면 Spotify Dynamic Island를 켜세요.
+animations-calls-label = 통화 및 스트리밍
+animations-calls-description = 통화 벨, 연결, 참가자 타일, 통화 표시줄, 화면 공유.

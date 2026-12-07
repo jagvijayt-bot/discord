@@ -513,7 +513,7 @@ pub fn settings_page<R>(
 				inner
 			});
 			// The new page rises the last few points into place while it fades in.
-			crate::motion::slide(ui, mark, egui::vec2(0.0, 14.0 * (1.0 - arrived)));
+			crate::motion::slide(ui, mark, egui::vec2(0.0, 8.0 * (1.0 - arrived)));
 			inner
 		})
 		.inner
@@ -529,8 +529,8 @@ pub fn page_fade(ui: &mut egui::Ui, page: egui::Id) -> f32 {
 		crate::motion::Fx::Pages,
 		egui::Id::unique("settings-page-fade"),
 		page,
-		2.2,
-		0.35,
+		1.3,
+		0.4,
 	)
 }
 

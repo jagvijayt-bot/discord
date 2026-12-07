@@ -2,13 +2,24 @@
 //! Signaling reference: https://github.com/dank074/Discord-video-stream/blob/master/src/client/voice/BaseMediaConnection.ts
 //! H264 packetization follows RFC 6184 section 5 (single NAL and FU-A).
 use crate::crypto::Encryption;
+use crate::video::camera_extensions;
 use serde_json::{Value, json};
 use std::collections::VecDeque;
 
 pub const MAX_FRAME_BYTES: usize = crate::camera::MAX_ENCODED_BYTES;
 /// Encoded pictures the desktop channel holds for the transport, and the most it drains per tick.
 pub const MAX_QUEUED_FRAMES: usize = 4;
-const PAYLOAD: usize = 1100;
+const MTU: usize = 1200;
+const RTP_HEADER: usize = 12;
+// One-byte (0xBEDE) extension preamble, authenticated but not encrypted.
+const EXTENSION_PREAMBLE: usize = 4;
+// Padded one-byte camera extension elements, sealed in front of the H264 payload.
+const EXTENSION_BYTES: usize = 16;
+// XChaCha20-Poly1305 tag plus the rtpsize nonce trailer.
+const TRANSPORT_OVERHEAD: usize = 20;
+const OVERHEAD: usize = RTP_HEADER + EXTENSION_PREAMBLE + EXTENSION_BYTES + TRANSPORT_OVERHEAD;
+// The camera sends no RTX, so no original sequence number needs reserving.
+const PAYLOAD: usize = MTU - OVERHEAD;
 /// Packets one queued frame may occupy, including DAVE and FU-A overhead.
 const MAX_FRAME_PACKETS: usize = (MAX_FRAME_BYTES + 1024).div_ceil(PAYLOAD - 2) + 64;
 /// A new frame is queued only while the backlog stays below this many packets, which bounds
@@ -30,10 +41,16 @@ pub(crate) struct Sender {
 	ssrc: u32,
 	rtx: u32,
 	sequence: u16,
+	/// Transport-wide sequence carried as extension 5; one counter for this camera stream.
+	transport_sequence: u16,
 	pub negotiated: bool,
 	pub generation: u64,
 	pub announced: bool,
 	packets: VecDeque<Vec<u8>>,
+	/// Timestamp, packet count and payload octets reported in the periodic RTCP sender report.
+	last_timestamp: u32,
+	sent_packets: u32,
+	sent_octets: u32,
 	/// Sequence the next predicted frame must carry; `None` until a keyframe restarts the
 	/// chain after any picture was dropped or a queue was flushed mid-frame.
 	next: Option<u64>,
@@ -155,8 +172,18 @@ impl Sender {
 		header[4..8].copy_from_slice(&timestamp.to_be_bytes());
 		header[8..12].copy_from_slice(&self.ssrc.to_be_bytes());
 		self.sequence = self.sequence.wrapping_add(1);
-		self.packets.push_back(encryption.seal(&header, data)?);
+		let extensions = camera_extensions(self.transport_sequence);
+		self.packets
+			.push_back(encryption.seal_extensions(&header, &extensions, data)?);
+		self.transport_sequence = self.transport_sequence.wrapping_add(1);
+		self.last_timestamp = timestamp;
+		self.sent_packets = self.sent_packets.wrapping_add(1);
+		self.sent_octets = self.sent_octets.wrapping_add(data.len() as u32);
 		Ok(())
+	}
+	/// RTCP sender-report fields for the camera media built so far.
+	pub fn report(&self) -> (u32, u32, u32) {
+		(self.last_timestamp, self.sent_packets, self.sent_octets)
 	}
 }
 
@@ -216,8 +243,11 @@ mod tests {
 		frame.extend(vec![9; 2400]);
 		sender.packetize(&frame, 6000, &mut crypto).unwrap();
 		assert_eq!(sender.packets.len(), 3);
+		assert_eq!(sender.transport_sequence, 3);
 		for (i, packet) in sender.packets.iter().enumerate() {
-			assert!(packet.len() <= PAYLOAD + 32);
+			assert!(packet.len() <= MTU);
+			assert_eq!(packet[0], 0x90);
+			assert_eq!(&packet[12..16], &[0xbe, 0xde, 0, 4]);
 			assert_eq!(packet[1] & 0x80 != 0, i == 2);
 			assert_eq!(&packet[4..8], &6000u32.to_be_bytes());
 		}

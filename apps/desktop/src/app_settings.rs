@@ -166,6 +166,16 @@ impl Settings {
 			} else {
 				Some(to_stored_animations(ui.animation_settings))
 			},
+			spotify_island: if ui.safe_mode {
+				self.current.spotify_island
+			} else {
+				Some(to_stored_spotify_island(ui.spotify.settings))
+			},
+			lyrics: if ui.safe_mode {
+				self.current.lyrics
+			} else {
+				stored_lyrics(ui.spotify_lyrics)
+			},
 		};
 		if value != self.current {
 			self.state.touched = true;
@@ -234,6 +244,13 @@ impl Settings {
 			.set_grouped(value.grouped_plugins.iter().cloned().collect());
 		ui.extensions.bar_left = value.plugin_bar_left;
 		ui.animation_settings = from_stored_animations(value.animations.unwrap_or_default());
+		ui.spotify.settings = from_stored_spotify_island(value.spotify_island.unwrap_or_default());
+		ui.spotify_lyrics = if ui.safe_mode {
+			// Safe mode leaves plugins off for this run without replacing what was saved.
+			ui::spotify_lyrics::Settings::default()
+		} else {
+			restored_lyrics(value.lyrics)
+		};
 		if ui.safe_mode {
 			ui.set_built_in_plugins(Some(&[]));
 		} else {
@@ -256,6 +273,7 @@ fn to_stored_animations(settings: ui::motion::Settings) -> local_store::Animatio
 		reactions: settings.reactions,
 		hover: settings.hover,
 		pages: settings.pages,
+		calls: settings.calls,
 		speed_percent: settings.speed_percent,
 	}
 }
@@ -268,7 +286,59 @@ fn from_stored_animations(prefs: local_store::AnimationPreferences) -> ui::motio
 		reactions: prefs.reactions,
 		hover: prefs.hover,
 		pages: prefs.pages,
+		calls: prefs.calls,
 		speed_percent: prefs.speed_percent,
+	}
+}
+
+fn to_stored_spotify_island(
+	settings: ui::spotify_island::Settings,
+) -> local_store::SpotifyIslandPreferences {
+	local_store::SpotifyIslandPreferences {
+		accent_from_artwork: settings.accent_source == ui::spotify_island::AccentSource::AlbumArt,
+		start_expanded: settings.start_expanded,
+		solid_background: settings.background == ui::spotify_island::BackgroundStyle::Solid,
+	}
+}
+
+fn from_stored_spotify_island(
+	prefs: local_store::SpotifyIslandPreferences,
+) -> ui::spotify_island::Settings {
+	ui::spotify_island::Settings {
+		accent_source: if prefs.accent_from_artwork {
+			ui::spotify_island::AccentSource::AlbumArt
+		} else {
+			ui::spotify_island::AccentSource::Theme
+		},
+		start_expanded: prefs.start_expanded,
+		background: if prefs.solid_background {
+			ui::spotify_island::BackgroundStyle::Solid
+		} else {
+			ui::spotify_island::BackgroundStyle::Glass
+		},
+	}
+}
+
+/// `0` off, `1` in the island, `2` at the top of the window.
+fn stored_lyrics(settings: ui::spotify_lyrics::Settings) -> local_store::LyricsPreferences {
+	local_store::LyricsPreferences {
+		enabled: settings.enabled,
+		position: match settings.position {
+			ui::spotify_lyrics::Position::Off => 0,
+			ui::spotify_lyrics::Position::InIsland => 1,
+			ui::spotify_lyrics::Position::TopBar => 2,
+		},
+	}
+}
+
+fn restored_lyrics(prefs: local_store::LyricsPreferences) -> ui::spotify_lyrics::Settings {
+	ui::spotify_lyrics::Settings {
+		enabled: prefs.enabled,
+		position: match prefs.position {
+			1 => ui::spotify_lyrics::Position::InIsland,
+			2 => ui::spotify_lyrics::Position::TopBar,
+			_ => ui::spotify_lyrics::Position::Off,
+		},
 	}
 }
 

@@ -5532,3 +5532,27 @@ spotify-island-pause = Wstrzymaj
 spotify-island-next-track = Następny utwór
 spotify-island-status-pill-voice = Głos · { $name }
 spotify-island-ad-playing = Odtwarzanie reklamy
+
+# 1.1.0
+plugins-filter-built-in = Wbudowane
+plugins-filter-installed = Zainstalowane
+plugins-search-placeholder = Szukaj wtyczek
+plugins-toolbar-import-package = Importuj pakiet…
+plugins-enabled-count = Włączono { $enabled } z { $total }
+plugins-empty-enabled-title = Brak włączonych wtyczek
+plugins-empty-enabled-detail = Włącz wbudowaną wtyczkę lub zainstaluj pakiet, aby zacząć.
+spotify-lyrics-switch = Zsynchronizowany tekst
+spotify-lyrics-privacy = Domyślnie wyłączone. Włączenie tej opcji wysyła tytuł utworu, wykonawcę, album i czas trwania do lrclib.net.
+spotify-lyrics-position = Pozycja tekstu
+spotify-lyrics-position-island = Na wyspie
+spotify-lyrics-position-top = U góry okna
+spotify-lyrics-position-off = Wyłączone
+spotify-island-accent-from-artwork = Akcent z okładki
+spotify-island-accent-from-artwork-description = Używaj kolorów bieżącej okładki zamiast koloru akcentu motywu.
+spotify-island-start-expanded = Otwieraj rozwinięte
+spotify-island-start-expanded-description = Otwieraj pełny odtwarzacz po rozpoczęciu utworu zamiast kompaktowej pigułki.
+spotify-island-solid-background = Kryjące tło
+spotify-island-solid-background-description = Używaj nieprzezroczystej karty zamiast matowego szkła.
+spotify-island-settings-off = Włącz Spotify Dynamic Island, aby zmienić te ustawienia.
+animations-calls-label = Połączenia i transmisje
+animations-calls-description = Dzwonek, łączenie, kafle uczestników, pasek połączenia i udostępnianie ekranu.

@@ -701,6 +701,19 @@ mod tests {
 			state.voice.active.as_ref().unwrap().watching,
 			[None, Some(Id(3))]
 		);
+		// The freed slot accepts the same streamer again with a fresh request.
+		state.watch_stream(Id(2)).unwrap();
+		let (again, again_request) =
+			match watches[0].poll(&runtime, &mut state, &mut ui, &ctx, 0, Some(&call), None) {
+				Some(Command::Voice(voice::Command::WatchStream {
+					streamer,
+					stream_request,
+					..
+				})) => (streamer, stream_request),
+				_ => panic!("expected a fresh watch after stopping"),
+			};
+		assert_eq!(again, Id(2));
+		assert_ne!(again_request, stream_request);
 	}
 
 	#[test]

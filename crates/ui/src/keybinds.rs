@@ -629,23 +629,39 @@ fn conflict_visual(ui: &egui::Ui, target: CaptureTarget) -> (f32, f32, Option<St
 	let Some(notice) = notice.filter(|notice| notice.target == target) else {
 		return (0.0, 0.0, None);
 	};
-	let elapsed = (ui.input(|input| input.time) - notice.time) as f32;
-	const TOTAL_DURATION: f32 = 2.5;
-	const FADE_START: f32 = 1.0;
+	let elapsed = (ui.input(|input| input.time) - notice.time).max(0.0) as f32;
+	const TOTAL_DURATION: f32 = 2.0;
+	const FADE_START: f32 = 1.1;
 	if elapsed >= TOTAL_DURATION {
 		return (0.0, 0.0, None);
 	}
-	ui.ctx().request_repaint();
-	let blink_factor = if elapsed < 0.6 {
-		let pulse = (elapsed * std::f32::consts::PI * 5.0).sin().abs();
-		pulse * pulse
+	let flash_dur = crate::motion::duration(ui.ctx(), crate::motion::Fx::Popups, 0.32);
+	let blink_factor = if flash_dur <= 0.0 {
+		if elapsed < FADE_START { 0.35 } else { 0.0 }
+	} else if elapsed < flash_dur {
+		ui.ctx().request_repaint();
+		1.0 - crate::motion::expo_out((elapsed / flash_dur).clamp(0.0, 1.0))
 	} else {
 		0.0
 	};
 	let fade_alpha = if elapsed < FADE_START {
+		if flash_dur <= 0.0 || elapsed >= flash_dur {
+			ui.ctx()
+				.request_repaint_after(std::time::Duration::from_secs_f32(
+					(FADE_START - elapsed).max(0.01),
+				));
+		}
 		1.0
+	} else if crate::motion::on(ui.ctx(), crate::motion::Fx::Popups) {
+		ui.ctx().request_repaint();
+		let t = ((elapsed - FADE_START) / (TOTAL_DURATION - FADE_START)).clamp(0.0, 1.0);
+		1.0 - crate::motion::expo_out(t)
 	} else {
-		(1.0 - (elapsed - FADE_START) / (TOTAL_DURATION - FADE_START)).clamp(0.0, 1.0)
+		ui.ctx()
+			.request_repaint_after(std::time::Duration::from_secs_f32(
+				(TOTAL_DURATION - elapsed).max(0.01),
+			));
+		1.0
 	};
 	(
 		blink_factor,

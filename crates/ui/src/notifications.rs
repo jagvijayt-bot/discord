@@ -209,30 +209,31 @@ pub(super) fn rail_badge(ui: &egui::Ui, id: egui::Id, rect: egui::Rect, count: u
 	if !ui.is_rect_visible(rect) {
 		return;
 	}
-	let shown = ui.ctx().animate_bool_with_time_and_easing(
+	let shown = crate::motion::state(
+		ui,
+		crate::motion::Fx::Highlights,
 		id.with("rail-badge"),
 		count > 0,
-		rail_motion(ui) * 1.5,
-		egui::emath::easing::back_out,
+		1.1,
 	);
 	if count == 0 || shown <= 0.0 {
 		return;
 	}
-	// A count that changes bumps the badge so a new mention is noticed.
+	// A count that changes bumps the badge subtly so a new mention is noticed.
 	let bump = crate::motion::pop(
 		ui.ctx(),
 		crate::motion::Fx::Highlights,
 		id.with("rail-badge-bump"),
 		u64::from(count),
 		None,
-		1.28,
+		1.12,
 	);
 	badge_scaled(
 		ui,
 		rect.right_bottom() - egui::vec2(8.0, 8.0),
 		count,
 		ring,
-		shown * bump,
+		egui::lerp(0.85..=1.0, shown) * bump,
 	);
 }
 /// Green speaker badge on the rail avatar of the conversation you are calling in.

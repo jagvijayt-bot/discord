@@ -17,7 +17,7 @@ const SETTLE_VALUE: f32 = 0.002;
 /// …and moving slower than this (also relative), so it snaps home instead of creeping.
 const SETTLE_VELOCITY: f32 = 0.02;
 /// Response (period in seconds) of the pop-in spring: crisp, with a soft landing.
-const POP_RESPONSE: f32 = 0.30;
+const POP_RESPONSE: f32 = 0.21;
 /// A spring untouched for longer than this snaps, so an item scrolled out of view does not
 /// fly in from where it was last seen when it returns.
 const SNAP_AFTER: f64 = 0.25;
@@ -92,7 +92,7 @@ pub fn spring(ctx: &Context, fx: Fx, id: Id, target: f32, response: f32) -> f32 
 		ctx.data_mut(|data| data.insert_temp(id, state));
 		return target;
 	}
-	let moving = advance(&mut state, now, target, response, 0.72, motion::speed(ctx));
+	let moving = advance(&mut state, now, target, response, 0.84, motion::speed(ctx));
 	ctx.data_mut(|data| data.insert_temp(id, state));
 	if moving {
 		ctx.request_repaint();
@@ -154,7 +154,7 @@ pub fn pop_in(ctx: &Context, fx: Fx, id: Id, first_scale: f32, rise: f32) -> Pop
 		state.time = now;
 	}
 	state.frame = frame;
-	let moving = advance(&mut state, now, 1.0, POP_RESPONSE, 0.66, motion::speed(ctx));
+	let moving = advance(&mut state, now, 1.0, POP_RESPONSE, 0.86, motion::speed(ctx));
 	ctx.data_mut(|data| data.insert_temp(id, state));
 	if moving {
 		ctx.request_repaint();
@@ -172,6 +172,7 @@ pub fn pop_in(ctx: &Context, fx: Fx, id: Id, first_scale: f32, rise: f32) -> Pop
 ///
 /// Paint-only: layout and hit areas stay at their final positions, as [`motion`] requires.
 pub fn paint_pop(ui: &egui::Ui, mark: ShapeIdx, anchor: Pos2, pop: PopIn) {
+	motion::suppress_layer_entrance(ui.ctx(), ui.layer_id());
 	if pop.is_settled() {
 		return;
 	}
@@ -189,7 +190,7 @@ pub fn scrim(ctx: &Context, fx: Fx, id: Id, base: Color32) -> Color32 {
 	if !motion::on(ctx, fx) {
 		return base;
 	}
-	let t = motion::appear(ctx, fx, id, 1.6);
+	let t = motion::appear(ctx, fx, id, 1.3);
 	if t >= 1.0 {
 		base
 	} else {

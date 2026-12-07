@@ -2382,7 +2382,7 @@ pub(crate) fn status_pop(ctx: &egui::Context, id: egui::Id, status: &str) -> f32
 	let key = status
 		.bytes()
 		.fold(1u64, |hash, byte| hash.wrapping_mul(31) ^ u64::from(byte));
-	crate::motion::pop(ctx, crate::motion::Fx::Hover, id, key, None, 0.55)
+	crate::motion::pop(ctx, crate::motion::Fx::Hover, id, key, None, 0.82)
 }
 
 /// Role mentions paint the role color at this alpha. The text sits on that tint
@@ -2910,7 +2910,7 @@ pub(crate) fn paint_switch(
 		crate::motion::Fx::Hover,
 		response.id.with("switch-knob"),
 		if enabled { 1.0 } else { 0.0 },
-		0.34,
+		0.24,
 	);
 	let hover = crate::motion::state(
 		ui,
@@ -3886,23 +3886,24 @@ pub fn radio_row(
 		painter.rect_filled(rect.expand2(egui::vec2(8.0, 0.0)), 8, p.hover);
 	}
 	let marker = egui::pos2(rect.left() + 10.0, rect.top() + 8.0 + title.size().y * 0.5);
-	let shown = ui.ctx().animate_bool(response.id.with("radio"), selected);
-	let ring = (if hot { p.text } else { p.muted }).lerp_to_gamma(p.accent, shown);
+	let shown = crate::motion::spring(
+		ui.ctx(),
+		crate::motion::Fx::Hover,
+		response.id.with("radio"),
+		if selected { 1.0 } else { 0.0 },
+		0.20,
+	)
+	.clamp(0.0, 1.08);
+	let ring = (if hot { p.text } else { p.muted }).lerp_to_gamma(p.accent, shown.clamp(0.0, 1.0));
 	painter.circle_stroke(
 		marker,
 		9.0,
 		Stroke::new(2.0, ring.gamma_multiply(if enabled { 1.0 } else { 0.4 })),
 	);
-	if shown > 0.0 {
-		// Pops in a little past full size, shrinks away when another row is picked.
-		let pop = if selected {
-			1.0 + 0.3 * (shown * std::f32::consts::PI).sin()
-		} else {
-			1.0
-		};
+	if shown > 0.02 {
 		painter.circle_filled(
 			marker,
-			4.5 * shown * pop,
+			4.5 * shown,
 			ring.gamma_multiply(if enabled { 1.0 } else { 0.4 }),
 		);
 	}

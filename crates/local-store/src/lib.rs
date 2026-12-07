@@ -189,6 +189,35 @@ pub struct AppPreferences {
 	/// Absent in older preferences, which migrate with Animations switched on and defaults.
 	#[serde(default)]
 	pub animations: Option<AnimationPreferences>,
+	/// Style choices for the built-in Spotify Dynamic Island plugin. Absent in older
+	/// preferences, which keep the island's original accent, compact start and glass card.
+	#[serde(default)]
+	pub spotify_island: Option<SpotifyIslandPreferences>,
+	/// Spotify synced lyrics (lrclib.net): opt-in switch and placement. Absent in older
+	/// preferences, which keep lyrics off. Track metadata is never stored.
+	pub lyrics: LyricsPreferences,
+}
+
+/// Persisted style choices for the built-in Spotify Dynamic Island plugin.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct SpotifyIslandPreferences {
+	/// Take the accent colour from the current album art instead of the theme accent.
+	pub accent_from_artwork: bool,
+	/// Open the expanded player when a track starts.
+	pub start_expanded: bool,
+	/// Draw an opaque card instead of frosted glass.
+	pub solid_background: bool,
+}
+
+impl Default for SpotifyIslandPreferences {
+	fn default() -> Self {
+		Self {
+			accent_from_artwork: true,
+			start_expanded: false,
+			solid_background: false,
+		}
+	}
 }
 
 /// Persisted settings for the built-in Animations plugin.
@@ -201,6 +230,7 @@ pub struct AnimationPreferences {
 	pub reactions: bool,
 	pub hover: bool,
 	pub pages: bool,
+	pub calls: bool,
 	/// Playback speed percentage in `50..=200` (`50` = 0.5x, `100` = 1.0x, `200` = 2.0x).
 	pub speed_percent: u16,
 }
@@ -214,6 +244,7 @@ impl Default for AnimationPreferences {
 			reactions: true,
 			hover: true,
 			pages: true,
+			calls: true,
 			speed_percent: 100,
 		}
 	}
@@ -225,6 +256,33 @@ impl AnimationPreferences {
 
 	pub fn is_valid(self) -> bool {
 		(Self::MIN_SPEED_PERCENT..=Self::MAX_SPEED_PERCENT).contains(&self.speed_percent)
+	}
+}
+
+/// Persisted settings for Spotify synced lyrics.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct LyricsPreferences {
+	/// Off by default: turning it on sends the current track's metadata to lrclib.net.
+	pub enabled: bool,
+	/// `0` off, `1` in the island, `2` at the top of the window.
+	pub position: u8,
+}
+
+impl Default for LyricsPreferences {
+	fn default() -> Self {
+		Self {
+			enabled: false,
+			position: 2,
+		}
+	}
+}
+
+impl LyricsPreferences {
+	pub const MAX_POSITION: u8 = 2;
+
+	pub fn is_valid(self) -> bool {
+		self.position <= Self::MAX_POSITION
 	}
 }
 impl Default for AppPreferences {
@@ -283,6 +341,8 @@ impl Default for AppPreferences {
 			plugin_bar_left: false,
 			built_in_plugins: None,
 			animations: Some(AnimationPreferences::default()),
+			spotify_island: Some(SpotifyIslandPreferences::default()),
+			lyrics: LyricsPreferences::default(),
 		}
 	}
 }
@@ -312,6 +372,7 @@ impl AppPreferences {
 				ids.len() <= 64 && ids.iter().all(|id| !id.is_empty() && id.len() <= 64)
 			})
 			&& self.animations.is_none_or(AnimationPreferences::is_valid)
+			&& self.lyrics.is_valid()
 			&& self
 				.grouped_plugins
 				.iter()
@@ -1913,6 +1974,24 @@ impl LocalStore {
 #[cfg(test)]
 mod tests {
 	#[test]
+	fn lyrics_are_off_by_default_and_keep_their_placement() {
+		let legacy: super::AppPreferences = serde_json::from_str("{}").unwrap();
+		assert!(!legacy.lyrics.enabled, "lyrics must stay opt-in");
+		assert_eq!(legacy.lyrics.position, 2);
+		let store =
+			super::LocalStore::initialize(rusqlite::Connection::open_in_memory().unwrap()).unwrap();
+		let mut preferences = store.app_preferences().unwrap();
+		preferences.lyrics = super::LyricsPreferences {
+			enabled: true,
+			position: 1,
+		};
+		store.save_app_preferences(&preferences).unwrap();
+		assert_eq!(store.app_preferences().unwrap().lyrics, preferences.lyrics);
+		preferences.lyrics.position = super::LyricsPreferences::MAX_POSITION + 1;
+		assert!(store.save_app_preferences(&preferences).is_err());
+	}
+
+	#[test]
 	fn custom_font_migration_preserves_saved_data_and_accepts_cjk_sizes() {
 		let connection = rusqlite::Connection::open_in_memory().unwrap();
 		connection.execute_batch("PRAGMA user_version=26;
@@ -2636,6 +2715,13 @@ mod tests {
 		let legacy_anim: AppPreferences =
 			serde_json::from_str(r#"{"built_in_plugins":["fake-nitro"]}"#).unwrap();
 		assert!(legacy_anim.animations.is_none());
+		let legacy_calls: AnimationPreferences = serde_json::from_str(
+			r#"{"popups":true,"highlights":true,"messages":true,"reactions":true,"hover":false,"pages":true,"speed_percent":120}"#,
+		)
+		.unwrap();
+		assert!(legacy_calls.calls);
+		assert!(!legacy_calls.hover);
+		assert_eq!(legacy_calls.speed_percent, 120);
 		value.grouped_plugins = (0..65).map(|index| format!("plugin-{index}")).collect();
 		assert!(store.save_app_preferences(&value).is_err());
 		value.grouped_plugins = vec![String::new()];

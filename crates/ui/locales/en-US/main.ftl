@@ -5582,3 +5582,27 @@ spotify-island-pause = Pause
 spotify-island-next-track = Next track
 spotify-island-status-pill-voice = Voice · { $name }
 spotify-island-ad-playing = Ad playing
+
+# 1.1.0
+plugins-filter-built-in = Built-in
+plugins-filter-installed = Installed
+plugins-search-placeholder = Search plugins
+plugins-toolbar-import-package = Import package…
+plugins-enabled-count = { $enabled } of { $total } enabled
+plugins-empty-enabled-title = No plugins enabled
+plugins-empty-enabled-detail = Switch on a built-in plugin or install a package to get started.
+spotify-lyrics-switch = Synced lyrics
+spotify-lyrics-privacy = Off by default. Turning this on sends the track title, artist, album and duration to lrclib.net.
+spotify-lyrics-position = Lyrics position
+spotify-lyrics-position-island = In the island
+spotify-lyrics-position-top = At the top of the window
+spotify-lyrics-position-off = Off
+spotify-island-accent-from-artwork = Accent from album art
+spotify-island-accent-from-artwork-description = Use colours from the current cover instead of your theme's accent.
+spotify-island-start-expanded = Start expanded
+spotify-island-start-expanded-description = Open the full player when a track starts instead of the compact pill.
+spotify-island-solid-background = Solid background
+spotify-island-solid-background-description = Use an opaque card instead of frosted glass.
+spotify-island-settings-off = Turn Spotify Dynamic Island on to change these settings.
+animations-calls-label = Calls & streams
+animations-calls-description = Call ringing, connecting, participant tiles, call bar and screen shares.

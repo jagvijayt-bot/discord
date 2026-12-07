@@ -5553,3 +5553,27 @@ spotify-island-pause = Пауза
 spotify-island-next-track = Следующий трек
 spotify-island-status-pill-voice = Голос · { $name }
 spotify-island-ad-playing = Идёт реклама
+
+# 1.1.0
+plugins-filter-built-in = Встроенные
+plugins-filter-installed = Установленные
+plugins-search-placeholder = Поиск плагинов
+plugins-toolbar-import-package = Импортировать пакет…
+plugins-enabled-count = Включено { $enabled } из { $total }
+plugins-empty-enabled-title = Нет включённых плагинов
+plugins-empty-enabled-detail = Включите встроенный плагин или установите пакет, чтобы начать.
+spotify-lyrics-switch = Синхронизированные тексты
+spotify-lyrics-privacy = По умолчанию выключено. При включении название трека, исполнитель, альбом и длительность отправляются на lrclib.net.
+spotify-lyrics-position = Положение текста
+spotify-lyrics-position-island = В «острове»
+spotify-lyrics-position-top = Вверху окна
+spotify-lyrics-position-off = Выключено
+spotify-island-accent-from-artwork = Акцент по обложке
+spotify-island-accent-from-artwork-description = Использовать цвета текущей обложки вместо акцентного цвета темы.
+spotify-island-start-expanded = Открывать развёрнутым
+spotify-island-start-expanded-description = Открывать полный плеер при начале трека вместо компактной капсулы.
+spotify-island-solid-background = Непрозрачный фон
+spotify-island-solid-background-description = Использовать непрозрачную карточку вместо матового стекла.
+spotify-island-settings-off = Включите Spotify Dynamic Island, чтобы изменить эти настройки.
+animations-calls-label = Звонки и трансляции
+animations-calls-description = Звонок, подключение, плитки участников, панель звонка и демонстрация экрана.

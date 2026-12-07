@@ -685,7 +685,7 @@ fn result_invocation(result: &ResultPanel, action: String) -> Invocation {
 /// Card chrome under the 16:9 preview: badges, title, blurb and the action row.
 const CARD_BODY: f32 = 196.0;
 /// Height of a plugin card: padding, icon row, tags and two description lines.
-const PLUGIN_CARD: f32 = 154.0;
+pub(crate) const PLUGIN_CARD: f32 = 154.0;
 const CARD_RADIUS: u8 = 12;
 const FOOTER_HEIGHT: f32 = 34.0;
 
@@ -2047,7 +2047,10 @@ impl ExtensionUi {
 			}
 		}
 	}
-	fn toolbar(&mut self, ui: &mut egui::Ui, colors: &design::Palette) {
+	pub(crate) fn query(&self) -> &str {
+		&self.query
+	}
+	pub(crate) fn toolbar(&mut self, ui: &mut egui::Ui, colors: &design::Palette) {
 		let height = 38.0;
 		// Fixed action widths keep the buttons still while the search field flexes.
 		let actions = if self.themes {
@@ -2088,9 +2091,7 @@ impl ExtensionUi {
 											"extensions-ui-toolbar-search-themes",
 										)
 									} else {
-										crate::i18n::translate(
-											"extensions-ui-toolbar-search-extensions",
-										)
+										crate::i18n::translate("plugins-search-placeholder")
 									}),
 								))
 								.char_limit(128)
@@ -2182,7 +2183,7 @@ impl ExtensionUi {
 			}
 			if toolbar_button(
 				ui,
-				"Refresh",
+				"screen-body-refresh",
 				false,
 				!self.busy,
 				egui::vec2(92.0, height),
@@ -2198,7 +2199,7 @@ impl ExtensionUi {
 			}
 			if toolbar_button(
 				ui,
-				"Import package…",
+				"plugins-toolbar-import-package",
 				true,
 				!self.busy,
 				egui::vec2(150.0, height),
@@ -2548,9 +2549,49 @@ impl ExtensionUi {
 		}
 	}
 
-	/// One plugin: icon, name, creator and a switch on top, then tags and the description.
+	pub(crate) fn plugin_placeholder(
+		&self,
+		ui: &mut egui::Ui,
+		columns: usize,
+		width: f32,
+		gap: f32,
+	) {
+		let rows = crate::skeleton::visible_count(ui, PLUGIN_CARD + gap, 4);
+		catalog_placeholder(
+			ui,
+			false,
+			(columns, rows),
+			egui::vec2(width, PLUGIN_CARD),
+			gap,
+		);
+	}
+	pub(crate) fn finish_plugin_frame(
+		&mut self,
+		ctx: &egui::Context,
+		state: &State,
+		colors: &design::Palette,
+		mut enable: Option<ExtensionEntry>,
+		mut disable: Option<String>,
+	) {
+		self.theme_editor_visible = false;
+		self.preview_clock = self.preview_clock.saturating_add(1);
+		self.preview_modal(ctx);
+		self.details_modal(ctx, &mut enable, &mut disable);
+		if let Some(entry) = enable {
+			self.offer_import(entry);
+		}
+		if let Some(id) = disable {
+			self.remove_runtime(&id);
+			self.queue(ctx, ExtensionRequest::Disable { id });
+		}
+		if let Some(id) = self.pending_settings.take() {
+			self.open_settings(ctx, state, &id);
+		}
+		self.consent_modal(ctx, colors);
+	}
+	/// One plugin: icon, name, creator and a switch on top, then origin label and description.
 	/// The card opens the details dialog; the switch enables (after review) or disables.
-	fn plugin_card(
+	pub(crate) fn plugin_card(
 		&mut self,
 		ui: &mut egui::Ui,
 		colors: &design::Palette,
@@ -2559,219 +2600,86 @@ impl ExtensionUi {
 		enable: &mut Option<ExtensionEntry>,
 		disable: &mut Option<String>,
 	) {
-		let (rect, card) =
-			ui.allocate_exact_size(egui::vec2(width, PLUGIN_CARD), egui::Sense::click());
-		if !ui.is_rect_visible(rect) {
-			return;
-		}
-		let name = &entry.manifest.name;
-		card.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
 		let switched = entry.enabled || entry.cleanup_pending;
 		let running = entry.enabled && !entry.cleanup_pending;
-		let hot = card.hovered() || card.has_focus();
-		let painter = ui.painter();
-		painter.rect(
-			rect,
-			CARD_RADIUS,
-			if hot {
-				design::mix(colors.raised, colors.text, 0.04)
-			} else {
-				colors.raised
-			},
-			egui::Stroke::new(
-				1.0,
-				if card.has_focus() {
-					colors.accent
-				} else if hot {
-					design::mix(colors.border, colors.text, 0.18)
-				} else {
-					colors.border
-				},
-			),
-			egui::StrokeKind::Inside,
+		let author_line = format!(
+			"{} {} · v{}",
+			crate::i18n::translate("extensions-ui-card-body-by"),
+			entry.manifest.author,
+			entry.manifest.version
 		);
-		let inner = rect.shrink(16.0);
-		let tile = egui::Rect::from_min_size(inner.min, egui::Vec2::splat(40.0));
-		paint_plugin_icon(ui, tile, entry, colors, running);
-
-		let switch = egui::Rect::from_min_size(
-			egui::pos2(inner.right() - 36.0, tile.center().y - 10.0),
-			egui::vec2(36.0, 20.0),
-		);
-		let gear = (running && plugin_has_settings(&entry.manifest)).then(|| {
-			egui::Rect::from_center_size(
-				egui::pos2(switch.left() - 20.0, tile.center().y),
-				egui::Vec2::splat(28.0),
-			)
-		});
-		let text_left = tile.right() + 12.0;
-		let text_width =
-			(gear.map_or(switch.left(), |gear| gear.left()) - 8.0 - text_left).max(20.0);
-		let title = one_line(
-			ui,
-			name,
-			egui::FontId::new(15.0, design::semibold_family(ui.ctx())),
-			colors.text_strong,
-			text_width,
-		);
-		let creator = one_line(
-			ui,
-			&format!(
-				"{} {} · v{}",
-				crate::i18n::translate("extensions-ui-card-body-by"),
-				entry.manifest.author,
-				entry.manifest.version
-			),
-			egui::FontId::proportional(12.0),
-			colors.muted,
-			text_width,
-		);
-		let painter = ui.painter();
-		painter.galley(
-			egui::pos2(text_left, tile.top() + 1.0),
-			title,
-			colors.text_strong,
-		);
-		painter.galley(
-			egui::pos2(text_left, tile.top() + 22.0),
-			creator,
-			colors.muted,
-		);
-
-		// Status first so an update or pending cleanup is never pushed out by tags.
-		let mut chips: Vec<(String, egui::Color32, egui::Color32)> = Vec::new();
+		let origin_label = crate::i18n::translate("plugins-filter-installed");
+		let mut status_chips: Vec<(String, egui::Color32, egui::Color32)> = Vec::new();
 		let tint = |color| design::mix(colors.raised, color, 0.16);
 		if entry.cleanup_pending {
-			chips.push((
+			status_chips.push((
 				crate::i18n::translate("extensions-ui-card-body-cleanup-pending"),
 				colors.warning,
 				tint(colors.warning),
 			));
 		} else if entry.update_available {
-			chips.push((
+			status_chips.push((
 				crate::i18n::translate("extensions-ui-card-body-update"),
 				colors.accent,
 				tint(colors.accent),
 			));
 		}
 		if !entry.reviewed {
-			chips.push((
+			status_chips.push((
 				crate::i18n::translate("extensions-ui-consent-modal-unreviewed"),
 				colors.warning,
 				tint(colors.warning),
 			));
 		}
-		let neutral = design::mix(colors.raised, colors.text, 0.08);
-		chips.extend(
-			plugin_tags(&entry.manifest)
-				.into_iter()
-				.map(|tag| (crate::i18n::translate(tag), colors.text, neutral)),
-		);
-		let chips_top = tile.bottom() + 12.0;
-		let mut x = inner.left();
-		for (text, foreground, background) in chips {
-			let galley = ui.painter().layout_no_wrap(
-				text,
-				egui::FontId::new(
-					11.5,
-					design::ink_family(ui, design::Weight::Regular, foreground, background),
-				),
-				foreground,
-			);
-			let size = galley.size() + egui::vec2(16.0, 7.0);
-			if x + size.x > inner.right() {
-				break;
-			}
-			let chip = egui::Rect::from_min_size(egui::pos2(x, chips_top), size);
-			ui.painter().rect_filled(chip, size.y / 2.0, background);
-			ui.painter()
-				.galley(chip.center() - galley.size() / 2.0, galley, foreground);
-			x += size.x + 6.0;
-		}
-
 		let description = if entry.description.is_empty() {
 			crate::i18n::translate("extensions-ui-details-modal-no-description")
 		} else {
 			entry.description.clone()
 		};
-		let mut job = egui::text::LayoutJob::simple(
-			description,
-			egui::FontId::proportional(13.0),
-			if entry.description.is_empty() {
-				colors.muted
-			} else {
-				colors.text
-			},
-			inner.width(),
-		);
-		job.wrap.max_rows = 2;
-		job.wrap.overflow_character = Some('…');
-		let galley = ui.fonts_mut(|fonts| fonts.layout_job(job));
-		ui.painter().galley(
-			egui::pos2(inner.left(), chips_top + 34.0),
-			galley,
-			colors.text,
-		);
-
-		if let Some(gear) = gear {
-			let response = ui.interact(gear, ui.scope_id().with("settings"), egui::Sense::click());
-			let hot = response.hovered() || response.has_focus();
-			if hot {
-				ui.painter().rect_filled(gear, 7, colors.hover);
-				ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
-			}
-			icons::paint(
-				ui.painter(),
-				icons::Icon::Gear,
-				gear.shrink(6.0),
-				if hot {
-					colors.text_strong
-				} else {
-					colors.muted
-				},
-			);
-			let label = crate::i18n::translate("extensions-ui-settings-open");
-			response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
-			if icons::immediate_tooltip(response, &label).clicked() {
-				self.pending_settings = Some(entry.manifest.id.clone());
-			}
-		}
-
-		let enabled = !self.busy;
-		let response = ui.interact(
-			switch.expand(4.0),
-			ui.scope_id().with("switch"),
-			if enabled {
-				egui::Sense::click()
-			} else {
-				egui::Sense::hover()
-			},
-		);
-		response.widget_info(|| {
-			egui::WidgetInfo::selected(egui::Role::CheckBox, enabled, switched, name)
-		});
-		design::paint_switch(ui, &response, switch, switched, enabled);
-		if enabled && response.hovered() {
-			ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
-		}
-		let response = response.on_hover_text(crate::i18n::translate(if entry.cleanup_pending {
+		let icon = entry
+			.manifest
+			.actions
+			.iter()
+			.find_map(|action| action.icon.as_deref())
+			.map_or(PluginCardIcon::Initial, PluginCardIcon::Svg);
+		let switch_tooltip = crate::i18n::translate(if entry.cleanup_pending {
 			"extensions-ui-card-body-finish-removing-this-extension-and-its-local-data"
 		} else if switched {
 			"extensions-ui-details-modal-disable"
 		} else {
 			"extensions-ui-details-modal-review-enable"
-		}));
-		if response.clicked() {
+		});
+		let outcome = paint_plugin_card(
+			ui,
+			colors,
+			width,
+			&PluginCard {
+				name: &entry.manifest.name,
+				author_line: &author_line,
+				description: &description,
+				description_muted: entry.description.is_empty(),
+				icon,
+				origin_label: &origin_label,
+				status_chips: &status_chips,
+				active: running,
+				switched,
+				switch_enabled: !self.busy,
+				switch_tooltip: Some(&switch_tooltip),
+				has_settings: running && plugin_has_settings(&entry.manifest),
+				clickable: true,
+			},
+		);
+		if outcome.settings_clicked {
+			self.pending_settings = Some(entry.manifest.id.clone());
+		}
+		if outcome.switch_clicked {
 			if switched {
 				*disable = Some(entry.manifest.id.clone());
 			} else {
 				*enable = Some(entry.clone());
 			}
-		} else if card.clicked() {
+		} else if outcome.card_clicked {
 			self.open_details(&entry.manifest.id);
-		}
-		if card.hovered() {
-			ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
 		}
 	}
 
@@ -4687,6 +4595,244 @@ fn badge(ui: &mut egui::Ui, text: &str, foreground: egui::Color32, background: e
 		.galley(rect.center() - galley.size() / 2.0, galley, foreground);
 }
 
+/// Icon shown in the rounded tile on the left of a unified plugin card.
+#[derive(Clone, Copy)]
+pub(crate) enum PluginCardIcon<'a> {
+	/// An atlas glyph from [`crate::icons::Icon`].
+	Glyph(icons::Icon),
+	/// An extension action SVG, falling back to the plugin's initial if it fails to render.
+	Svg(&'a str),
+	/// First alphanumeric initial of the plugin's name.
+	Initial,
+}
+
+/// Visual state and metadata for one card on Settings > Plugins.
+pub(crate) struct PluginCard<'a> {
+	pub name: &'a str,
+	pub author_line: &'a str,
+	pub description: &'a str,
+	pub description_muted: bool,
+	pub icon: PluginCardIcon<'a>,
+	/// Small label distinguishing built-in plugins from installed extension packages.
+	pub origin_label: &'a str,
+	/// Optional runtime status chips (cleanup pending, update available, unreviewed).
+	pub status_chips: &'a [(String, egui::Color32, egui::Color32)],
+	/// Visual accent tint for the icon tile while enabled and running.
+	pub active: bool,
+	/// Current switch state.
+	pub switched: bool,
+	/// Whether the switch can be toggled right now.
+	pub switch_enabled: bool,
+	/// Hover tooltip for the switch, when any.
+	pub switch_tooltip: Option<&'a str>,
+	/// Whether to show the gear settings button beside the switch.
+	pub has_settings: bool,
+	/// Whether clicking the card opens details or settings.
+	pub clickable: bool,
+}
+
+/// Interactions reported by [`paint_plugin_card`] on this frame.
+#[derive(Default)]
+pub(crate) struct PluginCardOutcome {
+	pub card_clicked: bool,
+	pub switch_clicked: bool,
+	pub settings_clicked: bool,
+}
+
+/// Shared card layout for both built-in plugins and installed extension packages:
+/// icon/initial tile, name, author, small origin label, two-line description,
+/// optional settings button, and an enable switch on the right.
+pub(crate) fn paint_plugin_card(
+	ui: &mut egui::Ui,
+	colors: &design::Palette,
+	width: f32,
+	spec: &PluginCard<'_>,
+) -> PluginCardOutcome {
+	let sense = if spec.clickable {
+		egui::Sense::click()
+	} else {
+		egui::Sense::hover()
+	};
+	let (rect, card) = ui.allocate_exact_size(egui::vec2(width, PLUGIN_CARD), sense);
+	if !ui.is_rect_visible(rect) {
+		return PluginCardOutcome::default();
+	}
+	if spec.clickable {
+		card.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, spec.name));
+	}
+	let hot = card.hovered() || card.has_focus();
+	let painter = ui.painter();
+	painter.rect(
+		rect,
+		CARD_RADIUS,
+		if hot {
+			design::mix(colors.raised, colors.text, 0.04)
+		} else {
+			colors.raised
+		},
+		egui::Stroke::new(
+			1.0,
+			if card.has_focus() {
+				colors.accent
+			} else if hot {
+				design::mix(colors.border, colors.text, 0.18)
+			} else {
+				colors.border
+			},
+		),
+		egui::StrokeKind::Inside,
+	);
+	let inner = rect.shrink(16.0);
+	let tile = egui::Rect::from_min_size(inner.min, egui::Vec2::splat(40.0));
+	paint_plugin_icon_tile(ui, tile, spec.name, spec.icon, colors, spec.active);
+
+	let switch = egui::Rect::from_min_size(
+		egui::pos2(inner.right() - 36.0, tile.center().y - 10.0),
+		egui::vec2(36.0, 20.0),
+	);
+	let gear = spec.has_settings.then(|| {
+		egui::Rect::from_center_size(
+			egui::pos2(switch.left() - 20.0, tile.center().y),
+			egui::Vec2::splat(28.0),
+		)
+	});
+	let text_left = tile.right() + 12.0;
+	let text_width = (gear.map_or(switch.left(), |gear| gear.left()) - 8.0 - text_left).max(20.0);
+	let title = one_line(
+		ui,
+		spec.name,
+		egui::FontId::new(15.0, design::semibold_family(ui.ctx())),
+		colors.text_strong,
+		text_width,
+	);
+	let creator = one_line(
+		ui,
+		spec.author_line,
+		egui::FontId::proportional(12.0),
+		colors.muted,
+		text_width,
+	);
+	let painter = ui.painter();
+	painter.galley(
+		egui::pos2(text_left, tile.top() + 1.0),
+		title,
+		colors.text_strong,
+	);
+	painter.galley(
+		egui::pos2(text_left, tile.top() + 22.0),
+		creator,
+		colors.muted,
+	);
+
+	let neutral = design::mix(colors.raised, colors.text, 0.08);
+	let chips_top = tile.bottom() + 12.0;
+	let mut x = inner.left();
+	let origin_chip = (spec.origin_label, colors.text, neutral);
+	let status_iter = spec
+		.status_chips
+		.iter()
+		.map(|(text, fg, bg)| (text.as_str(), *fg, *bg));
+	for (text, foreground, background) in std::iter::once(origin_chip).chain(status_iter) {
+		let galley = ui.painter().layout_no_wrap(
+			text.to_owned(),
+			egui::FontId::new(
+				11.5,
+				design::ink_family(ui, design::Weight::Regular, foreground, background),
+			),
+			foreground,
+		);
+		let size = galley.size() + egui::vec2(16.0, 7.0);
+		if x + size.x > inner.right() {
+			break;
+		}
+		let chip = egui::Rect::from_min_size(egui::pos2(x, chips_top), size);
+		ui.painter().rect_filled(chip, size.y / 2.0, background);
+		ui.painter()
+			.galley(chip.center() - galley.size() / 2.0, galley, foreground);
+		x += size.x + 6.0;
+	}
+
+	let desc_color = if spec.description_muted {
+		colors.muted
+	} else {
+		colors.text
+	};
+	let mut job = egui::text::LayoutJob::simple(
+		spec.description.to_owned(),
+		egui::FontId::proportional(13.0),
+		desc_color,
+		inner.width(),
+	);
+	job.wrap.max_rows = 2;
+	job.wrap.overflow_character = Some('…');
+	let galley = ui.fonts_mut(|fonts| fonts.layout_job(job));
+	ui.painter().galley(
+		egui::pos2(inner.left(), chips_top + 34.0),
+		galley,
+		desc_color,
+	);
+
+	let mut outcome = PluginCardOutcome::default();
+	if let Some(gear) = gear {
+		let response = ui.interact(gear, ui.scope_id().with("settings"), egui::Sense::click());
+		let hot = response.hovered() || response.has_focus();
+		if hot {
+			ui.painter().rect_filled(gear, 7, colors.hover);
+			ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+		}
+		icons::paint(
+			ui.painter(),
+			icons::Icon::Gear,
+			gear.shrink(6.0),
+			if hot {
+				colors.text_strong
+			} else {
+				colors.muted
+			},
+		);
+		let label = crate::i18n::translate("extensions-ui-settings-open");
+		response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
+		if icons::immediate_tooltip(response, &label).clicked() {
+			outcome.settings_clicked = true;
+		}
+	}
+
+	let response = ui.interact(
+		switch.expand(4.0),
+		ui.scope_id().with("switch"),
+		if spec.switch_enabled {
+			egui::Sense::click()
+		} else {
+			egui::Sense::hover()
+		},
+	);
+	response.widget_info(|| {
+		egui::WidgetInfo::selected(
+			egui::Role::CheckBox,
+			spec.switch_enabled,
+			spec.switched,
+			spec.name,
+		)
+	});
+	design::paint_switch(ui, &response, switch, spec.switched, spec.switch_enabled);
+	if spec.switch_enabled && response.hovered() {
+		ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+	}
+	let response = match spec.switch_tooltip {
+		Some(tooltip) => response.on_hover_text(tooltip),
+		None => response,
+	};
+	if response.clicked() {
+		outcome.switch_clicked = true;
+	} else if spec.clickable && card.clicked() && !outcome.settings_clicked {
+		outcome.card_clicked = true;
+	}
+	if spec.clickable && card.hovered() {
+		ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+	}
+	outcome
+}
+
 /// The plugin's own glyph (its first action icon) or its initial on a rounded tile, tinted with
 /// the accent while the plugin runs.
 fn paint_plugin_icon(
@@ -4696,7 +4842,24 @@ fn paint_plugin_icon(
 	colors: &design::Palette,
 	running: bool,
 ) {
-	let (fill, stroke, glyph) = if running {
+	let icon = entry
+		.manifest
+		.actions
+		.iter()
+		.find_map(|action| action.icon.as_deref())
+		.map_or(PluginCardIcon::Initial, PluginCardIcon::Svg);
+	paint_plugin_icon_tile(ui, rect, &entry.manifest.name, icon, colors, running);
+}
+
+fn paint_plugin_icon_tile(
+	ui: &egui::Ui,
+	rect: egui::Rect,
+	name: &str,
+	icon: PluginCardIcon<'_>,
+	colors: &design::Palette,
+	active: bool,
+) {
+	let (fill, stroke, glyph) = if active {
 		(
 			design::mix(colors.raised, colors.accent, 0.16),
 			design::mix(colors.border, colors.accent, 0.35),
@@ -4717,23 +4880,25 @@ fn paint_plugin_icon(
 		egui::Stroke::new(1.0, stroke),
 		egui::StrokeKind::Inside,
 	);
-	let svg = entry
-		.manifest
-		.actions
-		.iter()
-		.find_map(|action| action.icon.as_deref());
-	if let Some(texture) = svg.and_then(|svg| icon_texture(ui.ctx(), &Arc::from(svg))) {
-		painter.image(
-			texture.id(),
-			rect.shrink(rect.width() * 0.27),
-			full_uv(),
-			glyph,
-		);
-		return;
+	match icon {
+		PluginCardIcon::Glyph(icon) => {
+			icons::paint(painter, icon, rect.shrink(rect.width() * 0.25), glyph);
+			return;
+		}
+		PluginCardIcon::Svg(svg) => {
+			if let Some(texture) = icon_texture(ui.ctx(), &Arc::from(svg)) {
+				painter.image(
+					texture.id(),
+					rect.shrink(rect.width() * 0.27),
+					full_uv(),
+					glyph,
+				);
+				return;
+			}
+		}
+		PluginCardIcon::Initial => {}
 	}
-	let initial: String = entry
-		.manifest
-		.name
+	let initial: String = name
 		.chars()
 		.find(|c| c.is_alphanumeric())
 		.into_iter()

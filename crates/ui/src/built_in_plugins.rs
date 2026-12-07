@@ -2,8 +2,14 @@
 //! can be found and turned on without installing a plugin package. An entry either switches
 //! on a host interface tweak, a native feature that widgets check by id, or an existing
 //! device setting.
-use crate::{MessagingUi, design};
-use extensions::InterfaceTweak as T;
+use crate::{
+	MessagingUi, design,
+	extensions_ui::{PLUGIN_CARD, PluginCard, PluginCardIcon, paint_plugin_card},
+	icons,
+	pill_tabs::{PillTab, pill_tabs},
+};
+use client_core::State;
+use extensions::{ExtensionKind, InterfaceTweak as T};
 use std::{collections::BTreeSet, sync::Arc};
 
 const KEY: &str = "built-in-plugins";
@@ -52,6 +58,88 @@ struct Plugin {
 	name: &'static str,
 	description: &'static str,
 	kind: Kind,
+}
+
+impl Plugin {
+	fn has_settings(&self) -> bool {
+		matches!(self.id, ANIMATIONS | SPOTIFY_ISLAND)
+	}
+
+	fn icon(&self) -> Option<icons::Icon> {
+		use icons::Icon;
+		Some(match self.id {
+			ALWAYS_ANIMATE | ANIMATIONS => Icon::Sparkle,
+			"always-expand-roles" | "role-color-everywhere" => Icon::Crown,
+			"anonymise-file-names" => Icon::File,
+			"better-folders" => Icon::Folder,
+			"better-gif-picker" => Icon::Gif,
+			"better-upload-button" => Icon::Attach,
+			"bigger-stream-preview" => Icon::Television,
+			"clear-urls" => Icon::Link,
+			"copy-emoji-markdown" => Icon::Copy,
+			FAKE_NITRO => Icon::Smile,
+			"forum-list-view" | "forum-recent-activity" => Icon::Forum,
+			"hide-profile-notes" | "no-profile-themes" | SHOW_ME_YOUR_NAME => Icon::Profile,
+			MEMBER_COUNT => Icon::People,
+			"message-click-actions" | NO_REPLY_MENTION => Icon::Reply,
+			MESSAGE_LOGGER => Icon::Inbox,
+			"no-blocked-messages" | REVEAL_ALL_SPOILERS | "silent-typing" => Icon::EyeSlash,
+			NO_NITRO_UPSELL => Icon::Star,
+			"no-pending-count" => Icon::AddPeople,
+			"no-typing-animation" => Icon::More,
+			"one-ping-per-dm" => Icon::Bell,
+			PARTY_MODE => Icon::Fire,
+			PERFORMANCE_OVERLAY => Icon::ChartBar,
+			PERMISSIONS_VIEWER => Icon::Lock,
+			"reverse-image-search" => Icon::Image,
+			SERVER_INFO => Icon::Servers,
+			SHOW_HIDDEN_CHANNELS => Icon::Hash,
+			SPOTIFY_ISLAND => Icon::Spotify,
+			"typing-tweaks" => Icon::Pencil,
+			_ => return None,
+		})
+	}
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum PluginFilter {
+	#[default]
+	All,
+	BuiltIn,
+	Installed,
+	Enabled,
+}
+
+impl PluginFilter {
+	const ALL: [Self; 4] = [Self::All, Self::BuiltIn, Self::Installed, Self::Enabled];
+
+	fn index(self) -> usize {
+		match self {
+			Self::All => 0,
+			Self::BuiltIn => 1,
+			Self::Installed => 2,
+			Self::Enabled => 3,
+		}
+	}
+
+	fn from_index(index: usize) -> Self {
+		Self::ALL.get(index).copied().unwrap_or_default()
+	}
+
+	fn label(self) -> String {
+		crate::i18n::translate(match self {
+			Self::All => "forum-tag-filter-all",
+			Self::BuiltIn => "plugins-filter-built-in",
+			Self::Installed => "plugins-filter-installed",
+			Self::Enabled => "extensions-ui-card-body-enabled",
+		})
+	}
+}
+
+#[derive(Clone, Copy)]
+enum PluginItem {
+	BuiltIn(&'static Plugin),
+	Extension(usize),
 }
 
 /// In name order, as Vencord lists them.
@@ -355,53 +443,216 @@ impl MessagingUi {
 		}
 	}
 
-	pub(crate) fn plugins_page(&mut self, ui: &mut egui::Ui) {
+	pub(crate) fn plugins_page(&mut self, ui: &mut egui::Ui, state: &State) {
 		let colors = design::palette(ui);
-		let query_id = egui::Id::unique("built-in-plugins-query");
-		let mut query: String = ui.data(|data| data.get_temp(query_id)).unwrap_or_default();
-		let enabled = PLUGINS
+		self.extensions.toolbar(ui, &colors);
+		ui.add_space(10.0);
+
+		let filter_id = egui::Id::unique("plugins-page-filter");
+		let mut filter = ui
+			.data(|data| data.get_temp::<PluginFilter>(filter_id))
+			.unwrap_or_default();
+		let labels: Vec<String> = PluginFilter::ALL.iter().map(|tab| tab.label()).collect();
+		let tabs: Vec<PillTab<'_>> = labels
+			.iter()
+			.map(|label| PillTab::new(label.as_str()))
+			.collect();
+		let total_plugins = PLUGINS.len()
+			+ self
+				.extensions
+				.entries
+				.iter()
+				.filter(|entry| entry.manifest.kind == ExtensionKind::Plugin)
+				.count();
+		let enabled_plugins = PLUGINS
 			.iter()
 			.filter(|plugin| self.plugin_enabled(plugin))
-			.count();
+			.count()
+			+ self
+				.extensions
+				.entries
+				.iter()
+				.filter(|entry| {
+					entry.manifest.kind == ExtensionKind::Plugin
+						&& (entry.enabled || entry.cleanup_pending)
+				})
+				.count();
+		let enabled_str = enabled_plugins.to_string();
+		let total_str = total_plugins.to_string();
+		let summary = crate::i18n::translate_args(
+			"plugins-enabled-count",
+			&[("enabled", &enabled_str), ("total", &total_str)],
+		);
+		let mut summary_inline = false;
 		ui.horizontal(|ui| {
-			ui.add(
-				egui::TextEdit::singleline(&mut query)
-					.hint_text("Search plugins")
-					.desired_width((ui.available_width() - 120.0).max(120.0)),
-			);
-			ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-				ui.label(
-					egui::RichText::new(format!("{enabled} of {} on", PLUGINS.len()))
-						.size(12.0)
-						.color(colors.muted),
-				);
-			});
+			if let Some(picked) =
+				pill_tabs(ui, "plugins-filter", &tabs, Some(filter.index())).picked
+			{
+				filter = PluginFilter::from_index(picked);
+				ui.data_mut(|data| data.insert_temp(filter_id, filter));
+			}
+			if ui.available_width() >= 96.0 {
+				summary_inline = true;
+				ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+					ui.label(egui::RichText::new(&summary).size(12.0).color(colors.muted));
+				});
+			}
 		});
-		ui.data_mut(|data| data.insert_temp(query_id, query.clone()));
-		ui.add_space(8.0);
-		let query = query.trim().to_lowercase();
-		let matches: Vec<&Plugin> = PLUGINS
-			.iter()
-			.filter(|plugin| {
-				query.is_empty()
+		if !summary_inline {
+			ui.label(egui::RichText::new(&summary).size(12.0).color(colors.muted));
+		}
+		ui.add_space(14.0);
+
+		let query = self.extensions.query().trim().to_lowercase();
+		let mut items: Vec<PluginItem> = Vec::new();
+		if matches!(
+			filter,
+			PluginFilter::All | PluginFilter::BuiltIn | PluginFilter::Enabled
+		) {
+			for plugin in PLUGINS {
+				if filter == PluginFilter::Enabled && !self.plugin_enabled(plugin) {
+					continue;
+				}
+				if query.is_empty()
 					|| plugin.name.to_lowercase().contains(&query)
 					|| plugin.description.to_lowercase().contains(&query)
-			})
-			.collect();
-		if matches.is_empty() {
-			design::hint(
-				ui,
-				"No plugin matches your search. Try a Vencord plugin name.",
-			);
-		} else {
-			design::card(ui, |ui| self.plugin_rows(ui, &matches));
+					|| "melon".contains(&query)
+				{
+					items.push(PluginItem::BuiltIn(plugin));
+				}
+			}
 		}
+		if matches!(
+			filter,
+			PluginFilter::All | PluginFilter::Installed | PluginFilter::Enabled
+		) {
+			for (index, entry) in self.extensions.entries.iter().enumerate() {
+				if entry.manifest.kind != ExtensionKind::Plugin {
+					continue;
+				}
+				if filter == PluginFilter::Enabled && !(entry.enabled || entry.cleanup_pending) {
+					continue;
+				}
+				if query.is_empty()
+					|| [
+						&entry.manifest.name,
+						&entry.manifest.author,
+						&entry.description,
+					]
+					.into_iter()
+					.any(|text| text.to_lowercase().contains(&query))
+				{
+					items.push(PluginItem::Extension(index));
+				}
+			}
+		}
+		items.sort_by(|a, b| {
+			let key = |item: &PluginItem| match item {
+				PluginItem::BuiltIn(plugin) => (plugin.name, 0u8, plugin.id),
+				PluginItem::Extension(index) => {
+					let manifest = &self.extensions.entries[*index].manifest;
+					(manifest.name.as_str(), 1u8, manifest.id.as_str())
+				}
+			};
+			let (name_a, kind_a, id_a) = key(a);
+			let (name_b, kind_b, id_b) = key(b);
+			name_a
+				.to_ascii_lowercase()
+				.cmp(&name_b.to_ascii_lowercase())
+				.then_with(|| name_a.cmp(name_b))
+				.then_with(|| kind_a.cmp(&kind_b))
+				.then_with(|| id_a.cmp(id_b))
+		});
+
+		let mut enable = None;
+		let mut disable = None;
+		let gap = 12.0;
+		let columns = if ui.available_width() >= 900.0 {
+			3
+		} else if ui.available_width() >= 520.0 {
+			2
+		} else {
+			1
+		};
+		let width = ((ui.available_width() - gap * (columns - 1) as f32) / columns as f32).max(1.0);
+		let placeholder = items.is_empty()
+			&& filter == PluginFilter::Installed
+			&& self.extensions.catalog_refreshing
+			&& query.is_empty();
+		if placeholder {
+			self.extensions.plugin_placeholder(ui, columns, width, gap);
+		} else if items.is_empty() {
+			let (icon, title, detail) = if !query.is_empty() {
+				(
+					icons::Icon::Search,
+					"extensions-ui-settings-no-matches",
+					"extensions-ui-settings-try-a-different-name-or-creator",
+				)
+			} else if filter == PluginFilter::Installed {
+				(
+					icons::Icon::Sparkle,
+					"extensions-ui-settings-no-extensions-yet",
+					"extensions-ui-settings-refresh-the-catalog-or-import-a-creator-s-package-to",
+				)
+			} else {
+				(
+					icons::Icon::Sparkle,
+					"plugins-empty-enabled-title",
+					"plugins-empty-enabled-detail",
+				)
+			};
+			design::card(ui, |ui| design::empty_state(ui, icon, title, detail));
+		} else {
+			ui.vertical(|ui| {
+				ui.spacing_mut().item_spacing.y = gap;
+				for row in items.chunks(columns) {
+					let row_rect = egui::Rect::from_min_size(
+						ui.cursor().min,
+						egui::vec2(ui.available_width(), PLUGIN_CARD),
+					);
+					if !ui.is_rect_visible(row_rect) {
+						ui.allocate_space(row_rect.size());
+						continue;
+					}
+					ui.horizontal_top(|ui| {
+						ui.spacing_mut().item_spacing.x = gap;
+						for item in row {
+							match *item {
+								PluginItem::BuiltIn(plugin) => {
+									ui.push_id(("built-in", plugin.id), |ui| {
+										self.built_in_card(ui, &colors, plugin, width);
+									});
+								}
+								PluginItem::Extension(index) => {
+									let entry = self.extensions.entries[index].clone();
+									ui.push_id(("extension", &entry.manifest.id), |ui| {
+										self.extensions.plugin_card(
+											ui,
+											&colors,
+											&entry,
+											width,
+											&mut enable,
+											&mut disable,
+										);
+									});
+								}
+							}
+						}
+					});
+				}
+			});
+		}
+
+		ui.add_space(16.0);
+		design::card(ui, |ui| {
+			design::switch(
+				ui,
+				"extensions-ui-plugin-bar-left",
+				None,
+				&mut self.extensions.bar_left,
+			);
+		});
 		ui.add_space(12.0);
-		design::hint(
-			ui,
-			"Plugin packages are listed below. More built-in features live in Settings > Chat and Appearance.",
-		);
-		ui.add_space(20.0);
 		design::group(ui, "Troubleshooting", |ui| {
 			if self.safe_mode {
 				design::hint(
@@ -422,80 +673,117 @@ impl MessagingUi {
 				}
 			}
 		});
+		self.built_in_settings_dialog(ui.ctx());
+		self.extensions
+			.finish_plugin_frame(ui.ctx(), state, &colors, enable, disable);
 	}
 
-	fn plugin_rows(&mut self, ui: &mut egui::Ui, plugins: &[&Plugin]) {
-		for (index, plugin) in plugins.iter().enumerate() {
-			if index > 0 {
-				design::card_divider(ui);
-			}
-			let mut on = self.plugin_enabled(plugin);
-			if design::switch(ui, plugin.name, Some(plugin.description), &mut on).changed() {
-				match plugin.kind {
-					Kind::ShowHiddenChannels => self.show_hidden_channels = on,
-					Kind::Tweak(_) | Kind::Native => {
-						let ids = Arc::make_mut(&mut self.built_in_plugins);
-						if on {
-							ids.insert(plugin.id.to_owned());
-						} else {
-							ids.remove(plugin.id);
-						}
-						self.refresh_interface_tweaks();
-					}
+	fn built_in_card(
+		&mut self,
+		ui: &mut egui::Ui,
+		colors: &design::Palette,
+		plugin: &Plugin,
+		width: f32,
+	) {
+		let on = self.plugin_enabled(plugin);
+		let author_line = format!(
+			"{} Melon",
+			crate::i18n::translate("extensions-ui-card-body-by")
+		);
+		let origin_label = crate::i18n::translate("plugins-filter-built-in");
+		let has_settings = plugin.has_settings();
+		let outcome = paint_plugin_card(
+			ui,
+			colors,
+			width,
+			&PluginCard {
+				name: plugin.name,
+				author_line: &author_line,
+				description: plugin.description,
+				description_muted: false,
+				icon: plugin
+					.icon()
+					.map_or(PluginCardIcon::Initial, PluginCardIcon::Glyph),
+				origin_label: &origin_label,
+				status_chips: &[],
+				active: on,
+				switched: on,
+				switch_enabled: true,
+				switch_tooltip: None,
+				has_settings,
+				clickable: has_settings,
+			},
+		);
+		if outcome.switch_clicked {
+			self.set_plugin_enabled(plugin, !on);
+		} else if has_settings && (outcome.settings_clicked || outcome.card_clicked) {
+			ui.ctx().data_mut(|data| {
+				data.insert_temp(
+					egui::Id::unique("built-in-plugin-settings-open"),
+					Some(plugin.id),
+				);
+			});
+		}
+	}
+
+	fn set_plugin_enabled(&mut self, plugin: &Plugin, on: bool) {
+		match plugin.kind {
+			Kind::ShowHiddenChannels => self.show_hidden_channels = on,
+			Kind::Tweak(_) | Kind::Native => {
+				let ids = Arc::make_mut(&mut self.built_in_plugins);
+				if on {
+					ids.insert(plugin.id.to_owned());
+				} else {
+					ids.remove(plugin.id);
 				}
-			}
-			if plugin.id == ANIMATIONS {
-				self.animations_plugin_settings(ui, on);
+				self.refresh_interface_tweaks();
 			}
 		}
 	}
 
-	fn animations_plugin_settings(&mut self, ui: &mut egui::Ui, enabled: bool) {
-		let open_id = egui::Id::unique("animations-plugin-settings-open");
-		let mut open = ui
-			.data(|data| data.get_temp::<bool>(open_id))
-			.unwrap_or(false);
-		let colors = design::palette(ui);
-		ui.add_space(4.0);
-		ui.horizontal(|ui| {
-			let label = if open {
-				"Hide animation settings"
-			} else {
-				"Animation settings (speed & categories)"
-			};
-			if ui
-				.add(
-					egui::Button::new(egui::RichText::new(label).size(12.5).color(colors.accent))
-						.frame(false),
-				)
-				.clicked()
-			{
-				open = !open;
-				ui.data_mut(|data| data.insert_temp(open_id, open));
-			}
-			if !enabled {
-				ui.label(
-					egui::RichText::new("Turn Animations on to enable motion.")
-						.size(12.0)
-						.color(colors.muted),
-				);
-			}
-		});
-		let settings = &mut self.animation_settings;
-		crate::motion::reveal(
-			ui,
-			crate::motion::Fx::Popups,
-			egui::Id::unique("animations-plugin-settings"),
-			open,
-			|ui| {
+	fn built_in_settings_dialog(&mut self, ctx: &egui::Context) {
+		let open_id = egui::Id::unique("built-in-plugin-settings-open");
+		let open = ctx
+			.data(|data| data.get_temp::<Option<&'static str>>(open_id))
+			.flatten();
+		let close = match open {
+			Some(ANIMATIONS) => self.animations_settings_dialog(ctx),
+			Some(SPOTIFY_ISLAND) => self.spotify_island_settings_dialog(ctx),
+			_ => false,
+		};
+		if close {
+			ctx.data_mut(|data| data.insert_temp::<Option<&'static str>>(open_id, None));
+		}
+	}
+
+	fn animations_settings_dialog(&mut self, ctx: &egui::Context) -> bool {
+		let enabled = self.built_in_on(ANIMATIONS);
+		let colors = design::palette_for(ctx);
+		let mut close = false;
+		let response = crate::dialog::Dialog::new(
+			"animations-plugin-settings",
+			crate::i18n::translate_args("extensions-ui-settings-title", &[("name", "Animations")]),
+		)
+		.subtitle(format!(
+			"{} Melon",
+			crate::i18n::translate("extensions-ui-card-body-by")
+		))
+		.width(520.0)
+		.show(ctx, |d| {
+			d.scroll(220.0, |ui| {
+				if !enabled {
+					design::hint(ui, "Turn Animations on to enable motion.");
+					ui.add_space(8.0);
+				}
+				let settings = &mut self.animation_settings;
 				ui.add_enabled_ui(enabled, |ui| {
-					ui.add_space(6.0);
 					egui::Frame::new()
-						.fill(colors.base.gamma_multiply(0.5))
+						.fill(colors.raised)
 						.stroke(egui::Stroke::new(1.0, colors.border))
 						.corner_radius(10)
-						.inner_margin(egui::Margin::symmetric(12, 10))
+						.inner_margin(egui::Margin::symmetric(14, 10))
 						.show(ui, |ui| {
+							ui.set_width(ui.available_width());
 							let mut speed = settings.speed();
 							if design::slider_row(
 								ui,
@@ -566,10 +854,139 @@ impl MessagingUi {
 								),
 								&mut settings.pages,
 							);
+							design::card_divider(ui);
+							let calls_label = crate::i18n::translate("animations-calls-label");
+							let calls_desc = crate::i18n::translate("animations-calls-description");
+							design::switch(
+								ui,
+								&calls_label,
+								Some(&calls_desc),
+								&mut settings.calls,
+							);
 						});
 				});
-			},
-		);
+			});
+			d.footer(|ui| {
+				close = crate::dialog::action(
+					ui,
+					"extensions-ui-show-result-close",
+					crate::dialog::Action::Neutral,
+				)
+				.clicked();
+			});
+		});
+		close || response.close
+	}
+
+	fn spotify_island_settings_dialog(&mut self, ctx: &egui::Context) -> bool {
+		let enabled = self.built_in_on(SPOTIFY_ISLAND);
+		let colors = design::palette_for(ctx);
+		let mut close = false;
+		let response = crate::dialog::Dialog::new(
+			"spotify-island-plugin-settings",
+			crate::i18n::translate_args(
+				"extensions-ui-settings-title",
+				&[("name", "Spotify Dynamic Island")],
+			),
+		)
+		.subtitle(format!(
+			"{} Melon",
+			crate::i18n::translate("extensions-ui-card-body-by")
+		))
+		.width(520.0)
+		.show(ctx, |d| {
+			d.scroll(220.0, |ui| {
+				if !enabled {
+					let hint = crate::spotify_island::text(
+						"spotify-island-settings-off",
+						"Turn Spotify Dynamic Island on to change these settings.",
+					);
+					design::hint(ui, &hint);
+					ui.add_space(8.0);
+				}
+				let settings = &mut self.spotify.settings;
+				let lyrics = &mut self.spotify_lyrics;
+				ui.add_enabled_ui(enabled, |ui| {
+					egui::Frame::new()
+						.fill(colors.raised)
+						.stroke(egui::Stroke::new(1.0, colors.border))
+						.corner_radius(10)
+						.inner_margin(egui::Margin::symmetric(14, 10))
+						.show(ui, |ui| {
+							ui.set_width(ui.available_width());
+							let label = crate::spotify_island::text(
+								"spotify-island-accent-from-artwork",
+								"Accent from album art",
+							);
+							let description = crate::spotify_island::text(
+								"spotify-island-accent-from-artwork-description",
+								"Use colours from the current cover instead of your theme's accent.",
+							);
+							let mut from_art = settings.accent_source
+								== crate::spotify_island::AccentSource::AlbumArt;
+							if design::switch(ui, &label, Some(description.as_str()), &mut from_art)
+								.changed()
+							{
+								settings.accent_source = if from_art {
+									crate::spotify_island::AccentSource::AlbumArt
+								} else {
+									crate::spotify_island::AccentSource::Theme
+								};
+							}
+							design::card_divider(ui);
+							let label = crate::spotify_island::text(
+								"spotify-island-start-expanded",
+								"Start expanded",
+							);
+							let description = crate::spotify_island::text(
+								"spotify-island-start-expanded-description",
+								"Open the full player when a track starts instead of the compact pill.",
+							);
+							let mut start_expanded = settings.start_expanded;
+							if design::switch(
+								ui,
+								&label,
+								Some(description.as_str()),
+								&mut start_expanded,
+							)
+							.changed()
+							{
+								settings.start_expanded = start_expanded;
+							}
+							design::card_divider(ui);
+							let label = crate::spotify_island::text(
+								"spotify-island-solid-background",
+								"Solid background",
+							);
+							let description = crate::spotify_island::text(
+								"spotify-island-solid-background-description",
+								"Use an opaque card instead of frosted glass.",
+							);
+							let mut solid = settings.background
+								== crate::spotify_island::BackgroundStyle::Solid;
+							if design::switch(ui, &label, Some(description.as_str()), &mut solid)
+								.changed()
+							{
+								settings.background = if solid {
+									crate::spotify_island::BackgroundStyle::Solid
+								} else {
+									crate::spotify_island::BackgroundStyle::Glass
+								};
+							}
+							crate::spotify_lyrics::settings_ui(ui, lyrics);
+						});
+				});
+			});
+			d.footer(|ui| {
+				close = crate::dialog::action(
+					ui,
+					"extensions-ui-show-result-close",
+					crate::dialog::Action::Neutral,
+				)
+				.clicked();
+			});
+		});
+		close || response.close
 	}
 
 	fn plugin_enabled(&self, plugin: &Plugin) -> bool {

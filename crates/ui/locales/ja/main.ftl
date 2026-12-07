@@ -5487,3 +5487,27 @@ spotify-island-pause = 一時停止
 spotify-island-next-track = 次のトラック
 spotify-island-status-pill-voice = ボイス · { $name }
 spotify-island-ad-playing = 広告を再生中
+
+# 1.1.0
+plugins-filter-built-in = 組み込み
+plugins-filter-installed = インストール済み
+plugins-search-placeholder = プラグインを検索
+plugins-toolbar-import-package = パッケージをインポート…
+plugins-enabled-count = 全 { $total } 個中 { $enabled } 個が有効
+plugins-empty-enabled-title = 有効なプラグインがありません
+plugins-empty-enabled-detail = 組み込みプラグインをオンにするか、パッケージをインストールして始めてください。
+spotify-lyrics-switch = 同期歌詞
+spotify-lyrics-privacy = 既定ではオフです。オンにすると、曲名、アーティスト、アルバム、長さが lrclib.net に送信されます。
+spotify-lyrics-position = 歌詞の位置
+spotify-lyrics-position-island = アイランド内
+spotify-lyrics-position-top = ウィンドウの上部
+spotify-lyrics-position-off = オフ
+spotify-island-accent-from-artwork = ジャケットからアクセント
+spotify-island-accent-from-artwork-description = テーマのアクセント色ではなく、現在のジャケットの色を使います。
+spotify-island-start-expanded = 展開して開始
+spotify-island-start-expanded-description = 曲の開始時にコンパクトなピルではなく、フルプレーヤーを開きます。
+spotify-island-solid-background = 不透明な背景
+spotify-island-solid-background-description = すりガラスではなく不透明なカードを使います。
+spotify-island-settings-off = この設定を変更するには、Spotify Dynamic Island をオンにしてください。
+animations-calls-label = 通話と配信
+animations-calls-description = 着信音、接続、参加者タイル、通話バー、画面共有。

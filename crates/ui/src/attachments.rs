@@ -288,6 +288,7 @@ pub fn pending_card(
 				.on_hover_cursor(egui::CursorIcon::PointingHand);
 			response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, filename));
 			if response.clicked() {
+				crate::motion::zoom_from(ui.ctx(), fitted);
 				action = PendingAction::Preview;
 			}
 		}
@@ -371,8 +372,15 @@ pub fn pending_viewer(
 ) -> bool {
 	let size = ctx.content_rect().size().max(egui::vec2(1.0, 1.0));
 	let mut close = false;
-	let overlap = egui::Modal::new(egui::Id::unique("attachment-pending-viewer"))
-		.backdrop_color(Color32::from_black_alpha(236))
+	let modal = egui::Id::unique("attachment-pending-viewer");
+	let scrim = crate::ui_fx::scrim(
+		ctx,
+		crate::motion::Fx::Popups,
+		modal.with("scrim"),
+		Color32::from_black_alpha(236),
+	);
+	let overlap = egui::Modal::new(modal)
+		.backdrop_color(scrim)
 		.frame(egui::Frame::NONE)
 		.show(ctx, |ui| {
 			ui.set_min_size(size);
@@ -392,10 +400,13 @@ pub fn pending_viewer(
 				let pixels = texture.resolution_vec2().max(egui::vec2(1.0, 1.0));
 				let scale = (stage.width() / pixels.x).min(stage.height() / pixels.y);
 				let fitted = Rect::from_center_size(stage.center(), pixels * scale.max(0.01));
+				let image_mark = crate::motion::paint_mark(ui);
 				ui.put(
 					fitted,
 					egui::Image::from_texture(texture).fit_to_exact_size(fitted.size()),
 				);
+				let image_end = crate::motion::paint_mark(ui);
+				crate::motion::zoom_subject(ui.ctx(), ui.layer_id(), fitted, image_mark, image_end);
 				// The picture is not the backdrop: clicking it must not dismiss the viewer.
 				ui.interact(
 					fitted,
@@ -1060,9 +1071,15 @@ pub(crate) fn texture_viewer(
 	let size = ctx.content_rect().size().max(egui::vec2(1.0, 1.0));
 	let modal = egui::Id::unique("texture-viewer");
 	let mut close = false;
+	let scrim = crate::ui_fx::scrim(
+		ctx,
+		crate::motion::Fx::Popups,
+		modal.with("scrim"),
+		Color32::from_black_alpha(236),
+	);
 	let overlay = egui::Modal::new(modal)
 		.area(egui::Modal::default_area(modal).anchor(egui::Align2::LEFT_TOP, egui::Vec2::ZERO))
-		.backdrop_color(Color32::from_black_alpha(236))
+		.backdrop_color(scrim)
 		.frame(egui::Frame::NONE)
 		.show(ctx, |ui| {
 			ui.set_min_size(size);
@@ -1081,9 +1098,12 @@ pub(crate) fn texture_viewer(
 				.max(0.0);
 			let shown = Rect::from_center_size(stage.center(), source * scale);
 			let image = ui.interact(shown, modal.with("image"), Sense::click());
+			let image_mark = crate::motion::paint_mark(ui);
 			egui::Image::new(texture)
 				.corner_radius(4)
 				.paint_at(ui, shown);
+			let image_end = crate::motion::paint_mark(ui);
+			crate::motion::zoom_subject(ui.ctx(), ui.layer_id(), shown, image_mark, image_end);
 			image.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, title));
 			let caption = ui.painter().layout_no_wrap(
 				format!("{title}  ·  {detail}"),
@@ -1174,7 +1194,7 @@ fn quality_pill(ui: &egui::Ui, stage: Rect, quality: Quality) {
 			Some(("Full quality unavailable", false))
 		}
 	};
-	let opacity = ui.ctx().animate_bool_with_time(id, state.is_some(), 0.15);
+	let opacity = crate::motion::state(ui, crate::motion::Fx::Popups, id, state.is_some(), 1.0);
 	match state {
 		Some(state) => ui.data_mut(|data| {
 			data.insert_temp(id, state);
@@ -1469,10 +1489,16 @@ pub fn viewer(
 				.move_to_top(egui::LayerId::new(egui::Order::Foreground, modal));
 		});
 	}
+	let scrim = crate::ui_fx::scrim(
+		ui.ctx(),
+		crate::motion::Fx::Popups,
+		modal.with("scrim"),
+		Color32::from_black_alpha(236),
+	);
 	let overlay = egui::Modal::new(modal)
 		// Pinned, not centered: a frame whose content outgrows the window must not shift it.
 		.area(egui::Modal::default_area(modal).anchor(egui::Align2::LEFT_TOP, egui::Vec2::ZERO))
-		.backdrop_color(Color32::from_black_alpha(236))
+		.backdrop_color(scrim)
 		.frame(egui::Frame::NONE)
 		.show(ui.ctx(), |ui| {
 			ui.set_min_size(size);
@@ -1543,10 +1569,9 @@ pub fn viewer(
 			let limit = ((drawn - shown_in.size()) * 0.5).max(egui::Vec2::ZERO);
 			pan = pan.clamp(-limit, limit);
 			let zoomed = Rect::from_center_size(shown_in.center() + pan, drawn);
-			// The opening thumbnail grows into this rect, and closing shrinks back into it.
-			crate::motion::zoom_to(ui.ctx(), ui.layer_id(), zoomed.intersect(shown_in));
 			let pannable = drawn.x > shown_in.width() + 0.5 || drawn.y > shown_in.height() + 0.5;
 			let show_hint = !pannable;
+			let image_mark = crate::motion::paint_mark(ui);
 			let quality = {
 				// Zoomed geometry must not enlarge and recenter the modal or its controls.
 				let mut image_ui = ui.new_child(egui::UiBuilder::new().max_rect(zoomed).layout(
@@ -1603,6 +1628,16 @@ pub fn viewer(
 				}
 				shown.quality
 			};
+			let image_end = crate::motion::paint_mark(ui);
+			// The opening thumbnail grows into this rect, and closing shrinks back into it,
+			// while the viewer's chrome fades cleanly in place.
+			crate::motion::zoom_subject(
+				ui.ctx(),
+				ui.layer_id(),
+				zoomed.intersect(shown_in),
+				image_mark,
+				image_end,
+			);
 			quality_pill(ui, shown_in, quality);
 			let link = attachment.media.url.as_deref().and_then(external_url);
 			let details = {

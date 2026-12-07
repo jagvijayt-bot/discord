@@ -5536,3 +5536,27 @@ spotify-island-pause = Pozastavit
 spotify-island-next-track = Další skladba
 spotify-island-status-pill-voice = Hlas · { $name }
 spotify-island-ad-playing = Přehrává se reklama
+
+# 1.1.0
+plugins-filter-built-in = Vestavěné
+plugins-filter-installed = Nainstalované
+plugins-search-placeholder = Hledat pluginy
+plugins-toolbar-import-package = Importovat balíček…
+plugins-enabled-count = Zapnuto { $enabled } z { $total }
+plugins-empty-enabled-title = Nejsou zapnuté žádné pluginy
+plugins-empty-enabled-detail = Zapněte vestavěný plugin nebo nainstalujte balíček a začněte.
+spotify-lyrics-switch = Synchronizované texty
+spotify-lyrics-privacy = Ve výchozím nastavení vypnuto. Zapnutím odešlete název skladby, interpreta, album a délku na lrclib.net.
+spotify-lyrics-position = Umístění textů
+spotify-lyrics-position-island = Na ostrově
+spotify-lyrics-position-top = V horní části okna
+spotify-lyrics-position-off = Vypnuto
+spotify-island-accent-from-artwork = Akcent z obalu
+spotify-island-accent-from-artwork-description = Používat barvy aktuálního obalu místo akcentu motivu.
+spotify-island-start-expanded = Spouštět rozbalené
+spotify-island-start-expanded-description = Při spuštění skladby otevřít celý přehrávač místo kompaktní pilulky.
+spotify-island-solid-background = Neprůhledné pozadí
+spotify-island-solid-background-description = Používat neprůhlednou kartu místo matného skla.
+spotify-island-settings-off = Zapněte Spotify Dynamic Island, chcete-li tato nastavení změnit.
+animations-calls-label = Hovory a přenosy
+animations-calls-description = Zvonění hovoru, připojování, dlaždice účastníků, panel hovoru a sdílení obrazovky.

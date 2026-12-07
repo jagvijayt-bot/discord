@@ -24,6 +24,8 @@ pub enum Fx {
 	Hover,
 	/// Conversation switches, settings pages, server switches, launch-in and theme crossfade.
 	Pages,
+	/// Voice calls, ringing, connecting, participant tiles, call bar and screen shares.
+	Calls,
 }
 
 /// Per-category switches and playback speed for the built-in Animations plugin.
@@ -35,6 +37,7 @@ pub struct Settings {
 	pub reactions: bool,
 	pub hover: bool,
 	pub pages: bool,
+	pub calls: bool,
 	/// Playback speed as a percentage of normal (`50` = 0.5x, `100` = 1.0x, `200` = 2.0x).
 	pub speed_percent: u16,
 }
@@ -48,6 +51,7 @@ impl Default for Settings {
 			reactions: true,
 			hover: true,
 			pages: true,
+			calls: true,
 			speed_percent: 100,
 		}
 	}
@@ -65,6 +69,7 @@ impl Settings {
 			Fx::Reactions => self.reactions,
 			Fx::Hover => self.hover,
 			Fx::Pages => self.pages,
+			Fx::Calls => self.calls,
 		}
 	}
 
@@ -339,9 +344,9 @@ fn springs<const N: usize>(
 	state.value
 }
 
-/// A single spring with a little overshoot, for values that should feel physical.
+/// A single damped spring for values that should feel physical and decisive.
 pub fn spring(ctx: &Context, fx: Fx, id: Id, target: f32, response: f32) -> f32 {
-	springs(ctx, fx, id, [target], [response], 0.72)[0]
+	springs(ctx, fx, id, [target], [response], 0.84)[0]
 }
 
 /// Restarts spring `id` from `value` at rest, so its next read springs back to the target.
@@ -419,7 +424,7 @@ pub fn pop(ctx: &Context, fx: Fx, id: Id, key: u64, first: Option<f32>, bump: f3
 		Some(true) => kick(ctx, fx, spring_id, bump),
 		Some(false) => {}
 	}
-	springs(ctx, fx, spring_id, [1.0], [0.34], 0.5)[0]
+	springs(ctx, fx, spring_id, [1.0], [0.24], 0.76)[0]
 }
 
 /// Impulse-driven spring pop: whenever `key` changes, springs smoothly `1.0 -> peak -> 1.0`.
@@ -618,8 +623,8 @@ pub fn launch(ctx: &Context, index: usize) -> f32 {
 	}
 	let now = ctx.input(|input| input.time);
 	let start = ctx.data_mut(|data| *data.get_temp_mut_or(Id::unique("launch-start"), now));
-	let dur = f64::from(scaled_time(ctx, Fx::Pages, 3.2));
-	let step = f64::from(duration(ctx, Fx::Pages, 0.07));
+	let dur = f64::from(scaled_time(ctx, Fx::Pages, 1.6));
+	let step = f64::from(duration(ctx, Fx::Pages, 0.035));
 	let begin = start + step * index as f64;
 	if dur <= 0.0 || now - begin >= dur {
 		return 1.0;
@@ -638,7 +643,7 @@ pub fn launch_in<R>(ui: &mut Ui, index: usize, add: impl FnOnce(&mut Ui) -> R) -
 	ui.multiply_opacity(egui::lerp(0.05..=1.0, t));
 	let result = add(ui);
 	ui.set_opacity(opacity);
-	slide(ui, mark, egui::vec2(0.0, 14.0 * (1.0 - t)));
+	slide(ui, mark, egui::vec2(0.0, 8.0 * (1.0 - t)));
 	result
 }
 
@@ -653,7 +658,13 @@ pub fn reveal<R>(
 	open: bool,
 	add: impl FnOnce(&mut Ui) -> R,
 ) -> Option<R> {
-	let t = state(ui, fx, id.with("reveal"), open, 2.0);
+	let t = state(
+		ui,
+		fx,
+		id.with("reveal"),
+		open,
+		if open { 1.4 } else { 1.0 },
+	);
 	let height_id = id.with("reveal-height");
 	let kept_id = id.with("reveal-kept");
 	if t <= 0.0 {
@@ -755,22 +766,137 @@ struct Kept {
 	top: f32,
 }
 
+/// Captures shapes painted on `ui`'s layer since `mark`, capped to keep memory bounded.
+pub fn capture_shapes(
+	ui: &Ui,
+	mark: egui::layers::ShapeIdx,
+) -> Option<std::sync::Arc<Vec<egui::epaint::ClippedShape>>> {
+	let shapes = ui.ctx().graphics(|graphics| {
+		graphics.get(ui.layer_id()).map(|list| {
+			list.all_entries()
+				.skip(mark.0)
+				.take(MAX_KEPT_SHAPES + 1)
+				.cloned()
+				.collect::<Vec<_>>()
+		})
+	})?;
+	(shapes.len() <= MAX_KEPT_SHAPES).then(|| std::sync::Arc::new(shapes))
+}
+
+/// Replays captured shapes on `ui`'s layer, transformed, faded and intersected with `clip`.
+pub fn paint_ghost_shapes(
+	ui: &Ui,
+	shapes: &[egui::epaint::ClippedShape],
+	clip: Rect,
+	transform: TSTransform,
+	opacity: f32,
+) {
+	let opacity = opacity.clamp(0.0, 1.0);
+	if opacity <= 0.01 || shapes.is_empty() {
+		return;
+	}
+	ui.ctx().graphics_mut(|graphics| {
+		let list = graphics.entry(ui.layer_id());
+		for clipped in shapes {
+			let mut clipped = clipped.clone();
+			fade_shape(&mut clipped.shape, opacity);
+			clipped.clip_rect = transform.mul_rect(clipped.clip_rect).intersect(clip);
+			clipped.transform_after_tessellation = transform * clipped.transform_after_tessellation;
+			let idx = list.add(clipped.clip_rect, egui::Shape::Noop);
+			list.mutate_shape(idx, |slot| *slot = clipped);
+		}
+	});
+}
+
+#[derive(Clone, Copy)]
+struct ZoomSubject {
+	target: Rect,
+	start: usize,
+	end: usize,
+}
+
+#[derive(Clone, Copy)]
+struct ZoomSnapshot {
+	origin: Rect,
+	target: Rect,
+	start: usize,
+	end: usize,
+}
+
+/// Tags `layer` with the [`Fx`] category that controls its layer entrance and exit ghost.
+pub fn set_layer_fx(ctx: &Context, layer: LayerId, fx: Fx) {
+	ctx.data_mut(|data| data.insert_temp(Id::unique("layer-fx").with(layer), fx));
+}
+
+/// Marks `layer` as handling its own entrance (e.g. via [`crate::ui_fx::pop_in`]), so
+/// [`Layers`] skips double-scaling on enter while still painting its exit ghost.
+pub fn suppress_layer_entrance(ctx: &Context, layer: LayerId) {
+	ctx.data_mut(|data| data.insert_temp(Id::unique("layer-custom-enter").with(layer), true));
+}
+
 /// Remembers the rect a click opened something from (a thumbnail), so the layer it opens can
 /// grow out of it and shrink back into it.
 pub fn zoom_from(ctx: &Context, rect: Rect) {
-	if !on(ctx, Fx::Popups) {
+	zoom_from_fx(ctx, Fx::Popups, rect);
+}
+
+/// Like [`zoom_from`], gated on category `fx` (e.g. [`Fx::Calls`] for fullscreen streams).
+pub fn zoom_from_fx(ctx: &Context, fx: Fx, rect: Rect) {
+	if !on(ctx, fx) || !rect.is_finite() || !rect.is_positive() {
 		return;
 	}
 	let now = ctx.input(|input| input.time);
-	ctx.data_mut(|data| data.insert_temp(Id::unique("zoom-origin"), (rect, now)));
+	ctx.data_mut(|data| data.insert_temp(Id::unique("zoom-origin"), (rect, now, fx)));
 }
 
 /// Where an open layer shows its subject this frame; paired with [`zoom_from`].
 pub fn zoom_to(ctx: &Context, layer: LayerId, rect: Rect) {
-	if !on(ctx, Fx::Popups) {
+	zoom_subject_fx(
+		ctx,
+		Fx::Popups,
+		layer,
+		rect,
+		egui::layers::ShapeIdx(0),
+		egui::layers::ShapeIdx(usize::MAX),
+	);
+}
+
+/// Like [`zoom_to`], restricting the zoom transform to shapes painted in `start..end` so
+/// surrounding chrome (top bar, close button, filmstrip) fades cleanly in place instead of
+/// flying out of the thumbnail.
+pub fn zoom_subject(
+	ctx: &Context,
+	layer: LayerId,
+	rect: Rect,
+	start: egui::layers::ShapeIdx,
+	end: egui::layers::ShapeIdx,
+) {
+	zoom_subject_fx(ctx, Fx::Popups, layer, rect, start, end);
+}
+
+/// Like [`zoom_subject`], gated on category `fx` (e.g. [`Fx::Calls`] for fullscreen streams).
+pub fn zoom_subject_fx(
+	ctx: &Context,
+	fx: Fx,
+	layer: LayerId,
+	rect: Rect,
+	start: egui::layers::ShapeIdx,
+	end: egui::layers::ShapeIdx,
+) {
+	set_layer_fx(ctx, layer, fx);
+	if !on(ctx, fx) || !rect.is_finite() || !rect.is_positive() {
 		return;
 	}
-	ctx.data_mut(|data| data.insert_temp(Id::unique("zoom-target").with(layer), rect));
+	ctx.data_mut(|data| {
+		data.insert_temp(
+			Id::unique("zoom-target").with(layer),
+			ZoomSubject {
+				target: rect,
+				start: start.0,
+				end: end.0,
+			},
+		);
+	});
 }
 
 /// Paints a checkmark drawn on to `progress` (0..=1) of its stroke.
@@ -821,8 +947,8 @@ pub fn spring_rect(ctx: &Context, fx: Fx, id: Id, target: Rect) -> Rect {
 		fx,
 		id,
 		[target.left(), target.top(), target.right(), target.bottom()],
-		[0.36; 4],
-		0.82,
+		[0.24; 4],
+		0.86,
 	);
 	Rect::from_min_max(egui::pos2(left, top), egui::pos2(right, bottom))
 }
@@ -906,8 +1032,10 @@ pub(crate) struct Layers {
 	last: HashMap<LayerId, Snapshot>,
 	ghosts: Vec<Ghost>,
 	serial: u64,
-	/// Where a zooming layer (the media viewer) came from, for as long as it stays open.
+	/// Where a zooming layer (the media viewer or fullscreen stream) came from while open.
 	origins: HashMap<LayerId, Rect>,
+	/// Which `Fx` category governs each open layer (defaults to `Fx::Popups`).
+	layer_fx: HashMap<LayerId, Fx>,
 	/// Submenus: +1 opens to the right of its parent menu, -1 to the left, 0 not a submenu.
 	sides: HashMap<LayerId, f32>,
 	/// Keyboard focus: the widget and rect it was last seen on, when Tab was last pressed,
@@ -927,12 +1055,13 @@ struct Snapshot {
 	/// Shapes before this index (egui::Modal's backdrop) fade but never scale.
 	backdrop: usize,
 	bounds: Rect,
-	/// (Origin, target) for a layer that zooms out of the rect it was opened from.
-	zoom: Option<(Rect, Rect)>,
+	/// Shared-element zoom origin, target and subject shape range.
+	zoom: Option<ZoomSnapshot>,
 }
 
 struct Ghost {
 	order: Order,
+	fx: Fx,
 	snapshot: Snapshot,
 	start: f64,
 	serial: u64,
@@ -945,8 +1074,8 @@ const MAX_GHOST_SHAPES: usize = 6_000;
 /// (Starting scale, entrance length in `animation_time` units) for an animated order.
 fn entrance(order: Order) -> Option<(f32, f32)> {
 	match order {
-		Order::Foreground | Order::Middle => Some((0.94, 2.4)),
-		Order::Tooltip => Some((0.96, 1.3)),
+		Order::Foreground | Order::Middle => Some((0.96, 1.5)),
+		Order::Tooltip => Some((0.97, 1.0)),
 		_ => None,
 	}
 }
@@ -978,13 +1107,15 @@ fn snapshot(
 	})
 }
 
-/// Maps `target` onto the rect `p` of the way from `origin` to it (uniform scale by width).
+/// Maps `target` onto the rect `p` of the way from `origin` to it (uniform fit scale).
 fn zoom_transform(origin: Rect, target: Rect, p: f32) -> TSTransform {
 	let current = Rect::from_min_max(
 		origin.min.lerp(target.min, p),
 		origin.max.lerp(target.max, p),
 	);
-	let scale = (current.width() / target.width().max(1.0)).max(0.01);
+	let sx = current.width() / target.width().max(1.0);
+	let sy = current.height() / target.height().max(1.0);
+	let scale = sx.min(sy).max(0.01);
 	TSTransform::new(
 		current.center().to_vec2() - target.center().to_vec2() * scale,
 		scale,
@@ -1010,97 +1141,134 @@ impl egui::Plugin for Layers {
 		let now = ctx.input(|input| input.time);
 		let screen = ctx.content_rect();
 		let mut animating = self.focus_ring(&ctx, now);
-		let popups_base = scaled_time(&ctx, Fx::Popups, 1.0);
 		let pages_base = scaled_time(&ctx, Fx::Pages, 1.0);
 		let mut dialog = false;
-		if popups_base <= 0.0 {
-			self.origins.clear();
-			self.sides.clear();
-			self.opened.clear();
-			self.last.clear();
-			self.ghosts.clear();
-			if pages_base > 0.0 {
-				let layers: Vec<LayerId> = ctx.memory(|memory| {
-					memory
-						.layer_ids()
-						.filter(|layer| entrance(layer.order).is_some())
-						.collect()
-				});
-				dialog = ctx.graphics(|graphics| {
-					layers.into_iter().any(|layer| {
-						snapshot(graphics, layer, screen).is_some_and(|snap| snap.backdrop > 0)
-					})
-				});
-			}
-		} else {
-			let layers: Vec<LayerId> = ctx.memory(|memory| {
-				memory
-					.layer_ids()
-					.filter(|layer| entrance(layer.order).is_some())
-					.collect()
+		let layers: Vec<LayerId> = ctx.memory(|memory| {
+			memory
+				.layer_ids()
+				.filter(|layer| entrance(layer.order).is_some())
+				.collect()
+		});
+		let mut present = HashSet::new();
+		for layer in layers {
+			let (fx, custom_enter, target) = ctx.data_mut(|data| {
+				let fx_key = Id::unique("layer-fx").with(layer);
+				let fx = data.get_temp::<Fx>(fx_key).unwrap_or(Fx::Popups);
+				data.remove::<Fx>(fx_key);
+				let enter_key = Id::unique("layer-custom-enter").with(layer);
+				let custom_enter = data.get_temp::<bool>(enter_key).unwrap_or(false);
+				data.remove::<bool>(enter_key);
+				let target_key = Id::unique("zoom-target").with(layer);
+				let target = data.get_temp::<ZoomSubject>(target_key);
+				data.remove::<ZoomSubject>(target_key);
+				(fx, custom_enter, target)
 			});
-			let mut present = HashSet::new();
-			for layer in layers {
-				let Some(mut snapshot) = ctx.graphics(|graphics| snapshot(graphics, layer, screen))
-				else {
-					continue;
-				};
-				present.insert(layer);
-				dialog |= snapshot.backdrop > 0;
-				let start = *self.opened.entry(layer).or_insert(now);
-				let target = ctx.data_mut(|data| {
-					let key = Id::unique("zoom-target").with(layer);
-					let target = data.get_temp::<Rect>(key);
-					data.remove::<Rect>(key);
-					target
-				});
-				if start == now
-					&& target.is_some()
-					&& let Some((origin, at)) = ctx.data_mut(|data| {
-						let key = Id::unique("zoom-origin");
-						let origin = data.get_temp::<(Rect, f64)>(key);
-						data.remove::<(Rect, f64)>(key);
-						origin
-					})
-					&& now - at < 0.6
-				{
-					self.origins.insert(layer, origin);
+			let base = scaled_time(&ctx, fx, 1.0);
+			if base <= 0.0 {
+				self.opened.remove(&layer);
+				self.origins.remove(&layer);
+				self.sides.remove(&layer);
+				self.last.remove(&layer);
+				self.layer_fx.remove(&layer);
+				if pages_base > 0.0 {
+					dialog |= ctx.graphics(|graphics| {
+						snapshot(graphics, layer, screen).is_some_and(|snap| snap.backdrop > 0)
+					});
 				}
-				snapshot.zoom = self.origins.get(&layer).copied().zip(target);
-				// A menu that opens flush against the side of one already open is its submenu,
-				// so it slides out of that edge instead of dropping down.
-				let bounds = snapshot.bounds;
-				let last = &self.last;
-				let side = *self.sides.entry(layer).or_insert_with(|| {
-					if start != now {
-						return 0.0;
+				continue;
+			}
+			let Some(mut snapshot) = ctx.graphics(|graphics| snapshot(graphics, layer, screen))
+			else {
+				continue;
+			};
+			present.insert(layer);
+			self.layer_fx.insert(layer, fx);
+			dialog |= snapshot.backdrop > 0;
+			let start = *self.opened.entry(layer).or_insert(now);
+			if start == now
+				&& target.is_some()
+				&& let Some((origin, at, origin_fx)) = ctx.data_mut(|data| {
+					let key = Id::unique("zoom-origin");
+					let origin = data.get_temp::<(Rect, f64, Fx)>(key);
+					data.remove::<(Rect, f64, Fx)>(key);
+					origin
+				})
+				&& origin_fx == fx
+				&& now - at < 0.6
+			{
+				self.origins.insert(layer, origin);
+			}
+			let total_shapes = snapshot.shapes.len();
+			snapshot.zoom = self
+				.origins
+				.get(&layer)
+				.copied()
+				.zip(target)
+				.map(|(origin, subj)| {
+					let range_start = subj.start.max(snapshot.backdrop).min(total_shapes);
+					let range_end = subj.end.max(range_start).min(total_shapes);
+					ZoomSnapshot {
+						origin,
+						target: subj.target,
+						start: range_start,
+						end: range_end,
 					}
-					last.iter()
-						.filter(|(other, _)| **other != layer && other.order == layer.order)
-						.map(|(_, parent)| parent.bounds)
-						.filter(|parent| parent.y_range().intersects(bounds.y_range()))
-						.find_map(|parent| {
-							if (bounds.left() - parent.right()).abs() < 12.0 {
-								Some(1.0)
-							} else if (parent.left() - bounds.right()).abs() < 12.0 {
-								Some(-1.0)
-							} else {
-								None
-							}
-						})
-						.unwrap_or(0.0)
 				});
+			// A menu that opens flush against the side of one already open is its submenu,
+			// so it slides out of that edge instead of dropping down.
+			let bounds = snapshot.bounds;
+			let last = &self.last;
+			let side = *self.sides.entry(layer).or_insert_with(|| {
+				if start != now {
+					return 0.0;
+				}
+				last.iter()
+					.filter(|(other, _)| **other != layer && other.order == layer.order)
+					.map(|(_, parent)| parent.bounds)
+					.filter(|parent| parent.y_range().intersects(bounds.y_range()))
+					.find_map(|parent| {
+						if (bounds.left() - parent.right()).abs() < 12.0 {
+							Some(1.0)
+						} else if (parent.left() - bounds.right()).abs() < 12.0 {
+							Some(-1.0)
+						} else {
+							None
+						}
+					})
+					.unwrap_or(0.0)
+			});
+			if !custom_enter {
 				let (from, length) = entrance(layer.order).unwrap_or((1.0, 1.0));
-				let length = if snapshot.zoom.is_some() { 2.6 } else { length };
-				let t = ((now - start) as f32 / (popups_base * length)).clamp(0.0, 1.0);
+				let length = if snapshot.zoom.is_some() { 1.6 } else { length };
+				let t = ((now - start) as f32 / (base * length)).clamp(0.0, 1.0);
 				if t < 1.0 {
 					animating = true;
 					let eased = expo_out(t);
-					let scale = egui::lerp(from..=1.0, eased);
-					let rise = if snapshot.backdrop > 0 { 12.0 } else { -6.0 } * (1.0 - eased);
-					let transform = match snapshot.zoom {
-						Some((origin, target)) => zoom_transform(origin, target, eased),
-						None if side != 0.0 => {
+					if let Some(zoom) = snapshot.zoom {
+						let transform = zoom_transform(zoom.origin, zoom.target, eased);
+						let chrome_alpha = expo_out(((t - 0.12) / 0.88).clamp(0.0, 1.0));
+						ctx.graphics_mut(|graphics| {
+							let list = graphics.entry(layer);
+							let end = list.next_idx();
+							let z_start = zoom.start.min(end.0);
+							let z_end = zoom.end.min(end.0);
+							if z_start < z_end {
+								list.transform_after_rounding_range(
+									egui::layers::ShapeIdx(z_start),
+									egui::layers::ShapeIdx(z_end),
+									transform,
+								);
+							}
+							for index in (snapshot.backdrop..z_start).chain(z_end..end.0) {
+								list.mutate_shape(egui::layers::ShapeIdx(index), |slot| {
+									fade_shape(&mut slot.shape, chrome_alpha);
+								});
+							}
+						});
+					} else {
+						let scale = egui::lerp(from..=1.0, eased);
+						let rise = if snapshot.backdrop > 0 { 8.0 } else { -4.0 } * (1.0 - eased);
+						let transform = if side != 0.0 {
 							let edge = if side > 0.0 {
 								bounds.left_center()
 							} else {
@@ -1108,66 +1276,110 @@ impl egui::Plugin for Layers {
 							};
 							TSTransform::new(
 								edge.to_vec2() * (1.0 - scale)
-									+ egui::vec2(-10.0 * side * (1.0 - eased), 0.0),
+									+ egui::vec2(-8.0 * side * (1.0 - eased), 0.0),
 								scale,
 							)
-						}
-						None => TSTransform::new(
-							anchor(&snapshot).to_vec2() * (1.0 - scale) + egui::vec2(0.0, rise),
-							scale,
-						),
-					};
-					ctx.graphics_mut(|graphics| {
-						let list = graphics.entry(layer);
-						let end = list.next_idx();
-						let first = egui::layers::ShapeIdx(snapshot.backdrop);
-						list.transform_after_rounding_range(first, end, transform);
-					});
-				}
-				if snapshot.shapes.len() <= MAX_GHOST_SHAPES {
-					self.last.insert(layer, snapshot);
-				} else {
-					self.last.remove(&layer);
-				}
-			}
-			let gone: Vec<LayerId> = self
-				.opened
-				.keys()
-				.filter(|layer| !present.contains(layer))
-				.copied()
-				.collect();
-			for layer in gone {
-				self.opened.remove(&layer);
-				self.origins.remove(&layer);
-				self.sides.remove(&layer);
-				if let Some(snapshot) = self.last.remove(&layer) {
-					self.serial += 1;
-					self.ghosts.push(Ghost {
-						order: layer.order,
-						snapshot,
-						start: now,
-						serial: self.serial,
-					});
-				}
-			}
-			// Exits are quicker than entrances.
-			let exit = f64::from(popups_base * 1.2);
-			self.ghosts.retain(|ghost| now - ghost.start < exit);
-			for ghost in &self.ghosts {
-				animating = true;
-				let t = expo_out(((now - ghost.start) / exit) as f32);
-				let scale = 1.0 - 0.04 * t;
-				// A zoomed layer shrinks back into the rect it came from.
-				let transform = match ghost.snapshot.zoom {
-					Some((origin, target)) => zoom_transform(origin, target, 1.0 - t),
-					None => {
-						TSTransform::new(anchor(&ghost.snapshot).to_vec2() * (1.0 - scale), scale)
+						} else {
+							TSTransform::new(
+								anchor(&snapshot).to_vec2() * (1.0 - scale) + egui::vec2(0.0, rise),
+								scale,
+							)
+						};
+						ctx.graphics_mut(|graphics| {
+							let list = graphics.entry(layer);
+							let end = list.next_idx();
+							let first = egui::layers::ShapeIdx(snapshot.backdrop);
+							list.transform_after_rounding_range(first, end, transform);
+						});
 					}
-				};
-				// Not in the area order, so egui paints it after the live layers of its order.
-				let layer = LayerId::new(ghost.order, Id::unique(("melon-ghost", ghost.serial)));
-				ctx.graphics_mut(|graphics| {
-					let list = graphics.entry(layer);
+				}
+			}
+			if snapshot.shapes.len() <= MAX_GHOST_SHAPES {
+				self.last.insert(layer, snapshot);
+			} else {
+				self.last.remove(&layer);
+			}
+		}
+		let gone: Vec<LayerId> = self
+			.opened
+			.keys()
+			.filter(|layer| !present.contains(layer))
+			.copied()
+			.collect();
+		for layer in gone {
+			self.opened.remove(&layer);
+			self.origins.remove(&layer);
+			self.sides.remove(&layer);
+			let fx = self.layer_fx.remove(&layer).unwrap_or(Fx::Popups);
+			if scaled_time(&ctx, fx, 1.0) > 0.0
+				&& let Some(snapshot) = self.last.remove(&layer)
+			{
+				self.serial += 1;
+				self.ghosts.push(Ghost {
+					order: layer.order,
+					fx,
+					snapshot,
+					start: now,
+					serial: self.serial,
+				});
+			} else {
+				self.last.remove(&layer);
+			}
+		}
+		// Exits are quicker than entrances.
+		self.ghosts.retain(|ghost| {
+			let base = scaled_time(&ctx, ghost.fx, 1.0);
+			let exit = f64::from(
+				base * if ghost.snapshot.zoom.is_some() {
+					1.1
+				} else {
+					0.9
+				},
+			);
+			exit > 0.0 && now - ghost.start < exit
+		});
+		for ghost in &self.ghosts {
+			animating = true;
+			let base = scaled_time(&ctx, ghost.fx, 1.0);
+			let exit = f64::from(
+				base * if ghost.snapshot.zoom.is_some() {
+					1.1
+				} else {
+					0.9
+				},
+			);
+			let raw = ((now - ghost.start) / exit).clamp(0.0, 1.0) as f32;
+			let t = expo_out(raw);
+			// Not in the area order, so egui paints it after the live layers of its order.
+			let layer = LayerId::new(ghost.order, Id::unique(("melon-ghost", ghost.serial)));
+			ctx.graphics_mut(|graphics| {
+				let list = graphics.entry(layer);
+				if let Some(zoom) = ghost.snapshot.zoom {
+					let transform = zoom_transform(zoom.origin, zoom.target, 1.0 - t);
+					let backdrop_alpha = (1.0 - t).clamp(0.0, 1.0);
+					let subject_alpha = (1.0 - raw * raw).clamp(0.0, 1.0);
+					let chrome_alpha = (1.0 - t * 2.0).clamp(0.0, 1.0);
+					for (index, clipped) in ghost.snapshot.shapes.iter().enumerate() {
+						let mut clipped = clipped.clone();
+						if index < ghost.snapshot.backdrop {
+							fade_shape(&mut clipped.shape, backdrop_alpha);
+						} else if (zoom.start..zoom.end).contains(&index) {
+							fade_shape(&mut clipped.shape, subject_alpha);
+							clipped.clip_rect = transform.mul_rect(clipped.clip_rect);
+							clipped.transform_after_tessellation =
+								transform * clipped.transform_after_tessellation;
+						} else if chrome_alpha > 0.01 {
+							fade_shape(&mut clipped.shape, chrome_alpha);
+						} else {
+							continue;
+						}
+						let idx = list.add(clipped.clip_rect, egui::Shape::Noop);
+						list.mutate_shape(idx, |slot| *slot = clipped);
+					}
+				} else {
+					let scale = 1.0 - 0.03 * t;
+					let transform =
+						TSTransform::new(anchor(&ghost.snapshot).to_vec2() * (1.0 - scale), scale);
 					for (index, clipped) in ghost.snapshot.shapes.iter().enumerate() {
 						let mut clipped = clipped.clone();
 						fade_shape(&mut clipped.shape, 1.0 - t);
@@ -1179,8 +1391,8 @@ impl egui::Plugin for Layers {
 						let idx = list.add(clipped.clip_rect, egui::Shape::Noop);
 						list.mutate_shape(idx, |slot| *slot = clipped);
 					}
-				});
-			}
+				}
+			});
 		}
 		if pages_base <= 0.0 {
 			self.frame = None;
@@ -1246,7 +1458,7 @@ impl Layers {
 		let Some((shapes, start)) = &self.crossfade else {
 			return false;
 		};
-		let t = ((now - start) as f32 / (base * 2.4)).clamp(0.0, 1.0);
+		let t = ((now - start) as f32 / (base * 1.4)).clamp(0.0, 1.0);
 		if t >= 1.0 {
 			self.crossfade = None;
 			return false;
@@ -1292,9 +1504,9 @@ impl Layers {
 		let Some((from, start)) = self.focus_glide else {
 			return false;
 		};
-		let move_dur = f64::from(duration(ctx, Fx::Highlights, 0.24));
-		let hold_dur = f64::from(duration(ctx, Fx::Highlights, 0.35));
-		let fade_dur = f64::from(duration(ctx, Fx::Highlights, 0.30));
+		let move_dur = f64::from(duration(ctx, Fx::Highlights, 0.18));
+		let hold_dur = f64::from(duration(ctx, Fx::Highlights, 0.12));
+		let fade_dur = f64::from(duration(ctx, Fx::Highlights, 0.16));
 		let age = now - start;
 		if move_dur <= 0.0 || age > move_dur + hold_dur + fade_dur {
 			self.focus_glide = None;
@@ -1932,7 +2144,7 @@ fn paint_overlay(ctx: &Context, now: f64) -> bool {
 								center: to.center(),
 								radius: to.height().max(22.0) * 0.56,
 								color: flight.spec.burst_color,
-								duration: 0.44,
+								duration: 0.28,
 							},
 							start: now,
 						});
@@ -1983,7 +2195,7 @@ fn paint_overlay(ctx: &Context, now: f64) -> bool {
 		});
 
 		exit_pills.retain(|pill| {
-			let dur = duration_of(pill.spec.fx, 0.18);
+			let dur = duration_of(pill.spec.fx, 0.14);
 			if dur <= 0.0 {
 				return false;
 			}
@@ -2138,13 +2350,16 @@ mod tests {
 			true,
 			Settings {
 				reactions: false,
+				calls: false,
 				speed_percent: 200,
 				..Default::default()
 			},
 		);
 		assert!(!on(&ctx, Fx::Reactions));
+		assert!(!on(&ctx, Fx::Calls));
 		assert!(on(&ctx, Fx::Popups));
 		assert_eq!(duration(&ctx, Fx::Reactions, 0.4), 0.0);
+		assert_eq!(duration(&ctx, Fx::Calls, 0.4), 0.0);
 		assert!((duration(&ctx, Fx::Popups, 0.4) - 0.2).abs() < 1e-5);
 
 		// Master plugin switch off disables every category.

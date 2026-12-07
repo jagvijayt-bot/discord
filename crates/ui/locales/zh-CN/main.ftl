@@ -5517,3 +5517,27 @@ spotify-island-pause = 暂停
 spotify-island-next-track = 下一首
 spotify-island-status-pill-voice = 语音 · { $name }
 spotify-island-ad-playing = 正在播放广告
+
+# 1.1.0
+plugins-filter-built-in = 内置
+plugins-filter-installed = 已安装
+plugins-search-placeholder = 搜索插件
+plugins-toolbar-import-package = 导入包…
+plugins-enabled-count = 已启用 { $enabled } / { $total }
+plugins-empty-enabled-title = 未启用任何插件
+plugins-empty-enabled-detail = 开启内置插件或安装包以开始使用。
+spotify-lyrics-switch = 同步歌词
+spotify-lyrics-privacy = 默认关闭。开启后会将曲目名称、艺人、专辑和时长发送至 lrclib.net。
+spotify-lyrics-position = 歌词位置
+spotify-lyrics-position-island = Dynamic Island 内
+spotify-lyrics-position-top = 窗口顶部
+spotify-lyrics-position-off = 关闭
+spotify-island-accent-from-artwork = 从专辑封面取强调色
+spotify-island-accent-from-artwork-description = 使用当前封面的颜色，而不是主题的强调色。
+spotify-island-start-expanded = 启动时展开
+spotify-island-start-expanded-description = 曲目开始时打开完整播放器，而不是紧凑胶囊。
+spotify-island-solid-background = 不透明背景
+spotify-island-solid-background-description = 使用不透明卡片，而不是磨砂玻璃。
+spotify-island-settings-off = 开启 Spotify Dynamic Island 才能更改这些设置。
+animations-calls-label = 通话与直播
+animations-calls-description = 来电响铃、连接、参与者画面、通话栏和屏幕共享。

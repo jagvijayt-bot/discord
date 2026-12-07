@@ -47,6 +47,36 @@ pub enum StatusHint {
 	UpdateBusy(String),
 }
 
+/// Where the island's accent colour comes from.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum AccentSource {
+	/// The most vivid colour in the current album art.
+	#[default]
+	AlbumArt,
+	/// The active app theme's accent (`design::palette`).
+	Theme,
+}
+
+/// How the island paints its capsule.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum BackgroundStyle {
+	/// Frosted glass when Liquid Glass is on, otherwise a near-opaque card.
+	#[default]
+	Glass,
+	/// An opaque themed card.
+	Solid,
+}
+
+/// Device-local style choices for the Spotify Dynamic Island. Defaults match the island's
+/// original look: album-art accent, compact start and glass.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Settings {
+	pub accent_source: AccentSource,
+	/// Open the expanded player when a track starts instead of the compact pill.
+	pub start_expanded: bool,
+	pub background: BackgroundStyle,
+}
+
 /// Snapshot of the currently playing (or paused) media track.
 #[derive(Clone)]
 pub struct SpotifyTrack {
@@ -139,6 +169,59 @@ struct DemoTrackSpec {
 	colors: [Color32; 3],
 }
 
+/// The previous track kept for the crossfade whenever the track changes.
+struct TrackTransition {
+	from: SpotifyTrack,
+	cover: Option<TextureHandle>,
+	accent: Color32,
+	start: f64,
+}
+
+/// The previous track's art and text, resolved for peer painting during a track change.
+struct TransitionPaint {
+	from: SpotifyTrack,
+	cover: Option<egui::TextureId>,
+	accent: Color32,
+	eased: f32,
+}
+
+/// Paint-only fade and slide applied to the album art and metadata.
+#[derive(Clone, Copy)]
+struct TrackReveal {
+	alpha: f32,
+	offset: f32,
+}
+
+impl Default for TrackReveal {
+	fn default() -> Self {
+		Self {
+			alpha: 1.0,
+			offset: 0.0,
+		}
+	}
+}
+
+impl TrackReveal {
+	fn new(eased: f32, offset: f32) -> Self {
+		Self {
+			alpha: eased,
+			offset,
+		}
+	}
+}
+
+/// Last painted morph values, so a target change after an idle gap re-seeds the springs
+/// from where the capsule already is instead of snapping to the new size.
+#[derive(Clone, Copy)]
+struct MorphState {
+	w: f32,
+	h: f32,
+	expand: f32,
+	target_w: f32,
+	target_h: f32,
+	target_expand: f32,
+}
+
 const DEMO_TRACKS: [DemoTrackSpec; 3] = [
 	DemoTrackSpec {
 		title: "Midnight City",
@@ -203,6 +286,12 @@ pub struct SpotifyState {
 	drag_progress: f32,
 	seek_hold: Option<(f32, f64)>,
 	last_track_key: String,
+	/// Style choices from Settings > Plugins > Spotify Dynamic Island.
+	pub settings: Settings,
+	/// The previous track and artwork, kept for the track-change crossfade.
+	transition: Option<TrackTransition>,
+	/// Last frame's track, so a change can crossfade from it.
+	last_shown_track: Option<SpotifyTrack>,
 }
 
 impl Default for SpotifyState {
@@ -225,6 +314,9 @@ impl Default for SpotifyState {
 			drag_progress: 0.0,
 			seek_hold: None,
 			last_track_key: String::new(),
+			settings: Settings::default(),
+			transition: None,
+			last_shown_track: None,
 		}
 	}
 }
@@ -241,6 +333,8 @@ impl SpotifyState {
 			self.pinned = false;
 			self.dragging_seek = false;
 			self.seek_hold = None;
+			self.transition = None;
+			self.last_shown_track = None;
 		}
 		self.track = track;
 	}
@@ -253,6 +347,8 @@ impl SpotifyState {
 		self.dragging_seek = false;
 		self.seek_hold = None;
 		self.pending_command = None;
+		self.transition = None;
+		self.last_shown_track = None;
 	}
 
 	/// Takes the latest user media command emitted by the Dynamic Island controls.
@@ -414,6 +510,8 @@ impl SpotifyState {
 		let Some(track) = active_track else {
 			self.pinned = false;
 			self.dragging_seek = false;
+			self.transition = None;
+			self.last_shown_track = None;
 			if let Some(hint) = status_hint {
 				self.show_status_pill(ctx, uses_native_title_bar, &hint);
 			}
@@ -421,13 +519,43 @@ impl SpotifyState {
 		};
 
 		let now = ctx.input(|i| i.time);
+		let palette = design::palette_for(ctx);
 		let track_key = track.track_key();
 		if track_key != self.last_track_key {
+			// Keep the outgoing track for the crossfade before the new cover replaces the cache.
+			let previous = self.last_shown_track.clone();
+			let previous_cover = self
+				.cover_cache
+				.as_ref()
+				.map(|(_, handle, _)| handle.clone());
+			let previous_accent = self.smoothed_accent.unwrap_or_else(|| {
+				self.cover_cache
+					.as_ref()
+					.map_or(SPOTIFY_GREEN, |(_, _, accent)| *accent)
+			});
+			let animate = motion::on(ctx, motion::Fx::Pages) && !self.last_track_key.is_empty();
+			self.transition = if animate {
+				previous.map(|from| TrackTransition {
+					from,
+					cover: previous_cover,
+					accent: previous_accent,
+					start: now,
+				})
+			} else {
+				None
+			};
 			self.last_track_key = track_key;
 			self.seek_hold = None;
+			if self.settings.start_expanded {
+				self.pinned = true;
+			}
 		}
 
-		let (cover_tex, raw_accent) = self.ensure_cover_texture(ctx, &track);
+		let (cover_tex, artwork_accent) = self.ensure_cover_texture(ctx, &track);
+		let raw_accent = match self.settings.accent_source {
+			AccentSource::AlbumArt => artwork_accent,
+			AccentSource::Theme => palette.accent,
+		};
 		let accent = match self.smoothed_accent {
 			Some(prev) if motion::on(ctx, motion::Fx::Pages) => {
 				let next = design::mix(prev, raw_accent, 0.14);
@@ -453,7 +581,7 @@ impl SpotifyState {
 				.layout_no_wrap(
 					compact_label.0.clone(),
 					font_compact_title.clone(),
-					Color32::WHITE,
+					palette.text_strong,
 				)
 				.size()
 				.x;
@@ -464,7 +592,7 @@ impl SpotifyState {
 					.layout_no_wrap(
 						format!(" · {}", compact_label.1),
 						font_compact_artist.clone(),
-						Color32::WHITE,
+						palette.text_strong,
 					)
 					.size()
 					.x
@@ -509,8 +637,9 @@ impl SpotifyState {
 		}
 
 		let target_w = if want_expanded { expanded_w } else { compact_w };
+		let lyrics_h = crate::spotify_lyrics::island_extra_height(ctx);
 		let target_h = if want_expanded {
-			EXPANDED_HEIGHT
+			EXPANDED_HEIGHT + lyrics_h
 		} else {
 			COMPACT_HEIGHT
 		};
@@ -519,10 +648,33 @@ impl SpotifyState {
 		// Entrance pop when first appearing; the id remembers a gap so a later track re-pops.
 		let appear = motion::appear(ctx, motion::Fx::Popups, id.with("appear"), 1.6);
 
+		// `motion::spring` re-seeds itself when it has not been read for a while, which is
+		// exactly what an idle island does. Prime each spring with the value last painted so
+		// hovering a paused island after an idle second still expands instead of snapping.
+		let morph_id = id.with("morph-state");
+		if let Some(previous) = ctx.data(|data| data.get_temp::<MorphState>(morph_id))
+			&& (previous.target_w != target_w
+				|| previous.target_h != target_h
+				|| previous.target_expand != target_expand)
+		{
+			let _ = motion::spring(ctx, motion::Fx::Popups, id.with("w"), previous.w, 0.27);
+			let _ = motion::spring(ctx, motion::Fx::Popups, id.with("h"), previous.h, 0.27);
+			let _ = motion::spring(
+				ctx,
+				motion::Fx::Popups,
+				id.with("expand"),
+				previous.expand * 100.0,
+				0.25,
+			);
+			// The primed springs do not move on this frame, so ask for the frame that starts
+			// the morph even when the island is otherwise idle.
+			ctx.request_repaint();
+		}
+
 		let cur_w = motion::spring(ctx, motion::Fx::Popups, id.with("w"), target_w, 0.27)
 			.clamp(120.0, expanded_w + 24.0);
 		let cur_h = motion::spring(ctx, motion::Fx::Popups, id.with("h"), target_h, 0.27)
-			.clamp(COMPACT_HEIGHT * 0.85, EXPANDED_HEIGHT + 14.0);
+			.clamp(COMPACT_HEIGHT * 0.85, EXPANDED_HEIGHT + lyrics_h + 14.0);
 		let expand_t = (motion::spring(
 			ctx,
 			motion::Fx::Popups,
@@ -531,6 +683,19 @@ impl SpotifyState {
 			0.25,
 		) / 100.0)
 			.clamp(0.0, 1.0);
+		ctx.data_mut(|data| {
+			data.insert_temp(
+				morph_id,
+				MorphState {
+					w: cur_w,
+					h: cur_h,
+					expand: expand_t,
+					target_w,
+					target_h,
+					target_expand,
+				},
+			);
+		});
 
 		let center_x = screen.center().x;
 		let drop_offset = (1.0 - appear) * -10.0;
@@ -546,6 +711,33 @@ impl SpotifyState {
 		let corner_radius = morph_corner_radius(cur_h, expand_t);
 		let mut emitted: Option<SpotifyCommand> = None;
 
+		// Resolve the outgoing track for the crossfade without holding a borrow on `self`
+		// while `paint_expanded_contents` needs it mutably inside the area closure.
+		let transition_paint = self.transition.as_ref().and_then(|transition| {
+			let duration = f64::from(motion::duration(ctx, motion::Fx::Pages, 0.36));
+			if duration <= 0.0 {
+				return None;
+			}
+			let t = ((now - transition.start) / duration).clamp(0.0, 1.0) as f32;
+			(t < 1.0).then(|| TransitionPaint {
+				from: transition.from.clone(),
+				cover: transition.cover.as_ref().map(TextureHandle::id),
+				accent: transition.accent,
+				eased: motion::expo_out(t),
+			})
+		});
+		let incoming_reveal = transition_paint
+			.as_ref()
+			.map_or_else(TrackReveal::default, |transition| {
+				TrackReveal::new(transition.eased, 10.0 * (1.0 - transition.eased))
+			});
+		let outgoing_reveal = transition_paint
+			.as_ref()
+			.map_or_else(TrackReveal::default, |transition| {
+				TrackReveal::new(1.0 - transition.eased, -10.0 * transition.eased)
+			});
+		let solid = self.settings.background == BackgroundStyle::Solid;
+
 		let area_resp = egui::Area::new(id)
 			.order(Order::Foreground)
 			.fixed_pos(island_rect.min)
@@ -559,7 +751,7 @@ impl SpotifyState {
 				let (rect, bg_resp) = ui.allocate_exact_size(island_rect.size(), Sense::click());
 				let painter = ui.painter();
 
-				// 1. Capsule surface: obsidian frosted glass or crisp obsidian dark card.
+				// 1. Capsule surface: the active theme's card, frosted or solid.
 				paint_island_shell(
 					painter,
 					rect,
@@ -567,6 +759,8 @@ impl SpotifyState {
 					accent,
 					expand_t,
 					ui.visuals().dark_mode,
+					palette,
+					solid,
 				);
 
 				// Clip inner content cleanly to the morphing capsule bounds.
@@ -590,6 +784,21 @@ impl SpotifyState {
 				// 3. Compact pill content (fades out cleanly during first 42% of morph).
 				let compact_alpha = (1.0 - expand_t * 2.4).clamp(0.0, 1.0);
 				if compact_alpha > 0.01 {
+					if let Some(transition) = transition_paint.as_ref().filter(|_| expand_t < 0.35)
+					{
+						paint_track_ghost(
+							ctx,
+							&clipped,
+							rect,
+							&transition.from,
+							transition.cover,
+							transition.accent,
+							compact_alpha,
+							palette,
+							outgoing_reveal,
+							false,
+						);
+					}
 					paint_compact_contents(
 						ctx,
 						&clipped,
@@ -599,12 +808,29 @@ impl SpotifyState {
 						accent,
 						compact_alpha,
 						now,
+						palette,
+						incoming_reveal,
 					);
 				}
 
 				// 4. Expanded card content (fades & settles in cleanly over 35..100% of morph).
 				let expanded_alpha = ((expand_t - 0.34) / 0.66).clamp(0.0, 1.0);
 				if expanded_alpha > 0.01 && !track.is_ad {
+					if let Some(transition) = transition_paint.as_ref().filter(|_| expand_t >= 0.35)
+					{
+						paint_track_ghost(
+							ctx,
+							&clipped,
+							rect,
+							&transition.from,
+							transition.cover,
+							transition.accent,
+							expanded_alpha,
+							palette,
+							outgoing_reveal,
+							true,
+						);
+					}
 					if let Some(cmd) = self.paint_expanded_contents(
 						ui,
 						&clipped,
@@ -615,6 +841,8 @@ impl SpotifyState {
 						expanded_alpha,
 						now,
 						now_instant,
+						palette,
+						incoming_reveal,
 					) {
 						emitted = Some(cmd);
 					}
@@ -633,6 +861,18 @@ impl SpotifyState {
 			});
 
 		let _ = area_resp;
+		self.last_shown_track = Some(track.clone());
+		let transition_finished = self.transition.as_ref().is_some_and(|transition| {
+			let duration = f64::from(motion::duration(ctx, motion::Fx::Pages, 0.36));
+			duration <= 0.0 || now - transition.start >= duration
+		});
+		if transition_finished {
+			self.transition = None;
+		}
+		if transition_paint.is_some() {
+			// A paused island still has to finish the track crossfade on its own repaints.
+			ctx.request_repaint();
+		}
 		if let Some(cmd) = emitted {
 			self.emit_command(cmd, now_instant);
 			ctx.request_repaint();
@@ -660,9 +900,12 @@ impl SpotifyState {
 		alpha: f32,
 		now: f64,
 		now_instant: Instant,
+		palette: design::Palette,
+		reveal: TrackReveal,
 	) -> Option<SpotifyCommand> {
 		let ctx = ui.ctx();
 		let mut cmd: Option<SpotifyCommand> = None;
+		let content_alpha = alpha * reveal.alpha;
 		let slide_y = if motion::on(ctx, motion::Fx::Popups) {
 			(1.0 - alpha) * 6.0
 		} else {
@@ -672,10 +915,22 @@ impl SpotifyState {
 		// --- Top Row: 56x56 Album Art + Title / Artist / Album + Equalizer / Pin ---
 		let cover_size = 56.0;
 		let cover_rect = Rect::from_min_size(
-			pos2(rect.left() + 12.0, rect.top() + 10.0 + slide_y),
+			pos2(
+				rect.left() + 12.0 + reveal.offset,
+				rect.top() + 10.0 + slide_y,
+			),
 			Vec2::splat(cover_size),
 		);
-		paint_album_art(clipped, cover_rect, 11.0, cover_tex, accent, alpha, true);
+		paint_album_art(
+			clipped,
+			cover_rect,
+			11.0,
+			cover_tex,
+			accent,
+			content_alpha,
+			true,
+			palette,
+		);
 
 		// Top-right mini equalizer or pin indicator button.
 		let pin_rect = Rect::from_min_size(
@@ -692,7 +947,9 @@ impl SpotifyState {
 			clipped.rect_filled(
 				pin_rect,
 				7.0,
-				Color32::from_white_alpha(if pin_hovered { 30 } else { 18 }).gamma_multiply(alpha),
+				palette
+					.hover
+					.gamma_multiply(alpha * if pin_hovered { 1.0 } else { 0.6 }),
 			);
 		}
 		if self.pinned && pin_hovered {
@@ -700,7 +957,7 @@ impl SpotifyState {
 				clipped,
 				icons::Icon::Close,
 				pin_rect.shrink(5.0),
-				Color32::from_rgb(235, 238, 245).gamma_multiply(alpha),
+				palette.text.gamma_multiply(alpha),
 			);
 		} else if track.playing {
 			paint_equalizer(ctx, clipped, pin_rect.center(), accent, alpha, now, true);
@@ -739,13 +996,13 @@ impl SpotifyState {
 			clipped,
 			&track.title,
 			title_font,
-			Color32::from_rgb(246, 248, 252).gamma_multiply(alpha),
+			palette.text_strong.gamma_multiply(content_alpha),
 			text_w,
 		);
 		clipped.galley(
 			pos2(text_left, cover_rect.top() + 2.0),
 			title_galley,
-			Color32::WHITE,
+			palette.text_strong,
 		);
 
 		let artist_text = if track.artist.trim().is_empty() {
@@ -757,13 +1014,13 @@ impl SpotifyState {
 			clipped,
 			artist_text,
 			artist_font,
-			Color32::from_rgb(184, 192, 206).gamma_multiply(alpha),
+			palette.text.gamma_multiply(content_alpha),
 			text_w,
 		);
 		clipped.galley(
 			pos2(text_left, cover_rect.top() + 21.0),
 			artist_galley,
-			Color32::WHITE,
+			palette.text,
 		);
 
 		if !track.album.trim().is_empty() {
@@ -771,20 +1028,20 @@ impl SpotifyState {
 				clipped,
 				track.album.trim(),
 				album_font,
-				Color32::from_rgb(130, 140, 156).gamma_multiply(alpha),
+				palette.muted.gamma_multiply(content_alpha),
 				text_w,
 			);
 			clipped.galley(
 				pos2(text_left, cover_rect.top() + 38.0),
 				album_galley,
-				Color32::WHITE,
+				palette.muted,
 			);
 		}
 
 		// --- Middle Row: Interactive Seekable Progress Bar ---
 		let seek_y = rect.top() + 76.0 + slide_y * 0.6;
 		let time_font = FontId::monospace(10.0);
-		let time_color = Color32::from_rgb(154, 163, 178).gamma_multiply(alpha);
+		let time_color = palette.muted.gamma_multiply(alpha);
 
 		let bar_left = rect.left() + 46.0;
 		let bar_right = rect.right() - 46.0;
@@ -835,16 +1092,44 @@ impl SpotifyState {
 			self.seek_hold = None;
 		}
 
-		let shown_progress = if self.dragging_seek {
+		let target_progress = if self.dragging_seek {
 			self.drag_progress
 		} else if let Some((held, _)) = self.seek_hold {
 			held
 		} else {
 			track.progress(now_instant)
 		};
+		// Spring the bar to its new value so a seek glides instead of jumping; the time
+		// readout below stays on the exact target. A new track starts a fresh spring.
+		let progress_id = Id::unique("spotify-island-progress")
+			.with(track.title.as_str())
+			.with(track.artist.as_str());
+		let progress_state_id = progress_id.with("shown");
+		let shown_progress = if self.dragging_seek {
+			target_progress
+		} else {
+			// Prime a spring that was idle before this seek, exactly as the capsule morph
+			// does, so a paused island still glides instead of snapping.
+			if let Some((shown, at)) =
+				ctx.data(|data| data.get_temp::<(f32, f64)>(progress_state_id))
+				&& now - at > 0.25
+			{
+				let _ = motion::spring(ctx, motion::Fx::Highlights, progress_id, shown, 0.22);
+				ctx.request_repaint();
+			}
+			motion::spring(
+				ctx,
+				motion::Fx::Highlights,
+				progress_id,
+				target_progress,
+				0.22,
+			)
+			.clamp(0.0, 1.0)
+		};
+		ctx.data_mut(|data| data.insert_temp(progress_state_id, (shown_progress, now)));
 
 		let shown_ms = if self.dragging_seek || self.seek_hold.is_some() {
-			(shown_progress as f64 * track.duration_ms as f64).round() as u64
+			(target_progress as f64 * track.duration_ms as f64).round() as u64
 		} else {
 			track.interpolated_position_ms(now_instant)
 		};
@@ -871,13 +1156,13 @@ impl SpotifyState {
 		);
 
 		// Seek bar track, fill, and hover thumb.
-		let seek_hover_k = motion::spring(
-			ctx,
+		let seek_hover_k = motion::state(
+			ui,
 			motion::Fx::Hover,
 			Id::unique("spotify-island-seek-hover"),
-			if seek_hovered { 100.0 } else { 0.0 },
+			seek_hovered,
 			0.18,
-		) / 100.0;
+		);
 		let track_h = 3.0 + 2.0 * seek_hover_k.clamp(0.0, 1.0);
 		let track_rect = Rect::from_min_max(
 			pos2(bar_left, seek_y - track_h * 0.5),
@@ -886,7 +1171,7 @@ impl SpotifyState {
 		clipped.rect_filled(
 			track_rect,
 			track_h * 0.5,
-			Color32::from_white_alpha(34).gamma_multiply(alpha),
+			palette.border.gamma_multiply(alpha),
 		);
 		let fill_w =
 			(bar_w * shown_progress).max(if shown_progress > 0.001 { track_h } else { 0.0 });
@@ -898,7 +1183,7 @@ impl SpotifyState {
 			let fill_color = if self.dragging_seek || seek_hovered {
 				accent
 			} else {
-				Color32::from_rgb(236, 240, 248)
+				palette.text_strong
 			};
 			clipped.rect_filled(fill_rect, track_h * 0.5, fill_color.gamma_multiply(alpha));
 		}
@@ -911,7 +1196,7 @@ impl SpotifyState {
 				r + 2.5,
 				accent.gamma_multiply(0.28 * seek_hover_k * alpha),
 			);
-			clipped.circle_filled(thumb_center, r, Color32::WHITE.gamma_multiply(alpha));
+			clipped.circle_filled(thumb_center, r, palette.text_strong.gamma_multiply(alpha));
 		}
 
 		// --- Bottom Row: Tactile Spring-Animated Transport Controls ---
@@ -927,13 +1212,14 @@ impl SpotifyState {
 			prev_rect,
 			alpha,
 			&crate::i18n::translate("spotify-island-previous-track"),
+			palette,
 			|p, r, s, a| {
 				paint_skip_icon(
 					p,
 					r.center(),
 					10.0 * s,
 					false,
-					Color32::from_rgb(232, 236, 244).gamma_multiply(a),
+					palette.text.gamma_multiply(a),
 				)
 			},
 		) && prev_clicked
@@ -943,14 +1229,13 @@ impl SpotifyState {
 
 		// Prominent Play / Pause pill button with smooth morph.
 		let play_rect = Rect::from_center_size(pos2(center_x, ctrl_y), vec2(44.0, 24.0));
-		let play_morph = (motion::spring(
-			ctx,
+		let play_morph = motion::state(
+			ui,
 			motion::Fx::Hover,
 			Id::unique("spotify-island-play-morph"),
-			if track.playing { 100.0 } else { 0.0 },
+			track.playing,
 			0.20,
-		) / 100.0)
-			.clamp(0.0, 1.0);
+		);
 		let play_resp = if alpha > 0.55 {
 			Some(ui.interact(play_rect, Id::unique("spotify-island-play"), Sense::click()))
 		} else {
@@ -963,21 +1248,16 @@ impl SpotifyState {
 		if play_hovered {
 			ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
 		}
-		let play_hover_k = (motion::spring(
-			ctx,
+		let play_hover_k = motion::state(
+			ui,
 			motion::Fx::Hover,
 			Id::unique("spotify-island-play-hover"),
-			if play_hovered { 100.0 } else { 0.0 },
+			play_hovered,
 			0.18,
-		) / 100.0)
-			.clamp(0.0, 1.0);
+		);
 		let play_scale = (1.0 + 0.05 * play_hover_k) * (1.0 - 0.08 * play_press);
 		let scaled_play = Rect::from_center_size(play_rect.center(), play_rect.size() * play_scale);
-		let pill_fill = design::mix(
-			Color32::from_rgb(245, 247, 250),
-			accent,
-			0.25 + 0.35 * play_hover_k,
-		);
+		let pill_fill = design::mix(palette.text_strong, accent, 0.25 + 0.35 * play_hover_k);
 		if play_hover_k > 0.02 {
 			clipped.rect_filled(
 				scaled_play.expand(2.5),
@@ -995,7 +1275,7 @@ impl SpotifyState {
 			scaled_play.center(),
 			10.5 * play_scale,
 			play_morph,
-			Color32::from_rgb(14, 16, 20).gamma_multiply(alpha),
+			design::ink_on_fill(pill_fill).gamma_multiply(alpha),
 		);
 		if let Some(resp) = play_resp {
 			let resp = resp.on_hover_text(crate::i18n::translate(if track.playing {
@@ -1017,18 +1297,36 @@ impl SpotifyState {
 			next_rect,
 			alpha,
 			&crate::i18n::translate("spotify-island-next-track"),
+			palette,
 			|p, r, s, a| {
 				paint_skip_icon(
 					p,
 					r.center(),
 					10.0 * s,
 					true,
-					Color32::from_rgb(232, 236, 244).gamma_multiply(a),
+					palette.text.gamma_multiply(a),
 				)
 			},
 		) && next_clicked
 		{
 			cmd = Some(SpotifyCommand::Next);
+		}
+
+		let lyrics_h = crate::spotify_lyrics::island_extra_height(ctx);
+		if lyrics_h > 0.0 {
+			let top = rect.top() + EXPANDED_HEIGHT - 2.0;
+			let lyrics_rect = Rect::from_min_max(
+				egui::pos2(rect.left() + 12.0, top),
+				egui::pos2(rect.right() - 12.0, top + lyrics_h),
+			);
+			crate::spotify_lyrics::paint_in_island(
+				ctx,
+				clipped,
+				lyrics_rect,
+				track,
+				accent,
+				content_alpha,
+			);
 		}
 
 		cmd
@@ -1044,22 +1342,24 @@ impl SpotifyState {
 	) {
 		let screen = ctx.content_rect();
 		let top_y = if uses_native_title_bar { 8.0 } else { 5.0 };
+		let palette = design::palette_for(ctx);
+		let solid = self.settings.background == BackgroundStyle::Solid;
 		let (dot_color, text, animate_pulse) = match hint {
 			StatusHint::VoiceCall(name) => (
-				Color32::from_rgb(47, 198, 122),
+				palette.positive,
 				crate::i18n::translate_args(
 					"spotify-island-status-pill-voice",
 					&[("name", name.as_str())],
 				),
 				true,
 			),
-			StatusHint::UpdateBusy(label) => (Color32::from_rgb(96, 165, 250), label.clone(), true),
+			StatusHint::UpdateBusy(label) => (palette.link, label.clone(), true),
 		};
 
 		let font = FontId::new(11.5, design::medium_family(ctx));
 		let text_w = ctx.fonts_mut(|fonts| {
 			fonts
-				.layout_no_wrap(text.clone(), font.clone(), Color32::WHITE)
+				.layout_no_wrap(text.clone(), font.clone(), palette.text_strong)
 				.size()
 				.x
 		});
@@ -1084,9 +1384,11 @@ impl SpotifyState {
 					painter,
 					r,
 					r.height() * 0.5,
-					dot_color,
+					palette.accent,
 					0.0,
 					ui.visuals().dark_mode,
+					palette,
+					solid,
 				);
 				let dot_center = pos2(r.left() + 13.0, r.center().y);
 				if animate_pulse && motion::on(ctx, motion::Fx::Hover) {
@@ -1099,17 +1401,11 @@ impl SpotifyState {
 				}
 				painter.circle_filled(dot_center, 3.5, dot_color);
 				let avail = (r.width() - 30.0).max(24.0);
-				let galley = layout_ellipsized(
-					painter,
-					&text,
-					font,
-					Color32::from_rgb(236, 240, 247),
-					avail,
-				);
+				let galley = layout_ellipsized(painter, &text, font, palette.text_strong, avail);
 				painter.galley(
 					pos2(r.left() + 23.0, r.center().y - galley.size().y * 0.5),
 					galley,
-					Color32::WHITE,
+					palette.text_strong,
 				);
 			});
 
@@ -1171,6 +1467,18 @@ fn compact_title_text(track: &SpotifyTrack) -> (String, String) {
 	(title, artist)
 }
 
+/// Localized label for new island text. Falls back to the English copy until the catalogs
+/// carry the key, so an untranslated build still reads cleanly.
+pub(crate) fn text(key: &str, english: &str) -> String {
+	let translated = crate::i18n::translate_if_key(key);
+	if translated == key {
+		english.to_owned()
+	} else {
+		translated
+	}
+}
+
+#[allow(clippy::too_many_arguments)]
 fn paint_island_shell(
 	painter: &egui::Painter,
 	rect: Rect,
@@ -1178,20 +1486,18 @@ fn paint_island_shell(
 	accent: Color32,
 	expand_t: f32,
 	dark: bool,
+	palette: design::Palette,
+	solid: bool,
 ) {
-	let glass = design::liquid_glass();
-	let base_obsidian = if dark {
-		Color32::from_rgb(11, 13, 17)
+	// The capsule is the theme's card surface, gently tinted by the active accent.
+	let glass = !solid && design::liquid_glass();
+	let tinted = design::mix(palette.raised, accent, 0.07 + 0.05 * expand_t);
+	let fill = if solid {
+		tinted
+	} else if glass {
+		design::glass_overlay_fill(dark, tinted, 230, 236)
 	} else {
-		Color32::from_rgb(16, 18, 23)
-	};
-	let tinted = design::mix(base_obsidian, accent, 0.07 + 0.05 * expand_t);
-	let fill = if glass {
-		let [r, g, b, _] = tinted.to_srgba_unmultiplied();
-		Color32::from_rgba_unmultiplied(r, g, b, if dark { 230 } else { 236 })
-	} else {
-		let [r, g, b, _] = tinted.to_srgba_unmultiplied();
-		Color32::from_rgba_unmultiplied(r, g, b, 248)
+		design::glass_overlay_fill(dark, tinted, 248, 248)
 	};
 
 	let shadow = Shadow {
@@ -1203,13 +1509,9 @@ fn paint_island_shell(
 	painter.add(shadow.as_shape(rect, CornerRadius::same(radius.round() as u8)));
 
 	let border_color = if glass {
-		if dark {
-			Color32::from_white_alpha(44)
-		} else {
-			Color32::from_white_alpha(52)
-		}
+		design::glass_border(dark)
 	} else {
-		Color32::from_white_alpha(26)
+		palette.border
 	};
 
 	painter.rect(
@@ -1220,7 +1522,7 @@ fn paint_island_shell(
 		StrokeKind::Inside,
 	);
 
-	// Subtle top specular highlight in Liquid Glass (and delicate sheen in opaque themes).
+	// Subtle top specular highlight in Liquid Glass (and a theme hairline in solid themes).
 	if glass {
 		design::paint_specular_top_edge(painter, rect, radius, dark);
 	} else if rect.width() > radius * 2.0 + 6.0 {
@@ -1229,7 +1531,7 @@ fn paint_island_shell(
 				pos2(rect.left() + radius, rect.top() + 1.0),
 				pos2(rect.right() - radius, rect.top() + 1.0),
 			],
-			Stroke::new(1.0, Color32::from_white_alpha(20)),
+			Stroke::new(1.0, palette.border.gamma_multiply(0.7)),
 		);
 	}
 }
@@ -1244,21 +1546,33 @@ fn paint_compact_contents(
 	accent: Color32,
 	alpha: f32,
 	now: f64,
+	palette: design::Palette,
+	reveal: TrackReveal,
 ) {
+	let content_alpha = alpha * reveal.alpha;
 	let cy = rect.center().y;
 	let art_size = 20.0;
 	let art_rect = Rect::from_min_size(
-		pos2(rect.left() + 6.0, cy - art_size * 0.5),
+		pos2(rect.left() + 6.0 + reveal.offset, cy - art_size * 0.5),
 		Vec2::splat(art_size),
 	);
 	if track.playing {
 		painter.circle_filled(
 			art_rect.center(),
 			art_size * 0.62,
-			accent.gamma_multiply(0.24 * alpha),
+			accent.gamma_multiply(0.24 * content_alpha),
 		);
 	}
-	paint_album_art(painter, art_rect, 6.0, cover_tex, accent, alpha, false);
+	paint_album_art(
+		painter,
+		art_rect,
+		6.0,
+		cover_tex,
+		accent,
+		content_alpha,
+		false,
+		palette,
+	);
 
 	let eq_center = pos2(rect.right() - 14.0, cy);
 	if track.playing && !track.is_ad {
@@ -1267,7 +1581,7 @@ fn paint_compact_contents(
 		painter.circle_filled(eq_center, 3.0, accent.gamma_multiply(0.8 * alpha));
 	} else {
 		// Calm paused bars.
-		let bar_col = Color32::from_rgb(176, 184, 198).gamma_multiply(alpha);
+		let bar_col = palette.muted.gamma_multiply(alpha);
 		painter.rect_filled(
 			Rect::from_center_size(pos2(eq_center.x - 2.2, cy), vec2(2.2, 8.0)),
 			1.0,
@@ -1287,15 +1601,15 @@ fn paint_compact_contents(
 	let (title, artist) = compact_title_text(track);
 	let title_font = FontId::new(11.5, design::semibold_family(ctx));
 	let artist_font = FontId::new(11.0, egui::FontFamily::Proportional);
-	let title_color = Color32::from_rgb(244, 246, 250).gamma_multiply(alpha);
-	let artist_color = Color32::from_rgb(154, 163, 178).gamma_multiply(alpha);
+	let title_color = palette.text_strong.gamma_multiply(content_alpha);
+	let artist_color = palette.muted.gamma_multiply(content_alpha);
 
 	if artist.is_empty() {
 		let galley = layout_ellipsized(painter, &title, title_font, title_color, avail_w);
 		painter.galley(
 			pos2(text_left, cy - galley.size().y * 0.5),
 			galley,
-			Color32::WHITE,
+			palette.text_strong,
 		);
 	} else {
 		// Fit title + " · " + artist cleanly without overflow.
@@ -1303,7 +1617,7 @@ fn paint_compact_contents(
 		if full_title.size().x + 24.0 < avail_w {
 			let title_y = cy - full_title.size().y * 0.5;
 			let artist_x = text_left + full_title.size().x;
-			painter.galley(pos2(text_left, title_y), full_title, Color32::WHITE);
+			painter.galley(pos2(text_left, title_y), full_title, palette.text_strong);
 			let remaining = (text_right - artist_x).max(0.0);
 			if remaining >= 18.0 {
 				let artist_galley = layout_ellipsized(
@@ -1316,7 +1630,7 @@ fn paint_compact_contents(
 				painter.galley(
 					pos2(artist_x, cy - artist_galley.size().y * 0.5),
 					artist_galley,
-					Color32::WHITE,
+					palette.muted,
 				);
 			}
 		} else {
@@ -1324,12 +1638,124 @@ fn paint_compact_contents(
 			painter.galley(
 				pos2(text_left, cy - galley.size().y * 0.5),
 				galley,
-				Color32::WHITE,
+				palette.text_strong,
 			);
 		}
 	}
 }
 
+/// The previous track's artwork and metadata, sliding out during a track change.
+#[allow(clippy::too_many_arguments)]
+fn paint_track_ghost(
+	ctx: &egui::Context,
+	painter: &egui::Painter,
+	rect: Rect,
+	track: &SpotifyTrack,
+	cover_tex: Option<egui::TextureId>,
+	accent: Color32,
+	alpha: f32,
+	palette: design::Palette,
+	reveal: TrackReveal,
+	expanded: bool,
+) {
+	let content_alpha = alpha * reveal.alpha;
+	if content_alpha <= 0.01 {
+		return;
+	}
+	if expanded {
+		let cover = Rect::from_min_size(
+			pos2(rect.left() + 12.0 + reveal.offset, rect.top() + 10.0),
+			Vec2::splat(56.0),
+		);
+		paint_album_art(
+			painter,
+			cover,
+			11.0,
+			cover_tex,
+			accent,
+			content_alpha,
+			true,
+			palette,
+		);
+		let text_left = cover.right() + 11.0;
+		let text_right = rect.right() - 38.0;
+		let text_w = (text_right - text_left).max(40.0);
+		let title = layout_ellipsized(
+			painter,
+			&track.title,
+			FontId::new(13.5, design::semibold_family(ctx)),
+			palette.text_strong.gamma_multiply(content_alpha),
+			text_w,
+		);
+		painter.galley(
+			pos2(text_left, cover.top() + 2.0),
+			title,
+			palette.text_strong,
+		);
+		let artist_text = if track.artist.trim().is_empty() {
+			"Spotify"
+		} else {
+			track.artist.trim()
+		};
+		let artist = layout_ellipsized(
+			painter,
+			artist_text,
+			FontId::new(11.5, design::medium_family(ctx)),
+			palette.text.gamma_multiply(content_alpha),
+			text_w,
+		);
+		painter.galley(pos2(text_left, cover.top() + 21.0), artist, palette.text);
+		if !track.album.trim().is_empty() {
+			let album = layout_ellipsized(
+				painter,
+				track.album.trim(),
+				FontId::new(10.5, egui::FontFamily::Proportional),
+				palette.muted.gamma_multiply(content_alpha),
+				text_w,
+			);
+			painter.galley(pos2(text_left, cover.top() + 38.0), album, palette.muted);
+		}
+	} else {
+		let cy = rect.center().y;
+		let art = Rect::from_min_size(
+			pos2(rect.left() + 6.0 + reveal.offset, cy - 10.0),
+			Vec2::splat(20.0),
+		);
+		paint_album_art(
+			painter,
+			art,
+			6.0,
+			cover_tex,
+			accent,
+			content_alpha,
+			false,
+			palette,
+		);
+		let text_left = art.right() + 7.0;
+		let text_right = rect.right() - 24.0;
+		let avail_w = (text_right - text_left).max(20.0);
+		let (title, artist) = compact_title_text(track);
+		let text = if artist.is_empty() {
+			title
+		} else {
+			format!("{title} · {artist}")
+		};
+		let galley = layout_ellipsized(
+			painter,
+			&text,
+			FontId::new(11.5, design::semibold_family(ctx)),
+			palette.text_strong.gamma_multiply(content_alpha),
+			avail_w,
+		);
+		painter.galley(
+			pos2(text_left, cy - galley.size().y * 0.5),
+			galley,
+			palette.text_strong,
+		);
+	}
+}
+
+#[allow(clippy::too_many_arguments)]
 fn paint_album_art(
 	painter: &egui::Painter,
 	rect: Rect,
@@ -1338,6 +1764,7 @@ fn paint_album_art(
 	accent: Color32,
 	alpha: f32,
 	large: bool,
+	palette: design::Palette,
 ) {
 	if large {
 		let shadow = Shadow {
@@ -1359,11 +1786,11 @@ fn paint_album_art(
 		painter.rect_stroke(
 			rect,
 			radius,
-			Stroke::new(1.0, Color32::from_white_alpha(28).gamma_multiply(alpha)),
+			Stroke::new(1.0, palette.border.gamma_multiply(alpha)),
 			StrokeKind::Inside,
 		);
 	} else {
-		let bg = design::mix(Color32::from_rgb(20, 26, 22), accent, 0.28).gamma_multiply(alpha);
+		let bg = design::mix(palette.raised, accent, 0.28).gamma_multiply(alpha);
 		painter.rect_filled(rect, radius, bg);
 		painter.rect_stroke(
 			rect,
@@ -1414,6 +1841,7 @@ fn paint_equalizer(
 	}
 }
 
+#[allow(clippy::too_many_arguments)]
 fn paint_transport_button(
 	ui: &egui::Ui,
 	clipped: &egui::Painter,
@@ -1421,6 +1849,7 @@ fn paint_transport_button(
 	rect: Rect,
 	alpha: f32,
 	tooltip: &str,
+	palette: design::Palette,
 	draw_icon: impl FnOnce(&egui::Painter, Rect, f32, f32),
 ) -> Option<bool> {
 	let ctx = ui.ctx();
@@ -1436,20 +1865,13 @@ fn paint_transport_button(
 	if hovered {
 		ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
 	}
-	let hover_k = (motion::spring(
-		ctx,
-		motion::Fx::Hover,
-		id.with("hover"),
-		if hovered { 100.0 } else { 0.0 },
-		0.18,
-	) / 100.0)
-		.clamp(0.0, 1.0);
+	let hover_k = motion::state(ui, motion::Fx::Hover, id.with("hover"), hovered, 0.18);
 	let scale = (1.0 + 0.06 * hover_k) * (1.0 - 0.10 * press);
 	if hover_k > 0.02 {
 		clipped.rect_filled(
 			rect,
 			rect.height() * 0.5,
-			Color32::from_white_alpha(26).gamma_multiply(hover_k * alpha),
+			palette.hover.gamma_multiply(hover_k * alpha),
 		);
 	}
 	draw_icon(clipped, rect, scale, alpha);

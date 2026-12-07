@@ -627,16 +627,8 @@ impl MessagingUi {
 										self.global_keybind_status,
 									),
 									Page::Plugins => {
-										self.plugins_page(ui);
-										ui.add_space(24.0);
-										ui.label(design::semibold(ui, "Plugin packages", 16.0));
-										design::hint(
-											ui,
-											"Install reviewed plugins from the catalog, or import one from this computer.",
-										);
-										ui.add_space(10.0);
 										self.extensions.select_themes(false);
-										self.extensions.settings(ui, state);
+										self.plugins_page(ui, state);
 									}
 									Page::Themes => {
 										self.extensions.select_themes(true);

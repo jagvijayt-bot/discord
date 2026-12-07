@@ -5562,3 +5562,27 @@ spotify-island-pause = Tạm dừng
 spotify-island-next-track = Bài tiếp theo
 spotify-island-status-pill-voice = Thoại · { $name }
 spotify-island-ad-playing = Đang phát quảng cáo
+
+# 1.1.0
+plugins-filter-built-in = Tích hợp sẵn
+plugins-filter-installed = Đã cài đặt
+plugins-search-placeholder = Tìm kiếm plugin
+plugins-toolbar-import-package = Nhập gói…
+plugins-enabled-count = Đã bật { $enabled } trên { $total }
+plugins-empty-enabled-title = Chưa bật plugin nào
+plugins-empty-enabled-detail = Bật một plugin tích hợp sẵn hoặc cài đặt gói để bắt đầu.
+spotify-lyrics-switch = Lời bài hát đồng bộ
+spotify-lyrics-privacy = Tắt theo mặc định. Khi bật, tên bài hát, nghệ sĩ, album và thời lượng sẽ được gửi đến lrclib.net.
+spotify-lyrics-position = Vị trí lời bài hát
+spotify-lyrics-position-island = Trong đảo
+spotify-lyrics-position-top = Trên cùng cửa sổ
+spotify-lyrics-position-off = Tắt
+spotify-island-accent-from-artwork = Màu nhấn từ ảnh bìa
+spotify-island-accent-from-artwork-description = Dùng màu từ ảnh bìa hiện tại thay cho màu nhấn của chủ đề.
+spotify-island-start-expanded = Bắt đầu ở dạng mở rộng
+spotify-island-start-expanded-description = Mở trình phát đầy đủ khi bài hát bắt đầu thay vì dạng viên thuốc thu gọn.
+spotify-island-solid-background = Nền đặc
+spotify-island-solid-background-description = Dùng thẻ đục thay vì kính mờ.
+spotify-island-settings-off = Bật Spotify Dynamic Island để thay đổi các cài đặt này.
+animations-calls-label = Cuộc gọi và phát trực tuyến
+animations-calls-description = Chuông gọi, kết nối, ô người tham gia, thanh gọi và chia sẻ màn hình.

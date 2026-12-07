@@ -519,7 +519,7 @@ impl Editor {
 					dialog::fixed_width(ui, |ui| {
 						self.page_body(ui, state, guild, avatars, profile, commands);
 					});
-					crate::motion::slide(ui, mark, egui::vec2(0.0, 14.0 * (1.0 - arrived)));
+					crate::motion::slide(ui, mark, egui::vec2(0.0, 8.0 * (1.0 - arrived)));
 				}
 				dialog::ShellRegion::Body => {
 					dialog::settings_page(ui, ("server-settings-content", self.page as u8), |ui| {
@@ -1627,10 +1627,12 @@ fn banner_swatch(
 	let (rect, response) =
 		ui.allocate_exact_size(egui::vec2(width, SWATCH_HEIGHT), egui::Sense::click());
 	let selected = draft.banner_color == Some(color);
-	let lift = ui.ctx().animate_bool_with_time(
+	let lift = crate::motion::state(
+		ui,
+		crate::motion::Fx::Hover,
 		response.id.with("lift"),
 		response.hovered() || response.has_focus(),
-		ui.style().animation_time,
+		0.9,
 	);
 	gradient(ui, rect.shrink(2.0 * (1.0 - lift)), color, 8);
 	if selected || response.has_focus() {

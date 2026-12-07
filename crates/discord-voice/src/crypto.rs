@@ -962,7 +962,7 @@ mod tests {
 		);
 	}
 	#[test]
-	fn screen_video_extensions_are_authenticated_and_stripped_before_dave() {
+	fn video_extensions_are_authenticated_and_stripped_before_dave() {
 		fn extension(block: &[u8], wanted: u8) -> Option<Vec<u8>> {
 			let mut rest = block;
 			while let Some((&header, tail)) = rest.split_first() {
@@ -1020,8 +1020,29 @@ mod tests {
 		assert_eq!(rtp.transport_sequence, Some(0x1234));
 		assert_eq!(rtp.payload_type, 101);
 
+		// Camera video keeps the same set but declares video content type 0 instead of 1.
+		let extensions = crate::video::camera_extensions(0x1234);
+		let packet = crypto
+			.seal_extensions(&header, &extensions, &frame)
+			.unwrap();
+		assert_eq!(packet[0], 0x90);
+		assert_eq!(&packet[12..16], &[0xbe, 0xde, 0, 4]);
+		let clear = decrypt(&crypto, &packet);
+		assert_eq!(&clear[..16], &extensions);
+		assert_eq!(extension(&clear[..16], 11).as_deref(), Some(&b"100"[..]));
+		assert_eq!(extension(&clear[..16], 7), Some(vec![0]));
+		assert_eq!(extension(&clear[..16], 6), Some(vec![0, 0, 0]));
+		assert_eq!(
+			extension(&clear[..16], 5),
+			Some(0x1234u16.to_be_bytes().to_vec())
+		);
+		assert_eq!(&clear[16..], &frame[..]);
+		let rtp = crypto.open(&packet).unwrap();
+		assert_eq!(rtp.payload, frame.to_vec());
+		assert_eq!(rtp.transport_sequence, Some(0x1234));
+
 		// RTX keeps the rest of the set but drops the primary RID.
-		let extensions = crate::video::rtx_extensions(7);
+		let extensions = crate::video::rtx_extensions(1, 7);
 		assert_eq!(extensions.len(), 12);
 		let packet = crypto
 			.seal_extensions(&header, &extensions, &frame)

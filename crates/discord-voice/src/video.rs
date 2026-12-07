@@ -7,12 +7,12 @@ const RTP_HEADER: usize = 12;
 // One-byte (0xBEDE) extension preamble, authenticated but not encrypted.
 const EXTENSION_PREAMBLE: usize = 4;
 // Padded one-byte extension elements, sealed in front of the video payload.
-const SCREEN_EXTENSIONS: usize = 16;
+const VIDEO_EXTENSIONS: usize = 16;
 // XChaCha20-Poly1305 tag plus the rtpsize nonce trailer.
 const TRANSPORT_OVERHEAD: usize = 20;
 // Reserve the original sequence number added by RFC 4588 retransmission.
 const MAX_PAYLOAD: usize =
-	MTU - RTP_HEADER - EXTENSION_PREAMBLE - SCREEN_EXTENSIONS - TRANSPORT_OVERHEAD - 2;
+	MTU - RTP_HEADER - EXTENSION_PREAMBLE - VIDEO_EXTENSIONS - TRANSPORT_OVERHEAD - 2;
 pub(crate) const MAX_FRAGMENTS: usize = 2048;
 const MAX_DAVE_FRAME: usize = 2 * 1024 * 1024 + 64 * 1024;
 
@@ -98,7 +98,7 @@ impl Pacer {
 		for packet in self.packets.as_slice() {
 			let bytes = (RTP_HEADER
 				+ EXTENSION_PREAMBLE
-				+ SCREEN_EXTENSIONS
+				+ VIDEO_EXTENSIONS
 				+ packet.payload.len()
 				+ TRANSPORT_OVERHEAD) as f64;
 			if bytes > self.credit {
@@ -403,22 +403,21 @@ fn push(
 	Ok(())
 }
 
-/// Discord's documented screen-share video extensions, in RFC 8285 one-byte form:
-/// id 11 rtp-stream-id `"100"`, id 7 video-content-type 1 (screen), id 6
-/// playout-delay 0, and id 5 transport-wide sequence number. The 13 used bytes
-/// are zero-padded to four 32-bit words.
-pub(crate) fn screen_extensions(transport_sequence: u16) -> [u8; SCREEN_EXTENSIONS] {
-	let mut extensions = [0; SCREEN_EXTENSIONS];
+/// Discord's documented video extensions, in RFC 8285 one-byte form: id 11 rtp-stream-id
+/// `"100"`, id 7 video content type, id 6 playout-delay 0, and id 5 transport-wide sequence
+/// number. The 13 used bytes are zero-padded to four 32-bit words.
+fn video_extensions(content_type: u8, transport_sequence: u16) -> [u8; VIDEO_EXTENSIONS] {
+	let mut extensions = [0; VIDEO_EXTENSIONS];
 	let mut at = 0;
 	// id 11, length 3: "100".
 	extensions[at] = (11 << 4) | 2;
 	at += 1;
 	extensions[at..at + 3].copy_from_slice(b"100");
 	at += 3;
-	// id 7, length 1: video content type screen.
+	// id 7, length 1: video content type, screen or camera.
 	extensions[at] = 7 << 4;
 	at += 1;
-	extensions[at] = 1;
+	extensions[at] = content_type;
 	at += 1;
 	// id 6, length 3: playout delay 0.
 	extensions[at] = (6 << 4) | 2;
@@ -432,9 +431,19 @@ pub(crate) fn screen_extensions(transport_sequence: u16) -> [u8; SCREEN_EXTENSIO
 	extensions
 }
 
+/// Screen shares carry video content type 1.
+pub(crate) fn screen_extensions(transport_sequence: u16) -> [u8; VIDEO_EXTENSIONS] {
+	video_extensions(1, transport_sequence)
+}
+
+/// Cameras carry video content type 0 on the same documented extension set.
+pub(crate) fn camera_extensions(transport_sequence: u16) -> [u8; VIDEO_EXTENSIONS] {
+	video_extensions(0, transport_sequence)
+}
+
 /// Retransmissions carry the repaired stream without the primary RID extension.
-pub(crate) fn rtx_extensions(transport_sequence: u16) -> Vec<u8> {
-	without_rid(&screen_extensions(transport_sequence))
+pub(crate) fn rtx_extensions(content_type: u8, transport_sequence: u16) -> Vec<u8> {
+	without_rid(&video_extensions(content_type, transport_sequence))
 }
 
 fn without_rid(extensions: &[u8]) -> Vec<u8> {
@@ -547,7 +556,7 @@ mod tests {
 		assert!(packets.iter().all(|packet| {
 			packet.header.len()
 				+ EXTENSION_PREAMBLE
-				+ SCREEN_EXTENSIONS
+				+ VIDEO_EXTENSIONS
 				+ packet.payload.len()
 				+ TRANSPORT_OVERHEAD
 				<= MTU

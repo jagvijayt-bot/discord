@@ -8,11 +8,29 @@ as `-nightly.1`.
 
 ## [Unreleased]
 
-## [1.1.0] — unreleased
+## [1.1.0] — 2026-12-07
 
-Bug fixes.
+### Added
+
+- **Spotify synced lyrics.** Off until you turn it on (it sends the track title, artist, album and
+  duration to lrclib.net). Shown in the island, at the top of the window, or off.
+- **Spotify island follows your theme** and gets vibe settings: accent from album art or theme,
+  start compact or expanded, glass or solid. A track change now slides the old song out and the
+  new one in, and paused-island animations no longer snap.
+- **Animations.** Images, banners and avatars zoom out of their thumbnail and back; calls ring,
+  connect and disconnect with their own transitions; participants and screen shares scale and fade
+  in and out; going fullscreen on a stream zooms from its tile. A new **Calls & streams** switch
+  in the Animations plugin. A polish pass removes glows and rubbery bounces and shortens slow
+  animations.
+- **One Plugins page.** Built-in plugins and installed extensions share one card design and one
+  list with search and All / Built-in / Installed / Enabled filters.
 
 ### Fixed
+
+- **Closed screen shares can be reopened.** Stopping watching a stream in a DM or group call
+  marked the streamer as no longer live, so it could not be watched again.
+- **Camera video** packets carry the same RTP header extensions and sender reports as screen
+  share.
 
 - **In-app updates work.** GitHub spells the release owner `Melondevv` in download links, and
   the updater compared it letter for letter, rejecting every update with "The asset is not from

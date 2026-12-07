@@ -19,7 +19,7 @@ fn lifetime(level: design::Level) -> f64 {
 	}
 }
 /// Trailing fade, counted inside the lifetime.
-const FADE: f64 = 0.45;
+const FADE: f64 = 0.22;
 /// Entry fade and slide; a handful of frames, then the toast is a still image again.
 const APPEAR: f64 = 0.18;
 const SLIDE: f32 = 12.0;
@@ -206,7 +206,7 @@ impl Toasts {
 					ctx,
 					crate::motion::Fx::Popups,
 					egui::Id::unique(("toast-pop", toast.id)),
-					0.94,
+					0.96,
 					0.0,
 				)
 			};

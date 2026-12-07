@@ -920,8 +920,8 @@ impl MessagingUi {
 			crate::motion::Fx::Pages,
 			egui::Id::unique("channel-list-motion"),
 			egui::Id::unique(("channel-list-guild", self.guild)),
-			2.2,
-			0.25,
+			1.3,
+			0.35,
 		);
 		let switch_mark = crate::motion::paint_mark(ui);
 		let output = self
@@ -1955,7 +1955,7 @@ impl MessagingUi {
 		if folding_now {
 			ui.ctx().request_repaint();
 		}
-		crate::motion::slide(ui, switch_mark, egui::vec2(-12.0 * (1.0 - switched), 0.0));
+		crate::motion::slide(ui, switch_mark, egui::vec2(-8.0 * (1.0 - switched), 0.0));
 		self.channel_list_view = Some((output.inner_rect, output.state.unclamped_offset().y));
 		if let Some(drag) = egui::DragAndDrop::payload::<PinnedDmDrag>(ui.ctx())
 			&& drag.generation == state.generation

@@ -4133,6 +4133,7 @@ fn card_view(
 				&& let Some(data) = data
 				&& let Some(url) = data.banner_url()
 			{
+				crate::motion::zoom_from(ui.ctx(), banner_response.rect);
 				action = Some(Action::Banner(model::EmbedMedia {
 					url: Some(url),
 					width: 2048,
@@ -4179,6 +4180,7 @@ fn card_view(
 			if response.clicked() && !pointer_on_presence && !image_avatar {
 				expand = true;
 			} else if response.clicked() && !pointer_on_presence {
+				crate::motion::zoom_from(ui.ctx(), avatar_rect);
 				const AVATAR_VIEW_EDGE: u32 = 2048;
 				let mut url = data.map_or(user, |data| &data.user).avatar_url();
 				if let Some(data) = data
@@ -5340,10 +5342,12 @@ fn paint_collectibles(
 			.ctx()
 			.pointer_hover_pos()
 			.is_some_and(|pointer| card.contains(pointer) && ui.clip_rect().contains(pointer));
-		let fade = ui.ctx().animate_bool_with_time(
+		let fade = crate::motion::state(
+			ui,
+			crate::motion::Fx::Hover,
 			egui::Id::unique(("profile-effect-hover", kind)),
 			hovered,
-			0.2,
+			1.1,
 		);
 		avatars.paint_effect(
 			ui,

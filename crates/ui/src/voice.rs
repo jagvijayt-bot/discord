@@ -101,24 +101,46 @@ impl MessagingUi {
 		let id = egui::Id::unique("voice-fullscreen");
 		let mut exit =
 			ctx.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
+		let scrim = crate::ui_fx::scrim(
+			ctx,
+			crate::motion::Fx::Calls,
+			id.with("scrim"),
+			egui::Color32::BLACK,
+		);
 		let overlay = egui::Modal::new(id)
 			.area(
 				egui::Modal::default_area(id)
 					.anchor(egui::Align2::LEFT_TOP, egui::Vec2::ZERO)
 					.fade_in(false),
 			)
-			.backdrop_color(egui::Color32::BLACK)
+			.backdrop_color(scrim)
 			.frame(egui::Frame::NONE)
 			.show(ctx, |ui| {
 				ui.set_min_size(screen.size());
 				let rect = egui::Rect::from_min_size(screen.min, screen.size());
-				ui.painter().rect_filled(rect, 0, STAGE_FILL);
-				match focus {
+				let stream_mark = crate::motion::paint_mark(ui);
+				let content = match focus {
 					StageFocus::LocalScreen => self.screen_tile(ui, rect, false),
 					StageFocus::Stream(user) => {
-						self.stream_tile(ui, state, rect, channel, user, true)
+						self.stream_tile(ui, state, rect, channel, user, false)
 					}
 					StageFocus::Participant(_) => unreachable!("validated screen share"),
+				};
+				let stream_end = crate::motion::paint_mark(ui);
+				crate::motion::zoom_subject_fx(
+					ui.ctx(),
+					crate::motion::Fx::Calls,
+					ui.layer_id(),
+					content,
+					stream_mark,
+					stream_end,
+				);
+				let chrome = chrome_reveal(ui, rect, "voice-fullscreen-chrome");
+				let chrome_mark = crate::motion::paint_mark(ui);
+				let prev_opacity = ui.opacity();
+				ui.multiply_opacity(chrome);
+				if let StageFocus::Stream(user) = focus {
+					self.stream_overlay_controls(ui, content, user);
 				}
 				let button = ui.put(
 					egui::Rect::from_min_size(
@@ -145,6 +167,8 @@ impl MessagingUi {
 				exit |= button
 					.on_hover_text(crate::i18n::translate("voice-stream-exit-fullscreen-esc"))
 					.clicked();
+				ui.set_opacity(prev_opacity);
+				crate::motion::slide(ui, chrome_mark, egui::vec2(0.0, -4.0 * (1.0 - chrome)));
 			});
 		// "Stop watching" inside the fullscreen tile applies now, not after leaving fullscreen.
 		self.apply_watch_request(state);
@@ -745,13 +769,13 @@ impl MessagingUi {
 				// Someone joining slides in from the channel's edge and fades up.
 				let joined = crate::motion::appear(
 					ui.ctx(),
-					crate::motion::Fx::Pages,
+					crate::motion::Fx::Calls,
 					egui::Id::unique(("voice-joined", entry.channel, entry.participant.user)),
-					2.4,
+					1.3,
 				);
 				let joined_mark = crate::motion::paint_mark(ui);
 				if joined < 1.0 {
-					ui.multiply_opacity(egui::lerp(0.2..=1.0, joined));
+					ui.multiply_opacity(egui::lerp(0.15..=1.0, joined));
 				}
 				let own = state
 					.user
@@ -900,7 +924,7 @@ impl MessagingUi {
 				if let Some(user) = user {
 					self.profile.person_click(ui, &row, None, user);
 				}
-				crate::motion::slide(ui, joined_mark, egui::vec2(-14.0 * (1.0 - joined), 0.0));
+				crate::motion::slide(ui, joined_mark, egui::vec2(-8.0 * (1.0 - joined), 0.0));
 			},
 		);
 	}
@@ -1345,14 +1369,50 @@ impl MessagingUi {
 		let mut bar_ui = ui.new_child(egui::UiBuilder::new().max_rect(bar).layout(
 			egui::Layout::centered_and_justified(egui::Direction::LeftToRight),
 		));
+		let bar_ghost_id = egui::Id::unique(("voice-channel-bar-ghost", channel));
 		if connected {
-			bar_ui.set_opacity(reveal);
+			let enter = crate::motion::appear(
+				ui.ctx(),
+				crate::motion::Fx::Calls,
+				egui::Id::unique(("voice-channel-bar-enter", channel)),
+				1.3,
+			);
+			let bar_mark = crate::motion::paint_mark(&bar_ui);
+			bar_ui.set_opacity(reveal * enter);
 			self.call_controls(&mut bar_ui, state, channel, commands);
+			let slide_y = 12.0 * (1.0 - enter) + 6.0 * (1.0 - reveal);
+			crate::motion::slide(&bar_ui, bar_mark, egui::vec2(0.0, slide_y));
+			if !cfg!(test) && crate::motion::on(ui.ctx(), crate::motion::Fx::Calls) {
+				let frame = ui.ctx().cumulative_frame_nr();
+				if let Some(shapes) = crate::motion::capture_shapes(&bar_ui, bar_mark) {
+					ui.ctx().data_mut(|data| {
+						data.insert_temp(bar_ghost_id, CallBarExit::Active { frame, shapes });
+					});
+				}
+			}
 		} else {
+			if !cfg!(test) && crate::motion::on(ui.ctx(), crate::motion::Fx::Calls) {
+				paint_call_bar_exit(&bar_ui, bar_ghost_id, bar);
+			}
+			let join_enter = crate::motion::appear(
+				ui.ctx(),
+				crate::motion::Fx::Calls,
+				egui::Id::unique(("voice-channel-join-enter", channel)),
+				1.1,
+			);
+			let join_mark = crate::motion::paint_mark(&bar_ui);
+			if join_enter < 1.0 {
+				bar_ui.multiply_opacity(join_enter);
+			}
 			bar_ui.horizontal_centered(|ui| {
 				ui.add_space((ui.available_width() - 160.0).max(0.0) * 0.5);
 				self.call_button(ui, state, channel, commands);
 			});
+			crate::motion::slide(
+				&bar_ui,
+				join_mark,
+				egui::vec2(0.0, 6.0 * (1.0 - join_enter)),
+			);
 		}
 	}
 
@@ -1420,7 +1480,11 @@ impl MessagingUi {
 		dm: bool,
 	) {
 		let tiles = self.stage_tiles(state, channel, entries);
+		let area = ui.available_rect_before_wrap();
 		if tiles.is_empty() {
+			if !cfg!(test) && crate::motion::on(ui.ctx(), crate::motion::Fx::Calls) {
+				paint_stage_tile_ghosts(ui, channel, area, std::collections::HashMap::new());
+			}
 			return;
 		}
 		// Focus survives only while that tile still shows video; Escape restores the grid.
@@ -1441,10 +1505,12 @@ impl MessagingUi {
 				|| self.tile_has_video(state, channel, tile)
 		});
 		let frameless = dm && !video && !state.is_group_dm(channel);
-		let area = ui.available_rect_before_wrap();
 		if area.width() < 40.0 || area.height() < 40.0 {
 			return;
 		}
+		let capture_ghosts = !cfg!(test) && crate::motion::on(ui.ctx(), crate::motion::Fx::Calls);
+		let mut current_tiles: std::collections::HashMap<(u8, u64), StageTileKeep> =
+			std::collections::HashMap::new();
 		let mut toggle = None;
 		if let Some(focus) = focus {
 			let index = tiles
@@ -1478,7 +1544,16 @@ impl MessagingUi {
 					area.height() - strip - if strip > 0.0 { TILE_GAP } else { 0.0 },
 				),
 			);
-			toggle = self.tile(ui, state, channel, &tiles[index], main, false, true);
+			toggle = self.tile(
+				ui,
+				state,
+				channel,
+				&tiles[index],
+				main,
+				false,
+				true,
+				capture_ghosts.then_some(&mut current_tiles),
+			);
 			if strip > 0.0 {
 				// Narrow stages show as many square-or-wider tiles as fit, never clipped ones.
 				let fits = ((area.width() + TILE_GAP) / (strip + TILE_GAP)).floor() as usize;
@@ -1492,7 +1567,16 @@ impl MessagingUi {
 				for tile in strip_tiles.take(shown) {
 					let rect = egui::Rect::from_min_size(egui::pos2(x, top), size);
 					x += size.x + TILE_GAP;
-					if let Some(focus) = self.tile(ui, state, channel, tile, rect, false, false) {
+					if let Some(focus) = self.tile(
+						ui,
+						state,
+						channel,
+						tile,
+						rect,
+						false,
+						false,
+						capture_ghosts.then_some(&mut current_tiles),
+					) {
 						toggle = Some(focus);
 					}
 				}
@@ -1521,12 +1605,23 @@ impl MessagingUi {
 				for tile in &tiles[first..first + in_row] {
 					let rect = egui::Rect::from_min_size(egui::pos2(x, y), size);
 					x += size.x + TILE_GAP;
-					if let Some(focus) = self.tile(ui, state, channel, tile, rect, frameless, false)
-					{
+					if let Some(focus) = self.tile(
+						ui,
+						state,
+						channel,
+						tile,
+						rect,
+						frameless,
+						false,
+						capture_ghosts.then_some(&mut current_tiles),
+					) {
 						toggle = Some(focus);
 					}
 				}
 			}
+		}
+		if capture_ghosts {
+			paint_stage_tile_ghosts(ui, channel, area, current_tiles);
 		}
 		if let Some(focus) = toggle {
 			self.voice_focus = (self.voice_focus != Some(focus)).then_some(focus);
@@ -1568,7 +1663,7 @@ impl MessagingUi {
 	}
 
 	/// One stage tile, gliding to its slot when the grid reflows (someone joins, leaves or is
-	/// focused) and growing in when new. Paint only: clicks use the final slot.
+	/// focused) and scaling/fading in when new. Paint only: clicks use the final slot.
 	#[allow(clippy::too_many_arguments)] // Placement and framing flags of one tile.
 	fn tile(
 		&mut self,
@@ -1579,18 +1674,42 @@ impl MessagingUi {
 		rect: egui::Rect,
 		frameless: bool,
 		focused: bool,
+		keeps: Option<&mut std::collections::HashMap<(u8, u64), StageTileKeep>>,
 	) -> Option<StageFocus> {
-		let id = egui::Id::unique(("voice-tile-motion", channel, tile.key()));
-		let shown = crate::motion::spring_rect(ui.ctx(), crate::motion::Fx::Highlights, id, rect);
+		let key = tile.key();
+		let id = egui::Id::unique(("voice-tile-motion", channel, key));
+		let shown = crate::motion::spring_rect(ui.ctx(), crate::motion::Fx::Calls, id, rect);
 		let grown =
-			crate::motion::appear(ui.ctx(), crate::motion::Fx::Pages, id.with("grown"), 2.6);
+			crate::motion::appear(ui.ctx(), crate::motion::Fx::Calls, id.with("grown"), 1.4);
+		if focused {
+			ui.ctx().data_mut(|data| {
+				data.insert_temp(egui::Id::unique(("voice-tile-rect", key)), rect);
+			});
+		}
 		let mark = crate::motion::paint_mark(ui);
+		let prev_opacity = ui.opacity();
+		if grown < 1.0 {
+			ui.multiply_opacity(grown);
+		}
 		let focus = self.tile_at(ui, state, channel, tile, rect, frameless, focused);
+		ui.set_opacity(prev_opacity);
 		let shown = egui::Rect::from_center_size(
-			shown.center(),
-			shown.size() * egui::lerp(0.86..=1.0, grown),
+			shown.center() + egui::vec2(0.0, 6.0 * (1.0 - grown)),
+			shown.size() * egui::lerp(0.94..=1.0, grown),
 		);
 		crate::motion::place_since(ui, mark, rect, shown);
+		if let Some(keeps) = keeps
+			&& keeps.len() < 24
+			&& let Some(shapes) = crate::motion::capture_shapes(ui, mark)
+		{
+			keeps.insert(
+				key,
+				StageTileKeep {
+					rect: shown,
+					shapes,
+				},
+			);
+		}
 		focus
 	}
 
@@ -1746,10 +1865,10 @@ impl MessagingUi {
 		None
 	}
 
-	fn screen_tile(&self, ui: &mut egui::Ui, rect: egui::Rect, compact: bool) {
+	fn screen_tile(&self, ui: &mut egui::Ui, rect: egui::Rect, compact: bool) -> egui::Rect {
 		if self.screen.preview_paused {
 			Self::paint_paused_preview(ui, rect);
-			return;
+			return rect;
 		}
 		let content = self
 			.screen
@@ -1757,10 +1876,21 @@ impl MessagingUi {
 			.as_ref()
 			.map(|texture| {
 				let content = fit_rect(rect, texture.resolution_vec2());
+				let appeared = crate::motion::appear(
+					ui.ctx(),
+					crate::motion::Fx::Calls,
+					egui::Id::unique("voice-local-screen-video"),
+					1.2,
+				);
+				let prev = ui.opacity();
+				if appeared < 1.0 {
+					ui.multiply_opacity(appeared);
+				}
 				ui.put(
 					content,
 					egui::Image::from_texture((texture.id(), content.size())).corner_radius(8),
 				);
+				ui.set_opacity(prev);
 				content
 			})
 			.unwrap_or(rect);
@@ -1773,6 +1903,7 @@ impl MessagingUi {
 				self.badge_opacity(),
 			);
 		}
+		content
 	}
 
 	fn paint_paused_preview(ui: &egui::Ui, rect: egui::Rect) {
@@ -1819,7 +1950,7 @@ impl MessagingUi {
 		channel: Id,
 		streamer: Id,
 		overlay: bool,
-	) {
+	) -> egui::Rect {
 		let name = participant_user(state, channel, streamer).map_or_else(
 			|| crate::i18n::translate("voice-stream-participant"),
 			|user| user.name.clone(),
@@ -1831,10 +1962,21 @@ impl MessagingUi {
 		let content = match stream.and_then(|stream| stream.texture.as_ref()) {
 			Some(texture) => {
 				let content = fit_rect(rect, texture.size);
+				let appeared = crate::motion::appear(
+					ui.ctx(),
+					crate::motion::Fx::Calls,
+					egui::Id::unique(("voice-stream-video", channel, streamer)),
+					1.2,
+				);
+				let prev = ui.opacity();
+				if appeared < 1.0 {
+					ui.multiply_opacity(appeared);
+				}
 				ui.put(
 					content,
 					egui::Image::from_texture((texture.id, content.size())).corner_radius(8),
 				);
+				ui.set_opacity(prev);
 				content
 			}
 			None => {
@@ -1880,6 +2022,7 @@ impl MessagingUi {
 		if overlay {
 			self.stream_overlay_controls(ui, content, streamer);
 		}
+		content
 	}
 
 	/// Bottom-right actions over a fullscreen share: stream audio and Stop watching.
@@ -2182,11 +2325,22 @@ impl MessagingUi {
 			egui::Vec2::splat(avatar_size),
 		);
 		let mut avatar_ui = ui.new_child(egui::UiBuilder::new().max_rect(avatar_rect));
+		let answered = crate::motion::state(
+			ui,
+			crate::motion::Fx::Calls,
+			egui::Id::unique((
+				"voice-ringing-answered",
+				entry.channel,
+				entry.participant.user,
+			)),
+			!ringing,
+			1.2,
+		);
 		if video.is_some() {
 			avatar_ui.set_opacity(0.0);
-		} else if ringing {
-			// Only a ringing recipient keeps a faded seat before joining.
-			avatar_ui.set_opacity(0.45);
+		} else if answered < 1.0 {
+			// A ringing recipient keeps a faded seat and brightens cleanly when answering.
+			avatar_ui.set_opacity(egui::lerp(0.48..=1.0, answered));
 		}
 		if ringing && video.is_none() {
 			ringing_pulse(ui, avatar_rect);
@@ -4050,6 +4204,18 @@ impl MessagingUi {
 		if screen_focused && side_shown {
 			let fullscreen = fullscreen_control(&mut view, STAGE_TEXT);
 			if fullscreen.clicked() {
+				if let Some(focus) = self.voice_focus {
+					let key = match focus {
+						StageFocus::LocalScreen => (0u8, 0u64),
+						StageFocus::Stream(user) => (1u8, user.0),
+						StageFocus::Participant(user) => (2u8, user.0),
+					};
+					if let Some(origin) = view.ctx().data(|data| {
+						data.get_temp::<egui::Rect>(egui::Id::unique(("voice-tile-rect", key)))
+					}) {
+						crate::motion::zoom_from_fx(view.ctx(), crate::motion::Fx::Calls, origin);
+					}
+				}
 				let previous = view.input(|input| input.viewport().fullscreen.unwrap_or(false));
 				self.voice_fullscreen = self
 					.voice_focus
@@ -4163,16 +4329,28 @@ impl MessagingUi {
 				"voice-stream-screen-sharing-requires-a-connected-call-and-video-permission-on-a"
 			},
 		);
-		if self.screen.busy {
+		let active_t = crate::motion::state(
+			ui,
+			crate::motion::Fx::Calls,
+			response.id.with("screen-share-active"),
+			self.screen.busy,
+			1.0,
+		);
+		if active_t > 0.01 {
 			let accent = design::palette(ui).accent;
 			let fill = if response.hovered() || response.has_focus() {
 				accent.gamma_multiply(1.15)
 			} else {
 				accent
 			};
+			let plate_rect = response.rect.shrink(4.0);
+			let plate_rect = egui::Rect::from_center_size(
+				plate_rect.center(),
+				plate_rect.size() * egui::lerp(0.92..=1.0, active_t),
+			);
 			ui.painter().set(
 				plate,
-				egui::Shape::rect_filled(response.rect.shrink(4.0), 8, fill),
+				egui::Shape::rect_filled(plate_rect, 8, fill.gamma_multiply(active_t)),
 			);
 		}
 		if response.clicked() {
@@ -4205,13 +4383,14 @@ impl MessagingUi {
 	) {
 		let colors = design::palette(ui);
 		let selected = state.selected;
-		if let Some(channel) = state
+		let dm_call = state
 			.voice
 			.active
 			.as_ref()
 			.filter(|call| call.guild.is_none() && Some(call.channel) == selected)
-			.map(|call| call.channel)
-		{
+			.map(|call| call.channel);
+		let dm_exit_id = egui::Id::unique("dm-call-exit");
+		if let Some(channel) = dm_call {
 			let stage = self.stage_shows_video(state, channel) || state.is_group_dm(channel);
 			// The stage also carries the conversation header when it draws one.
 			let height = if stage {
@@ -4228,7 +4407,14 @@ impl MessagingUi {
 			} else {
 				"dm-call-voice"
 			};
-			egui::Panel::top(id)
+			let stage_enter = crate::motion::appear(
+				ui.ctx(),
+				crate::motion::Fx::Calls,
+				egui::Id::unique(("dm-call-enter", channel)),
+				1.4,
+			);
+			let panel_mark = crate::motion::paint_mark(ui);
+			let panel = egui::Panel::top(id)
 				.resizable(true)
 				.default_size(height)
 				.size_range(180.0..=maximum)
@@ -4239,6 +4425,11 @@ impl MessagingUi {
 					// The children below do not grow this Ui; claim the whole panel so its
 					// background follows a resize and egui keeps the dragged size.
 					ui.expand_to_include_rect(rect);
+					let content_mark = crate::motion::paint_mark(ui);
+					let prev_opacity = ui.opacity();
+					if stage_enter < 1.0 {
+						ui.multiply_opacity(stage_enter);
+					}
 					let reveal = chrome_reveal(ui, rect, "dm-call-chrome");
 					let top = rect.top() + if header.is_some() { 48.0 } else { 0.0 };
 					let notices = self.stage_notices(state, channel, true);
@@ -4312,7 +4503,8 @@ impl MessagingUi {
 						);
 						// The stage stays black in every theme, so its header reads as dark.
 						header_ui.visuals_mut().dark_mode = true;
-						header_ui.set_opacity(reveal);
+						let header_mark = crate::motion::paint_mark(&header_ui);
+						header_ui.set_opacity(reveal * stage_enter);
 						self.channel_header_row(
 							&mut header_ui,
 							state,
@@ -4320,6 +4512,11 @@ impl MessagingUi {
 							show_members,
 							wide_members,
 							commands,
+						);
+						crate::motion::slide(
+							&header_ui,
+							header_mark,
+							egui::vec2(0.0, -4.0 * (1.0 - reveal)),
 						);
 					}
 					let bar = egui::Rect::from_min_max(
@@ -4331,10 +4528,51 @@ impl MessagingUi {
 							.max_rect(bar)
 							.layout(egui::Layout::left_to_right(egui::Align::Center)),
 					);
-					bar_ui.set_opacity(reveal);
+					let bar_mark = crate::motion::paint_mark(&bar_ui);
+					bar_ui.set_opacity(reveal * stage_enter);
 					self.call_controls(&mut bar_ui, state, channel, commands);
+					crate::motion::slide(
+						&bar_ui,
+						bar_mark,
+						egui::vec2(0.0, 12.0 * (1.0 - stage_enter) + 6.0 * (1.0 - reveal)),
+					);
+					ui.set_opacity(prev_opacity);
+					if stage_enter < 1.0 {
+						crate::motion::scale_since(
+							ui,
+							content_mark,
+							rect.center(),
+							egui::lerp(0.97..=1.0, stage_enter),
+						);
+						crate::motion::slide(
+							ui,
+							content_mark,
+							egui::vec2(0.0, -6.0 * (1.0 - stage_enter)),
+						);
+					}
 				});
+			if !cfg!(test) && crate::motion::on(ui.ctx(), crate::motion::Fx::Calls) {
+				let frame = ui.ctx().cumulative_frame_nr();
+				if let Some(shapes) = crate::motion::capture_shapes(ui, panel_mark) {
+					ui.ctx().data_mut(|data| {
+						data.insert_temp(
+							dm_exit_id,
+							PanelExit::Active {
+								channel,
+								frame,
+								rect: panel.response.rect,
+								shapes,
+							},
+						);
+					});
+				}
+			}
 			self.apply_watch_request(state);
+		} else if !cfg!(test)
+			&& state.voice.active.is_none()
+			&& crate::motion::on(ui.ctx(), crate::motion::Fx::Calls)
+		{
+			paint_panel_exit(ui, dm_exit_id, "dm-call-closing", selected, 0.16, true);
 		}
 		let existing = selected.filter(|channel| {
 			state.voice.has_dm_call(*channel)
@@ -4345,6 +4583,7 @@ impl MessagingUi {
 					.as_ref()
 					.is_none_or(|call| call.channel != *channel)
 		});
+		let incoming_exit_id = egui::Id::unique("dm-incoming-exit");
 		if let Some(channel) = state.voice.incoming.or(existing) {
 			let incoming = state.voice.incoming == Some(channel);
 			let conversation = state.channel(channel).cloned();
@@ -4355,7 +4594,14 @@ impl MessagingUi {
 				.map_or("Direct message", |c| c.name.as_str())
 				.to_owned();
 			let unavailable = self.call_unavailable(state, channel);
-			egui::Panel::top("dm-incoming")
+			let banner_enter = crate::motion::appear(
+				ui.ctx(),
+				crate::motion::Fx::Calls,
+				egui::Id::unique(("dm-incoming-enter", channel)),
+				1.3,
+			);
+			let panel_mark = crate::motion::paint_mark(ui);
+			let panel = egui::Panel::top("dm-incoming")
 				.show_separator_line(false)
 				.frame(
 					egui::Frame::new()
@@ -4363,19 +4609,24 @@ impl MessagingUi {
 						.inner_margin(egui::Margin::symmetric(16, 10)),
 				)
 				.show(ui, |ui| {
+					let prev_opacity = ui.opacity();
+					if banner_enter < 1.0 {
+						ui.multiply_opacity(banner_enter);
+					}
 					ui.horizontal(|ui| {
 						ui.spacing_mut().item_spacing.x = 12.0;
-						match conversation.as_ref() {
+						let avatar = match conversation.as_ref() {
 							Some(group) if group.kind == 3 => {
-								self.avatars.show_group(ui, group, 40.0, state.demo);
+								self.avatars.show_group(ui, group, 40.0, state.demo)
 							}
 							Some(dm) if dm.kind == 1 && !dm.recipients.is_empty() => {
 								let user = &dm.recipients[0];
-								self.avatars.show(ui, user, 40.0, state.demo);
+								self.avatars.show(ui, user, 40.0, state.demo)
 							}
-							_ => {
-								design::avatar(ui, &name, 40.0);
-							}
+							_ => design::avatar(ui, &name, 40.0),
+						};
+						if incoming {
+							incoming_ring_pulse(ui, avatar.rect, colors.positive);
 						}
 						ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
 							ui.spacing_mut().item_spacing.x = 8.0;
@@ -4385,6 +4636,7 @@ impl MessagingUi {
 									crate::icons::Icon::HangUp,
 									colors.danger,
 									!state.demo,
+									false,
 									"Decline",
 								);
 								if decline.clicked()
@@ -4399,6 +4651,7 @@ impl MessagingUi {
 									crate::icons::Icon::Phone,
 									colors.positive,
 									unavailable.is_none(),
+									true,
 									"Answer",
 								)
 							} else {
@@ -4451,8 +4704,57 @@ impl MessagingUi {
 							);
 						});
 					});
+					ui.set_opacity(prev_opacity);
 				});
+			if banner_enter < 1.0 {
+				crate::motion::slide(
+					ui,
+					panel_mark,
+					egui::vec2(0.0, -10.0 * (1.0 - banner_enter)),
+				);
+			}
+			if !cfg!(test) && crate::motion::on(ui.ctx(), crate::motion::Fx::Calls) {
+				let frame = ui.ctx().cumulative_frame_nr();
+				if let Some(shapes) = crate::motion::capture_shapes(ui, panel_mark) {
+					ui.ctx().data_mut(|data| {
+						data.insert_temp(
+							incoming_exit_id,
+							PanelExit::Active {
+								channel,
+								frame,
+								rect: panel.response.rect,
+								shapes,
+							},
+						);
+					});
+				}
+			}
+		} else if !cfg!(test) && crate::motion::on(ui.ctx(), crate::motion::Fx::Calls) {
+			paint_panel_exit(
+				ui,
+				incoming_exit_id,
+				"dm-incoming-closing",
+				None,
+				0.14,
+				false,
+			);
 		}
+	}
+
+	/// Whether the live screen-share strip above "Voice Connected" should currently be open.
+	pub(super) fn shows_voice_stream_section(&self, state: &State) -> bool {
+		let Some(call) = state
+			.voice
+			.active
+			.as_ref()
+			.filter(|call| call.phase != Phase::Failed)
+		else {
+			return false;
+		};
+		self.screen.sharing
+			&& self.screen.busy
+			&& self.screen.context == Some((state.generation, call.channel, call.request))
+			&& self.screen.started.is_some()
 	}
 
 	/// Discord's live strip above "Voice Connected" while this device's own share is
@@ -4578,12 +4880,18 @@ impl MessagingUi {
 		} else {
 			"Connecting…"
 		};
+		let connecting = !connected && phase != Phase::Failed && !state.demo;
+		let connected_t = crate::motion::state(
+			ui,
+			crate::motion::Fx::Calls,
+			egui::Id::unique(("voice-card-connected", channel_id)),
+			connected || state.demo,
+			1.2,
+		);
 		let color = if phase == Phase::Failed {
 			colors.danger
-		} else if connected || state.demo {
-			colors.positive
 		} else {
-			colors.warning
+			colors.warning.lerp_to_gamma(colors.positive, connected_t)
 		};
 		egui::Frame::new()
 			.inner_margin(egui::Margin {
@@ -4611,12 +4919,27 @@ impl MessagingUi {
 					let (tile, connection) = ui.allocate_exact_size(egui::Vec2::splat(40.0), sense);
 					let highlighted = connected && (connection.hovered() || connection.has_focus());
 					ui.painter().rect_filled(tile, 8, if highlighted { colors.hover } else { colors.base });
+					let icon_pop = crate::motion::pop(
+						ui.ctx(),
+						crate::motion::Fx::Calls,
+						egui::Id::unique(("voice-card-phase-pop", channel_id)),
+						u64::from(connected),
+						None,
+						0.88,
+					);
+					let icon_rect = egui::Rect::from_center_size(
+						tile.center(),
+						tile.shrink(10.0).size() * icon_pop,
+					);
 					crate::icons::paint(
 						ui.painter(),
 						crate::icons::Icon::InCall,
-						tile.shrink(10.0),
+						icon_rect,
 						color,
 					);
+					if connecting {
+						connecting_arc(ui, tile, color);
+					}
 					if connected {
 						connection.widget_info(|| egui::WidgetInfo::labeled(
 							egui::Role::Button,
@@ -5070,8 +5393,309 @@ fn name_badge(
 /// Call chrome fades in while the pointer is over the stage or one of its menus is open.
 fn chrome_reveal(ui: &egui::Ui, stage: egui::Rect, id: &str) -> f32 {
 	let shown = ui.rect_contains_pointer(stage) || egui::Popup::is_any_open(ui.ctx());
+	crate::motion::state(
+		ui,
+		crate::motion::Fx::Calls,
+		egui::Id::unique(id),
+		shown,
+		if shown { 1.0 } else { 1.2 },
+	)
+}
+
+#[derive(Clone)]
+struct StageTileKeep {
+	rect: egui::Rect,
+	shapes: std::sync::Arc<Vec<egui::epaint::ClippedShape>>,
+}
+
+#[derive(Clone)]
+struct StageTileGhost {
+	rect: egui::Rect,
+	shapes: std::sync::Arc<Vec<egui::epaint::ClippedShape>>,
+	start: f64,
+}
+
+#[derive(Clone, Default)]
+struct StageTileGhosts {
+	frame: u64,
+	prev: std::collections::HashMap<(u8, u64), StageTileKeep>,
+	exiting: Vec<StageTileGhost>,
+}
+
+fn paint_stage_tile_ghosts(
+	ui: &egui::Ui,
+	channel: Id,
+	area: egui::Rect,
+	current: std::collections::HashMap<(u8, u64), StageTileKeep>,
+) {
+	let ctx = ui.ctx();
+	let exit_dur = f64::from(crate::motion::duration(ctx, crate::motion::Fx::Calls, 0.15));
+	let key = egui::Id::unique(("voice-stage-ghosts", channel));
+	if exit_dur <= 0.0 {
+		ctx.data_mut(|data| data.remove::<StageTileGhosts>(key));
+		return;
+	}
+	let now = ctx.input(|input| input.time);
+	let frame = ctx.cumulative_frame_nr();
+	let exiting: Vec<StageTileGhost> = ctx.data_mut(|data| {
+		let state = data.get_temp_mut_or_default::<StageTileGhosts>(key);
+		if state.frame + 1 == frame {
+			for (tile_key, keep) in state.prev.drain() {
+				if !current.contains_key(&tile_key) {
+					if state.exiting.len() >= 12 {
+						state.exiting.remove(0);
+					}
+					state.exiting.push(StageTileGhost {
+						rect: keep.rect,
+						shapes: keep.shapes,
+						start: now,
+					});
+				}
+			}
+		}
+		state.prev = current;
+		state.frame = frame;
+		state
+			.exiting
+			.retain(|ghost| now >= ghost.start && now - ghost.start < exit_dur);
+		state.exiting.clone()
+	});
+	if exiting.is_empty() {
+		return;
+	}
+	let clip = area.intersect(ui.clip_rect());
+	for ghost in &exiting {
+		let t = crate::motion::expo_out(((now - ghost.start) / exit_dur).clamp(0.0, 1.0) as f32);
+		let scale = egui::lerp(1.0..=0.93, t);
+		let transform = egui::emath::TSTransform::new(
+			ghost.rect.center().to_vec2() * (1.0 - scale) + egui::vec2(0.0, 4.0 * t),
+			scale,
+		);
+		crate::motion::paint_ghost_shapes(ui, &ghost.shapes, clip, transform, 1.0 - t);
+	}
+	ctx.request_repaint();
+}
+
+#[derive(Clone)]
+enum CallBarExit {
+	Active {
+		frame: u64,
+		shapes: std::sync::Arc<Vec<egui::epaint::ClippedShape>>,
+	},
+	Closing {
+		start: f64,
+		shapes: std::sync::Arc<Vec<egui::epaint::ClippedShape>>,
+	},
+}
+
+fn paint_call_bar_exit(ui: &egui::Ui, id: egui::Id, clip: egui::Rect) {
+	let ctx = ui.ctx();
+	let exit_dur = f64::from(crate::motion::duration(ctx, crate::motion::Fx::Calls, 0.14));
+	if exit_dur <= 0.0 {
+		ctx.data_mut(|data| data.remove::<CallBarExit>(id));
+		return;
+	}
+	let now = ctx.input(|input| input.time);
+	let frame = ctx.cumulative_frame_nr();
+	let active = ctx.data_mut(|data| {
+		let Some(state) = data.get_temp::<CallBarExit>(id) else {
+			return None;
+		};
+		match state {
+			CallBarExit::Active {
+				frame: prev,
+				shapes,
+			} if prev + 1 == frame => {
+				data.insert_temp(
+					id,
+					CallBarExit::Closing {
+						start: now,
+						shapes: shapes.clone(),
+					},
+				);
+				Some((now, shapes))
+			}
+			CallBarExit::Closing { start, shapes } if now >= start && now - start < exit_dur => {
+				Some((start, shapes))
+			}
+			_ => {
+				data.remove::<CallBarExit>(id);
+				None
+			}
+		}
+	});
+	if let Some((start, shapes)) = active {
+		let t = crate::motion::expo_out(((now - start) / exit_dur).clamp(0.0, 1.0) as f32);
+		let transform = egui::emath::TSTransform::from_translation(egui::vec2(0.0, 10.0 * t));
+		crate::motion::paint_ghost_shapes(
+			ui,
+			&shapes,
+			clip.intersect(ui.clip_rect()),
+			transform,
+			1.0 - t,
+		);
+		ctx.request_repaint();
+	}
+}
+
+#[derive(Clone)]
+enum PanelExit {
+	Active {
+		channel: Id,
+		frame: u64,
+		rect: egui::Rect,
+		shapes: std::sync::Arc<Vec<egui::epaint::ClippedShape>>,
+	},
+	Closing {
+		channel: Id,
+		start: f64,
+		rect: egui::Rect,
+		shapes: std::sync::Arc<Vec<egui::epaint::ClippedShape>>,
+	},
+}
+
+fn paint_panel_exit(
+	ui: &mut egui::Ui,
+	id: egui::Id,
+	panel_id: &'static str,
+	require_channel: Option<Id>,
+	base_seconds: f32,
+	scale_out: bool,
+) {
+	let ctx = ui.ctx().clone();
+	let exit_dur = f64::from(crate::motion::duration(
+		ctx,
+		crate::motion::Fx::Calls,
+		base_seconds,
+	));
+	if exit_dur <= 0.0 {
+		ctx.data_mut(|data| data.remove::<PanelExit>(id));
+		return;
+	}
+	let now = ctx.input(|input| input.time);
+	let frame = ctx.cumulative_frame_nr();
+	let active = ctx.data_mut(|data| {
+		let Some(state) = data.get_temp::<PanelExit>(id) else {
+			return None;
+		};
+		match state {
+			PanelExit::Active {
+				channel,
+				frame: prev,
+				rect,
+				shapes,
+			} if prev + 1 == frame && require_channel.is_none_or(|wanted| wanted == channel) => {
+				data.insert_temp(
+					id,
+					PanelExit::Closing {
+						channel,
+						start: now,
+						rect,
+						shapes: shapes.clone(),
+					},
+				);
+				Some((now, rect, shapes))
+			}
+			PanelExit::Closing {
+				channel,
+				start,
+				rect,
+				shapes,
+			} if now >= start
+				&& now - start < exit_dur
+				&& require_channel.is_none_or(|wanted| wanted == channel) =>
+			{
+				Some((start, rect, shapes))
+			}
+			_ => {
+				data.remove::<PanelExit>(id);
+				None
+			}
+		}
+	});
+	if let Some((start, saved_rect, shapes)) = active {
+		let t = crate::motion::expo_out(((now - start) / exit_dur).clamp(0.0, 1.0) as f32);
+		let shown_height = (saved_rect.height() * (1.0 - t)).max(0.0);
+		egui::Panel::top(panel_id)
+			.exact_size(shown_height)
+			.resizable(false)
+			.show_separator_line(false)
+			.frame(egui::Frame::NONE)
+			.show(ui, |ui| {
+				let rect = ui.max_rect();
+				let scale = if scale_out {
+					egui::lerp(1.0..=0.97, t)
+				} else {
+					1.0
+				};
+				let shift_y =
+					rect.top() - saved_rect.top() - if scale_out { 0.0 } else { 10.0 * t };
+				let center = saved_rect.center().to_vec2();
+				let transform = egui::emath::TSTransform::new(
+					center * (1.0 - scale) + egui::vec2(0.0, shift_y),
+					scale,
+				);
+				crate::motion::paint_ghost_shapes(
+					ui,
+					&shapes,
+					rect.intersect(ui.clip_rect()),
+					transform,
+					1.0 - t,
+				);
+			});
+		ctx.request_repaint();
+	}
+}
+
+/// Crisp rotating arc around the voice status tile while connecting or reconnecting.
+fn connecting_arc(ui: &egui::Ui, rect: egui::Rect, color: egui::Color32) {
+	if !crate::motion::on(ui.ctx(), crate::motion::Fx::Calls) {
+		return;
+	}
+	let speed = f64::from(crate::motion::speed(ui.ctx()));
+	let phase = (ui.input(|input| input.time) * speed).rem_euclid(1.0) as f32;
+	let start = phase * std::f32::consts::TAU;
+	let sweep = std::f32::consts::TAU * 0.32;
+	let radius = rect.width().min(rect.height()) * 0.5 - 2.0;
+	let center = rect.center();
+	const SEGMENTS: usize = 14;
+	let mut points = Vec::with_capacity(SEGMENTS + 1);
+	for i in 0..=SEGMENTS {
+		let angle = start + sweep * (i as f32 / SEGMENTS as f32);
+		points.push(center + egui::vec2(angle.cos(), angle.sin()) * radius);
+	}
+	ui.painter().add(egui::Shape::line(
+		points,
+		egui::Stroke::new(2.0, color.gamma_multiply(0.85)),
+	));
 	ui.ctx()
-		.animate_bool_with_time(egui::Id::unique(id), shown, 0.15)
+		.request_repaint_after(std::time::Duration::from_millis(33));
+}
+
+/// Restrained twin expanding rings around the caller's avatar on an incoming call banner.
+fn incoming_ring_pulse(ui: &egui::Ui, avatar: egui::Rect, accent: egui::Color32) {
+	let moving = crate::motion::on(ui.ctx(), crate::motion::Fx::Calls);
+	let period = 1.4 / f64::from(crate::motion::speed(ui.ctx()));
+	let now = ui.input(|input| input.time);
+	for ring in 0..if moving { 2 } else { 1 } {
+		let phase = if moving {
+			let offset = f64::from(ring) * 0.5 * period;
+			((now + offset) % period / period) as f32
+		} else {
+			0.25
+		};
+		let eased = crate::motion::expo_out(phase);
+		let fade = (1.0 - phase).powf(1.5);
+		ui.painter().circle_stroke(
+			avatar.center(),
+			avatar.width() * 0.5 + 2.0 + eased * 10.0,
+			egui::Stroke::new(1.5 * fade + 0.5, accent.gamma_multiply(0.65 * fade)),
+		);
+	}
+	if moving {
+		ui.ctx()
+			.request_repaint_after(std::time::Duration::from_millis(33));
+	}
 }
 
 /// A dark gradient behind the header (`top`) or the call bar over an enlarged video.
@@ -5136,7 +5760,7 @@ fn paint_mute_toggle(
 		response.id,
 		u64::from(active),
 		None,
-		0.72,
+		0.86,
 	);
 	let press = crate::motion::press(ui, crate::motion::Fx::Hover, response);
 	let glyph = rect.shrink(rect.width() * 0.2);
@@ -5151,29 +5775,27 @@ fn paint_mute_toggle(
 }
 
 fn ringing_pulse(ui: &egui::Ui, avatar: egui::Rect) {
-	const PERIOD: f64 = 1.6;
-	// Three staggered ripples spread from the avatar while it rings; Reduce Motion keeps one
-	// still ring.
-	let moving = crate::motion::on(ui.ctx(), crate::motion::Fx::Hover);
-	for ring in 0..if moving { 3 } else { 1 } {
-		let offset = f64::from(ring) / 3.0 * PERIOD;
+	let period = 1.5 / f64::from(crate::motion::speed(ui.ctx()));
+	// Two staggered rings expand outward while ringing; Reduce Motion keeps one still ring.
+	let moving = crate::motion::on(ui.ctx(), crate::motion::Fx::Calls);
+	let now = ui.input(|input| input.time);
+	for ring in 0..if moving { 2 } else { 1 } {
+		let offset = f64::from(ring) * 0.5 * period;
 		let phase = if moving {
-			((ui.input(|input| input.time) + offset) % PERIOD / PERIOD) as f32
+			((now + offset) % period / period) as f32
 		} else {
 			0.3
 		};
 		let eased = crate::motion::expo_out(phase);
+		let fade = (1.0 - phase).powf(1.5);
 		ui.painter().circle_stroke(
 			avatar.center(),
-			avatar.width() * 0.5 + 4.0 + eased * 18.0,
-			egui::Stroke::new(
-				3.0 * (1.0 - phase) + 0.5,
-				STAGE_MUTED.gamma_multiply(0.9 * (1.0 - phase)),
-			),
+			avatar.width() * 0.5 + 3.0 + eased * 14.0,
+			egui::Stroke::new(1.8 * fade + 0.5, STAGE_MUTED.gamma_multiply(0.75 * fade)),
 		);
 	}
 	if moving {
-		// The pulse only needs a smooth 30 fps while someone is being rung.
+		// 30 fps is plenty for the ringing ripple.
 		ui.ctx()
 			.request_repaint_after(std::time::Duration::from_millis(33));
 	}
@@ -5181,14 +5803,14 @@ fn ringing_pulse(ui: &egui::Ui, avatar: egui::Rect) {
 
 fn speaking_avatar(ui: &egui::Ui, avatar: &egui::Response, name: &str, speaking: bool) {
 	let colors = design::palette(ui);
-	// The ring lights the moment someone speaks and fades softly after they stop, so short
-	// pauses do not flicker it; a faint halo breathes just outside.
+	// The ring lights the moment someone speaks and fades cleanly after they stop, so short
+	// pauses do not flicker it.
 	let lit = crate::motion::hover(
 		ui,
-		crate::motion::Fx::Hover,
+		crate::motion::Fx::Calls,
 		avatar.id.with("speaking"),
 		speaking,
-		2.4,
+		1.3,
 	);
 	if lit <= 0.0 {
 		return;
@@ -5197,12 +5819,7 @@ fn speaking_avatar(ui: &egui::Ui, avatar: &egui::Response, name: &str, speaking:
 	ui.painter().circle_stroke(
 		avatar.rect.center(),
 		avatar.rect.width() * 0.5 - 1.5,
-		egui::Stroke::new(3.0, colors.positive.gamma_multiply(lit)),
-	);
-	ui.painter().circle_stroke(
-		avatar.rect.center(),
-		avatar.rect.width() * 0.5 + 1.5 * lit,
-		egui::Stroke::new(2.0, colors.positive.gamma_multiply(0.28 * lit)),
+		egui::Stroke::new(2.5, colors.positive.gamma_multiply(lit)),
 	);
 	if !speaking {
 		return;
@@ -5255,6 +5872,20 @@ fn call_failure(ui: &mut egui::Ui, error: Option<&str>, color: egui::Color32) {
 }
 
 fn stage_notices(ui: &mut egui::Ui, notices: &[(String, bool)]) {
+	if notices.is_empty() {
+		return;
+	}
+	let shown = crate::motion::appear(
+		ui.ctx(),
+		crate::motion::Fx::Calls,
+		ui.scope_id().with("stage-notices"),
+		1.2,
+	);
+	let mark = crate::motion::paint_mark(ui);
+	let prev_opacity = ui.opacity();
+	if shown < 1.0 {
+		ui.multiply_opacity(shown);
+	}
 	ui.spacing_mut().item_spacing.y = 2.0;
 	for (text, strong) in notices {
 		ui.add(
@@ -5267,10 +5898,10 @@ fn stage_notices(ui: &mut egui::Ui, notices: &[(String, bool)]) {
 			.selectable(false),
 		);
 	}
-	if !notices.is_empty() {
-		ui.add_space(6.0);
-	}
+	ui.add_space(6.0);
 	ui.spacing_mut().item_spacing.y = 8.0;
+	ui.set_opacity(prev_opacity);
+	crate::motion::slide(ui, mark, egui::vec2(0.0, -6.0 * (1.0 - shown)));
 }
 
 /// Rounded dark group holding several call controls. Every pill is exactly `CONTROL_HEIGHT`
@@ -5363,6 +5994,7 @@ fn round_action(
 	icon: crate::icons::Icon,
 	fill: egui::Color32,
 	enabled: bool,
+	ring_nudge: bool,
 	label: &str,
 ) -> egui::Response {
 	let label = crate::i18n::translate_if_key(label);
@@ -5374,6 +6006,11 @@ fn round_action(
 			egui::Sense::hover()
 		},
 	);
+	let press = if enabled {
+		crate::motion::press(ui, crate::motion::Fx::Hover, &response)
+	} else {
+		0.0
+	};
 	let fill = if !enabled {
 		fill.gamma_multiply(0.45)
 	} else if response.hovered() || response.has_focus() {
@@ -5381,11 +6018,31 @@ fn round_action(
 	} else {
 		fill
 	};
-	ui.painter().circle_filled(rect.center(), 20.0, fill);
+	let scale = 1.0 - 0.06 * press;
+	ui.painter()
+		.circle_filled(rect.center(), 20.0 * scale, fill);
+	// Brief physical ring vibration at the start of each ring beat on the Answer glyph.
+	let nudge = if enabled && ring_nudge && crate::motion::on(ui.ctx(), crate::motion::Fx::Calls) {
+		let period = 1.4 / f64::from(crate::motion::speed(ui.ctx()));
+		let elapsed = (ui.input(|input| input.time) % period) as f32;
+		let burst = (0.28 / crate::motion::speed(ui.ctx())).min(period as f32 * 0.5);
+		if elapsed < burst {
+			let t = elapsed / burst;
+			ui.ctx().request_repaint();
+			1.8 * (1.0 - t) * (t * std::f32::consts::TAU * 2.0).sin()
+		} else {
+			0.0
+		}
+	} else {
+		0.0
+	};
 	crate::icons::paint(
 		ui.painter(),
 		icon,
-		egui::Rect::from_center_size(rect.center(), egui::Vec2::splat(20.0)),
+		egui::Rect::from_center_size(
+			rect.center() + egui::vec2(nudge, 0.0),
+			egui::Vec2::splat(20.0 * scale),
+		),
 		egui::Color32::WHITE,
 	);
 	response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, &label));
@@ -5694,10 +6351,10 @@ fn live_badge(ui: &mut egui::Ui) {
 	// A stream going live pops its badge in once.
 	let scale = crate::motion::pop(
 		ui.ctx(),
-		crate::motion::Fx::Hover,
+		crate::motion::Fx::Calls,
 		response.id.with("live"),
 		0,
-		Some(0.5),
+		Some(0.88),
 		1.0,
 	);
 	let mark = crate::motion::paint_mark(ui);

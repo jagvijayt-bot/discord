@@ -478,6 +478,8 @@ async fn run_inner(
 	let mut transport_feedback =
 		crate::transport_feedback::TransportFeedback::new(Instant::now().into_std());
 	let mut receive_reports = crate::video_feedback::ReceiveReports::new(Instant::now().into_std());
+	// A sender report per camera SSRC, about every five seconds while the camera is announced.
+	let mut next_camera_report = Instant::now();
 	let mut video_tick = tokio::time::interval(Duration::from_millis(2));
 	video_tick.set_missed_tick_behavior(MissedTickBehavior::Skip);
 	let mut mixer = crate::mixer::Mixer::default();
@@ -704,10 +706,21 @@ async fn run_inner(
 						   if !video.announced {
 							   json_send(&mut ws,video.announcement(ssrc,true,control.camera_rate)).await?;
 							   video.announced=true;
+							   next_camera_report=now+Duration::from_secs(5);
 						   }
 						   let normalized=crate::video_sps::normalize(&frame.data)?;
 						   let encrypted=dave.session.encrypt(davey::MediaType::VIDEO,davey::Codec::H264,&normalized).map_err(|_|"DAVE camera encryption failed")?;
 						   video.packetize(&encrypted,frame.timestamp,encryption.as_mut().ok_or("Missing camera transport key")?)?;
+					   }
+					   // Discord's video pipeline expects a sender report per sent media SSRC about
+					   // every five seconds; cameras share the sealed RTCP path with receiver reports.
+					   if enabled && video.announced && video.ssrc()!=0 && now>=next_camera_report {
+						   let (timestamp,packets,octets)=video.report();
+						   let (header,body)=Encryption::sender_report(video.ssrc(),ntp_now(),timestamp,packets,octets);
+						   let crypto=encryption.as_mut().ok_or("Missing camera transport key")?;
+						   let socket=udp.as_ref().ok_or("Missing voice UDP socket")?;
+						   udp_failures.send(socket,&crypto.seal_rtcp(&header,&body)?,"Camera sender report failed")?;
+						   next_camera_report=now+Duration::from_secs(5);
 					   }
 					   // Preserve ordinary callback batches. Only a real stall (four packet
 					   // intervals) discards queued speech; mute/security gates always flush.
@@ -1595,7 +1608,7 @@ async fn run_stream_inner(
 				if history.has_pending() && outgoing.allow_repair(now,rate.target)
 					&& let Some(packet)=history.repair(rtx_ssrc,&mut rtx_sequence,now) {
 					// The original DAVE ciphertext is reused; the transport nonce is always fresh.
-					let extensions=crate::video::rtx_extensions(transport_sequence);
+					let extensions=crate::video::rtx_extensions(1,transport_sequence);
 					transport_sequence=transport_sequence.wrapping_add(1);
 					udp_failures.send(socket,&crypto.seal_extensions(&packet.header,&extensions,&packet.payload)?,"Stream retransmission failed")?;
 				}

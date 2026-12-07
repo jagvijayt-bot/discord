@@ -5487,3 +5487,27 @@ spotify-island-pause = Duraklat
 spotify-island-next-track = Sonraki parça
 spotify-island-status-pill-voice = Ses · { $name }
 spotify-island-ad-playing = Reklam oynatılıyor
+
+# 1.1.0
+plugins-filter-built-in = Yerleşik
+plugins-filter-installed = Yüklü
+plugins-search-placeholder = Eklenti ara
+plugins-toolbar-import-package = Paket içe aktar…
+plugins-enabled-count = { $total } eklentiden { $enabled } tanesi etkin
+plugins-empty-enabled-title = Etkin eklenti yok
+plugins-empty-enabled-detail = Başlamak için yerleşik bir eklentiyi açın veya bir paket yükleyin.
+spotify-lyrics-switch = Eşzamanlı şarkı sözleri
+spotify-lyrics-privacy = Varsayılan olarak kapalı. Bunu açtığınızda parça adı, sanatçı, albüm ve süre lrclib.net'e gönderilir.
+spotify-lyrics-position = Şarkı sözü konumu
+spotify-lyrics-position-island = Adanın içinde
+spotify-lyrics-position-top = Pencerenin üstünde
+spotify-lyrics-position-off = Kapalı
+spotify-island-accent-from-artwork = Kapak görselinden vurgu rengi
+spotify-island-accent-from-artwork-description = Temanızın vurgu rengi yerine geçerli kapağın renklerini kullanın.
+spotify-island-start-expanded = Genişletilmiş başlat
+spotify-island-start-expanded-description = Parça başladığında kompakt hap yerine tam oynatıcıyı açın.
+spotify-island-solid-background = Opak arka plan
+spotify-island-solid-background-description = Buzlu cam yerine opak bir kart kullanın.
+spotify-island-settings-off = Bu ayarları değiştirmek için Spotify Dynamic Island'ı açın.
+animations-calls-label = Aramalar ve yayınlar
+animations-calls-description = Arama zili, bağlanma, katılımcı kutucukları, arama çubuğu ve ekran paylaşımları.

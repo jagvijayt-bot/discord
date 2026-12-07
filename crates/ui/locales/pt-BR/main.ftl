@@ -5509,3 +5509,27 @@ spotify-island-pause = Pausar
 spotify-island-next-track = Próxima faixa
 spotify-island-status-pill-voice = Voz · { $name }
 spotify-island-ad-playing = Anúncio em reprodução
+
+# 1.1.0
+plugins-filter-built-in = Integrados
+plugins-filter-installed = Instalados
+plugins-search-placeholder = Pesquisar plugins
+plugins-toolbar-import-package = Importar pacote…
+plugins-enabled-count = { $enabled } de { $total } ativados
+plugins-empty-enabled-title = Nenhum plugin ativado
+plugins-empty-enabled-detail = Ative um plugin integrado ou instale um pacote para começar.
+spotify-lyrics-switch = Letras sincronizadas
+spotify-lyrics-privacy = Desativado por padrão. Ao ativar, o título, o artista, o álbum e a duração da faixa são enviados para lrclib.net.
+spotify-lyrics-position = Posição das letras
+spotify-lyrics-position-island = Na ilha
+spotify-lyrics-position-top = No topo da janela
+spotify-lyrics-position-off = Desativado
+spotify-island-accent-from-artwork = Cor de destaque da capa
+spotify-island-accent-from-artwork-description = Use as cores da capa atual em vez do destaque do seu tema.
+spotify-island-start-expanded = Iniciar expandido
+spotify-island-start-expanded-description = Abrir o player completo quando uma faixa começar, em vez da pílula compacta.
+spotify-island-solid-background = Fundo sólido
+spotify-island-solid-background-description = Use um cartão opaco em vez de vidro fosco.
+spotify-island-settings-off = Ative o Spotify Dynamic Island para alterar estas configurações.
+animations-calls-label = Chamadas e transmissões
+animations-calls-description = Toque de chamada, conexão, blocos de participantes, barra de chamada e compartilhamento de tela.

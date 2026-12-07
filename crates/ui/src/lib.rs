@@ -53,6 +53,7 @@ mod extensions_ui;
 mod performance;
 mod server_info;
 pub mod spotify_island;
+pub mod spotify_lyrics;
 pub use built_in_plugins::ANIMATIONS as BUILT_IN_ANIMATIONS;
 pub use built_in_plugins::MESSAGE_LOGGER as BUILT_IN_MESSAGE_LOGGER;
 pub use built_in_plugins::PERFORMANCE_OVERLAY as BUILT_IN_PERFORMANCE_OVERLAY;
@@ -361,6 +362,8 @@ pub struct MessagingUi {
 	performance: performance::Overlay,
 	/// Built-in Spotify Dynamic Island state and emitted media commands.
 	pub spotify: spotify_island::SpotifyState,
+	/// Opt-in Spotify synced lyrics: the privacy switch and where the strip shows.
+	pub spotify_lyrics: spotify_lyrics::Settings,
 	/// Started with `--safe-mode`: plugins, themes and built-in plugins stay off for this run.
 	pub safe_mode: bool,
 	/// The owner asked to restart into safe mode (`true`) or out of it (`false`).
@@ -834,7 +837,7 @@ fn composer_cap(
 		ui.ctx(),
 		motion::Fx::Messages,
 		egui::Id::unique("composer-cap"),
-		2.0,
+		1.2,
 	);
 	let mark = motion::paint_mark(ui);
 	let rect = composer_cap_frame(ui, colors, |ui| {
@@ -843,7 +846,7 @@ fn composer_cap(
 		}
 		add_contents(ui);
 	});
-	motion::slide(ui, mark, egui::vec2(0.0, 14.0 * (1.0 - shown)));
+	motion::slide(ui, mark, egui::vec2(0.0, 8.0 * (1.0 - shown)));
 	rect
 }
 
@@ -3077,15 +3080,24 @@ impl MessagingUi {
 				}
 				// Joining a call slides the voice panel open above the account card; leaving
 				// closes it with its last frame fading out.
+				let streaming_own = self.shows_voice_stream_section(state);
 				motion::reveal(
 					ui,
-					motion::Fx::Popups,
+					motion::Fx::Calls,
 					egui::Id::unique("voice-panel"),
 					in_call,
 					|ui| {
-						if self.voice_stream_section(ui, state) {
-							divider(ui);
-						}
+						motion::reveal(
+							ui,
+							motion::Fx::Calls,
+							egui::Id::unique("voice-stream-panel"),
+							streaming_own,
+							|ui| {
+								if self.voice_stream_section(ui, state) {
+									divider(ui);
+								}
+							},
+						);
 						self.voice_card_section(ui, state, commands);
 						divider(ui);
 					},
@@ -5240,21 +5252,21 @@ impl MessagingUi {
                     ui.weak(crate::i18n::translate("lib-ime-updates-text-attaching-files-is-unavailable-here-remove-the-attachment-to-send"));
                 }
             });
-		// A soft accent ring glows in while the composer has keyboard focus.
+		// A crisp accent border marks the composer while it has keyboard focus.
 		let composer_rect = composer.response.rect;
 		let focused = ui
 			.ctx()
 			.memory(|memory| memory.focused())
 			.and_then(|id| ui.ctx().read_response(id))
 			.is_some_and(|response| composer_rect.contains_rect(response.rect));
-		let glow = motion::state(
+		let focus_ring = motion::state(
 			ui,
 			motion::Fx::Messages,
 			egui::Id::unique("composer-focus"),
 			focused,
-			1.6,
+			0.9,
 		);
-		if glow > 0.0 {
+		if focus_ring > 0.0 {
 			let radius = if cap_top.is_some() {
 				egui::CornerRadius {
 					nw: 0,
@@ -5268,14 +5280,8 @@ impl MessagingUi {
 			ui.painter().rect_stroke(
 				composer_rect,
 				radius,
-				egui::Stroke::new(1.0, colors.accent.gamma_multiply(0.55 * glow)),
+				egui::Stroke::new(1.0, colors.accent.gamma_multiply(0.6 * focus_ring)),
 				egui::StrokeKind::Inside,
-			);
-			ui.painter().rect_stroke(
-				composer_rect.expand(1.0),
-				radius,
-				egui::Stroke::new(3.0, colors.accent.gamma_multiply(0.12 * glow)),
-				egui::StrokeKind::Outside,
 			);
 		}
 		if editing_here {
@@ -6921,8 +6927,8 @@ impl MessagingUi {
 					motion::Fx::Pages,
 					egui::Id::unique("conversation-motion"),
 					egui::Id::unique(channel),
-					2.4,
-					0.4,
+					1.4,
+					0.45,
 				);
 				let arrival_mark = motion::paint_mark(ui);
 				self.timeline.hide_media_links = self.reading_preferences.hide_media_links;
@@ -7155,8 +7161,8 @@ impl MessagingUi {
 					ui,
 					arrival_mark,
 					match direction {
-						0 => egui::vec2(0.0, 18.0 * travel),
-						_ => egui::vec2(28.0 * f32::from(direction) * travel, 0.0),
+						0 => egui::vec2(0.0, 10.0 * travel),
+						_ => egui::vec2(16.0 * f32::from(direction) * travel, 0.0),
 					},
 				);
 			});

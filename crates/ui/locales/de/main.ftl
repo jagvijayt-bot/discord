@@ -5509,3 +5509,27 @@ spotify-island-pause = Pause
 spotify-island-next-track = Nächster Titel
 spotify-island-status-pill-voice = Sprache · { $name }
 spotify-island-ad-playing = Werbung läuft
+
+# 1.1.0
+plugins-filter-built-in = Integriert
+plugins-filter-installed = Installiert
+plugins-search-placeholder = Plugins durchsuchen
+plugins-toolbar-import-package = Paket importieren…
+plugins-enabled-count = { $enabled } von { $total } aktiviert
+plugins-empty-enabled-title = Keine Plugins aktiviert
+plugins-empty-enabled-detail = Aktiviere ein integriertes Plugin oder installiere ein Paket, um loszulegen.
+spotify-lyrics-switch = Synchronisierte Songtexte
+spotify-lyrics-privacy = Standardmäßig aus. Wenn du dies aktivierst, werden Titel, Künstler, Album und Dauer an lrclib.net gesendet.
+spotify-lyrics-position = Position der Songtexte
+spotify-lyrics-position-island = In der Insel
+spotify-lyrics-position-top = Oben im Fenster
+spotify-lyrics-position-off = Aus
+spotify-island-accent-from-artwork = Akzent aus dem Cover
+spotify-island-accent-from-artwork-description = Farben aus dem aktuellen Cover statt des Akzents deines Themes verwenden.
+spotify-island-start-expanded = Erweitert starten
+spotify-island-start-expanded-description = Beim Start eines Titels den vollständigen Player statt der kompakten Pille öffnen.
+spotify-island-solid-background = Deckender Hintergrund
+spotify-island-solid-background-description = Eine deckende Karte statt Milchglas verwenden.
+spotify-island-settings-off = Aktiviere Spotify Dynamic Island, um diese Einstellungen zu ändern.
+animations-calls-label = Anrufe und Streams
+animations-calls-description = Anrufklingeln, Verbinden, Teilnehmerkacheln, Anrufleiste und Bildschirmfreigaben.

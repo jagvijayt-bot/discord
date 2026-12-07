@@ -61,6 +61,7 @@ mod sign_in;
 mod slash_demo;
 mod spelling;
 mod spotify;
+mod spotify_lyrics;
 mod startup;
 mod sticker_upload;
 mod toggle_setting;
@@ -1137,6 +1138,7 @@ struct Desktop {
 	video: video::Video,
 	/// Local media bridge for the built-in Spotify Dynamic Island plugin.
 	spotify_bridge: spotify::SpotifyBridge,
+	lyrics_bridge: spotify_lyrics::LyricsBridge,
 	/// Synthetic stream/camera textures the demo view borrows by id.
 	_demo_textures: Vec<egui::TextureHandle>,
 	/// Offline fixture flags start (and optionally pause) the demo attachment without input.
@@ -2927,6 +2929,7 @@ impl Desktop {
 			font_families: None,
 			updater: updater::Updater::new(demo),
 			spotify_bridge: spotify::SpotifyBridge::default(),
+			lyrics_bridge: spotify_lyrics::LyricsBridge::default(),
 			game_activity,
 			game_mentions: Default::default(),
 			registered_games: if demo {
@@ -7421,6 +7424,13 @@ impl eframe::App for Desktop {
 			&ctx,
 			&mut self.messaging.spotify,
 		);
+		self.lyrics_bridge.sync(
+			spotify_enabled,
+			self.messaging.spotify_lyrics,
+			self.messaging.spotify.track.as_ref(),
+			&self.runtime,
+			&ctx,
+		);
 		// The window size the interface layout shown this frame asks for.
 		let mut interface_size = None;
 		if self.login.is_some() {
@@ -7516,6 +7526,9 @@ impl eframe::App for Desktop {
 				self.messaging.notification_sound_status = "Could not save device notification settings. Changes apply only until restart.";
 			}
 			let mut commands = self.messaging.show(ui, &mut self.state);
+			if let Some(track) = self.messaging.spotify.track.as_ref() {
+				ui::spotify_lyrics::show_bar(&ctx, track);
+			}
 			self.spotify_bridge
 				.flush_command(&mut self.messaging.spotify);
 			interface_size = self.messaging.plugin_interface_size();
