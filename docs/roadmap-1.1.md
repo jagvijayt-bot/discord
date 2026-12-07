@@ -1,7 +1,5 @@
-# Melon Discord roadmap: 1.0.2 and 1.1.0
+# Melon Discord 1.1.0 roadmap
 
-1.0.2 is the bug-fix release in progress (the items below this section). 1.1.0 is the next
-major release.
 
 ## 1.1.0: Spotify island
 
@@ -21,7 +19,7 @@ major release.
 ## 1.1.0: Video
 
 - [ ] **Camera seen by others:** the camera works locally, but nobody has confirmed other people
-      see it. The camera's video packets have the same gap that the 1.0.2 screen-share fix closes
+      see it. The camera's video packets have the same gap that the screen-share fix closes
       (no RTP header extensions), so give camera packets the extensions too (content type
       0 = camera), then test with an official client on the other side.
 - [ ] **Screen share confirmed end to end:** test the 1.0.2 fix with an official client watching,
@@ -82,8 +80,8 @@ major release.
       ("Watch Stream" and similar), theme editor errors, the file-size "bytes" unit, the Spotify island.
 - [x] (Fixed in 1.0.1.) Network User-Agent still says `Serein/…` (`apps/desktop/src/audio/soundcloud.rs`,
       `crates/discord-api/src/upload/external.rs`).
-- [x] (Fixed in 1.0.2.) Glass corner radius 12 vs 14 (`design::interactive_card_frame`); search highlight colour
+- [x] (Fixed in 1.1.0.) Glass corner radius 12 vs 14 (`design::interactive_card_frame`); search highlight colour
       should use a palette token.
-- [x] (Fixed in 1.0.2.) Popups that still use an opaque fill under Liquid Glass (`account_menu.rs`, `emoji_picker.rs`,
+- [x] (Fixed in 1.1.0.) Popups that still use an opaque fill under Liquid Glass (`account_menu.rs`, `emoji_picker.rs`,
       `reactions.rs`) should use `design::glass_overlay_fill`.
-- [x] (Fixed in 1.0.2, for results in the open channel.) Message "Apps" menu in search results (only the timeline and user menus have it).
+- [x] (Fixed in 1.1.0, for results in the open channel.) Message "Apps" menu in search results (only the timeline and user menus have it).

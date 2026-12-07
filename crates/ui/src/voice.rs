@@ -1061,12 +1061,13 @@ impl MessagingUi {
 									ui.painter().text(
 										rect.center(),
 										egui::Align2::CENTER_CENTER,
-										preview.and_then(|preview| preview.error).unwrap_or_else(
+										preview.and_then(|preview| preview.error).map_or_else(
 											|| {
 												crate::i18n::translate(
 													"voice-stream-preview-preview-hidden-or-unavailable",
 												)
 											},
+											str::to_owned,
 										),
 										egui::FontId::proportional(13.0),
 										colors.muted,

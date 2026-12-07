@@ -8,7 +8,7 @@ as `-nightly.1`.
 
 ## [Unreleased]
 
-## [1.0.2] — 2026-12-07
+## [1.1.0] — unreleased
 
 Bug fixes.
 
