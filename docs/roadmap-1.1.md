@@ -1,6 +1,6 @@
-# Melon Discord 1.1.0 roadmap
+# Melon Discord 1.2.0 roadmap
 
-Planned after 1.0.0 ships. Not started.
+Planned as 1.1.0 and renamed 1.2.0. In progress.
 
 ## Features
 
