@@ -202,6 +202,8 @@ fn bar(
 			let rect =
 				Rect::from_min_size(egui::pos2(TRACK_PADDING, y), egui::vec2(inner_width, ROW));
 			y += ROW + ROW_GAP;
+			// The track height comes from `rows`; leaving it at 1 let later rows overlap the next widget.
+			rows = index + 1;
 			items.push(Item {
 				rect,
 				label,

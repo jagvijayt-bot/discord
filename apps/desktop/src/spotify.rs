@@ -324,7 +324,7 @@ mod platform_bridge {
 	/// session selection (preferring playing `*Spotify*`, then any playing session, then paused
 	/// `*Spotify*`, then current session) plus thumbnail extraction via `OpenReadAsync` ->
 	/// `AsStreamForRead` -> base64 (emitted only when the track changes).
-	const WINDOWS_SCRIPT: &str = r#"
+	pub(super) const WINDOWS_SCRIPT: &str = r#"
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Runtime.WindowsRuntime
 $asTask = [System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {
@@ -372,7 +372,10 @@ function Read-Thumb($props) {
   return $null
 }
 $lastThumbKey = ''
-$cmdTask = [Console]::In.ReadLineAsync()
+# Console.In.ReadLineAsync is synchronous on .NET Framework and would block until the app sends
+# a command, so read stdin through a StreamReader, whose ReadLineAsync is really asynchronous.
+$stdinReader = New-Object System.IO.StreamReader([Console]::OpenStandardInput())
+$cmdTask = $stdinReader.ReadLineAsync()
 while ($true) {
   $info = @{ state = 'none' }
   $isPlaying = $false
@@ -433,7 +436,7 @@ while ($true) {
           }
         }
       } catch { }
-      $cmdTask = [Console]::In.ReadLineAsync()
+      $cmdTask = $stdinReader.ReadLineAsync()
       break
     }
     Start-Sleep -Milliseconds 50
@@ -1006,6 +1009,15 @@ fn decode_base64(input: &str) -> Option<Vec<u8>> {
 #[cfg(test)]
 mod bridge_tests {
 	use super::*;
+
+	// Regression (1.0.0): Console.In.ReadLineAsync blocks on Windows PowerShell 5.1, so the
+	// helper printed nothing while the app held stdin open and the island never appeared.
+	#[cfg(target_os = "windows")]
+	#[test]
+	fn windows_bridge_does_not_block_on_console_stdin() {
+		assert!(!platform_bridge::WINDOWS_SCRIPT.contains("[Console]::In."));
+		assert!(platform_bridge::WINDOWS_SCRIPT.contains("OpenStandardInput()"));
+	}
 
 	#[test]
 	fn base64_roundtrips_binary_and_utf16le() {

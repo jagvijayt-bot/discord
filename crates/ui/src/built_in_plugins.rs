@@ -313,12 +313,13 @@ pub fn from_saved(saved: Option<&[String]>) -> BTreeSet<String> {
 		.collect()
 }
 
-/// Restores saved plugin ids and enables [`ANIMATIONS`] when migrating preferences that
-/// predate the Animations plugin (`include_animations == true`).
+/// Restores saved plugin ids and enables the plugins new in 1.0 ([`ANIMATIONS`] and
+/// [`SPOTIFY_ISLAND`]) when migrating preferences saved before 1.0 (`include_animations == true`).
 pub fn from_saved_migrated(saved: Option<&[String]>, include_animations: bool) -> BTreeSet<String> {
 	let mut ids = from_saved(saved);
 	if include_animations && saved.is_some() {
 		ids.insert(ANIMATIONS.to_owned());
+		ids.insert(SPOTIFY_ISLAND.to_owned());
 	}
 	ids
 }
@@ -655,10 +656,12 @@ mod tests {
 		let saved = vec!["silent-typing".to_owned()];
 		let migrated = from_saved_migrated(Some(&saved), true);
 		assert!(migrated.contains(ANIMATIONS));
+		assert!(migrated.contains(SPOTIFY_ISLAND), "upgrades from 0.x must get the Spotify island");
 		assert!(migrated.contains("silent-typing"));
-		// A list saved after this plugin existed keeps the user's own choice.
+		// A list saved after these plugins existed keeps the user's own choice.
 		let kept = from_saved_migrated(Some(&saved), false);
 		assert!(!kept.contains(ANIMATIONS));
+		assert!(!kept.contains(SPOTIFY_ISLAND));
 		assert!(from_saved_migrated(None, true).contains(ANIMATIONS));
 	}
 

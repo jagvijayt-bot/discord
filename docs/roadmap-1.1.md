@@ -20,11 +20,20 @@ Planned after 1.0.0 ships. Not started.
       sent (encoder output, RTP/SSRC announcement on the voice gateway, DAVE encryption of
       video frames) and compare against a stream started from the official client.
 
+- [x] **Settings sidebar overlaps itself.** Fixed in 1.0.1. In User Settings the new vertical pill tabs
+      (`pill_tabs::vertical_pill_tabs`, wired in `crates/ui/src/settings.rs` around line 689)
+      are painted over the old list instead of replacing it: section headers ("APP SETTINGS",
+      "CUSTOMIZATION") land on top of rows, only the first row of each section gets a pill,
+      and the rest (Profile, Privacy, Notifications, Voice & Video, Keybinds…) sit underneath.
+      Log out and the version footer are drawn in the middle of the list. Fix the layout so each
+      section allocates its own height, then check the friends, server settings, roles and
+      emoji picker rails that use the same component.
+
 ## Known follow-ups from 1.0.0
 
 - [ ] Translate the remaining English-only text: Custom RPC panel, voice stream buttons
       ("Watch Stream" and similar), theme editor errors, the file-size "bytes" unit, the Spotify island.
-- [ ] Network User-Agent still says `Serein/…` (`apps/desktop/src/audio/soundcloud.rs`,
+- [x] (Fixed in 1.0.1.) Network User-Agent still says `Serein/…` (`apps/desktop/src/audio/soundcloud.rs`,
       `crates/discord-api/src/upload/external.rs`).
 - [ ] Glass corner radius 12 vs 14 (`design::interactive_card_frame`); search highlight colour
       should use a palette token.

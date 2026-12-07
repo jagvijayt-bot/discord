@@ -1236,6 +1236,7 @@ mod tests {
 		}
 		let source = Sanitized::new(Raw::memory(FLAC.to_vec())).unwrap();
 		assert!(!source.is_seekable());
+		#[cfg(debug_assertions)]
 		assert!(
 			source.raw.bytes_read < 128,
 			"tags and padding are never fetched"

@@ -8,6 +8,21 @@ as `-nightly.1`.
 
 ## [Unreleased]
 
+## [1.0.1] — 2026-12-06
+
+Bug fixes.
+
+### Fixed
+
+- **Settings sidebar no longer overlaps itself.** Vertical pill rails reserved the height of a
+  single row, so the rest of each section was drawn on top of the next heading, and Log out and
+  the version footer landed mid-list. This also fixes the same rail in Friends, Server Settings,
+  Roles and the emoji picker.
+- **Spotify Dynamic Island works on Windows.** The now-playing bridge waited forever on console
+  input and never sent a track; it now reads commands without blocking.
+- **Spotify Dynamic Island is on after updating from an older version**, like other new plugins.
+- Network requests identify as `MelonDiscord/` instead of `Serein/`.
+
 ## [1.0.0] — 2026-12-06
 
 ### Added
