@@ -24,7 +24,8 @@ const ASSET_PREFIX: &str = "melon-discord";
 /// The repository has no published releases yet (GitHub answers 404 for `/releases/latest`).
 /// This is a normal state for a fresh fork, so it is reported as such instead of as a failure.
 const NO_RELEASES: &str = "No Melon Discord releases have been published yet.";
-const NO_RELEASES_STATUS: &str = "No Melon Discord releases have been published yet. Check back soon.";
+const NO_RELEASES_STATUS: &str =
+	"No Melon Discord releases have been published yet. Check back soon.";
 const MAX_METADATA: usize = 2 * 1024 * 1024;
 const MAX_DOWNLOAD: u64 = 512 * 1024 * 1024;
 const CHECK_INTERVAL: Duration = Duration::from_secs(60 * 60);
@@ -339,15 +340,15 @@ impl Updater {
 					self.next_check = Instant::now() + CHECK_INTERVAL;
 					let nightly = view.nightly;
 					self.start(runtime, ctx, 0, move |cancel, _| async move {
-						check_release(nightly, cancel).await.map(
-							|(package, log, published)| {
+						check_release(nightly, cancel)
+							.await
+							.map(|(package, log, published)| {
 								if published {
 									Outcome::Checked(package, log)
 								} else {
 									Outcome::NoReleases
 								}
-							},
-						)
+							})
 					});
 					self.status = "Checking for updates…".into();
 				}
@@ -555,6 +556,16 @@ fn releases_api_url() -> String {
 fn expected_download_url(tag: &str, name: &str) -> String {
 	format!("https://github.com/{GITHUB_REPO}/releases/download/{tag}/{name}")
 }
+/// GitHub owner and repository names are case-insensitive, and its API spells them the way the
+/// account does (`Melondevv`), so only that part ignores case; the tag and file name stay exact.
+fn is_release_download_url(url: &str, tag: &str, name: &str) -> bool {
+	let expected = expected_download_url(tag, name);
+	let repo_end = "https://github.com/".len() + GITHUB_REPO.len();
+	let (url, expected) = (url.as_bytes(), expected.as_bytes());
+	url.len() == expected.len()
+		&& url[..repo_end].eq_ignore_ascii_case(&expected[..repo_end])
+		&& url[repo_end..] == expected[repo_end..]
+}
 fn release_version(tag: &str) -> Option<semver::Version> {
 	if tag.len() > 96
 		|| !tag
@@ -734,8 +745,7 @@ fn select_release(
 		{
 			return Err("The release asset metadata is invalid.".into());
 		}
-		let expected = expected_download_url(&release.tag_name, name);
-		if asset.browser_download_url != expected {
+		if !is_release_download_url(&asset.browser_download_url, &release.tag_name, name) {
 			return Err("The asset is not from the Melon Discord release repository.".into());
 		}
 		Ok(asset.clone())
@@ -1157,6 +1167,39 @@ mod tests {
 		);
 		assert!(select_release(vec![impostor], false, &current).is_err());
 
+		// GitHub's API returns the account's own casing (`Melondevv`); 1.0.0 rejected it.
+		let capitalised = fork_release(
+			"v0.2.0",
+			false,
+			vec![
+				Asset {
+					name: wanted.clone(),
+					browser_download_url: format!(
+						"https://github.com/Melondevv/discord/releases/download/v0.2.0/{wanted}"
+					),
+					size: 1024 * 1024,
+				},
+				fork_asset("v0.2.0", "SHA256SUMS.txt", 128),
+			],
+		);
+		assert!(select_release(vec![capitalised], false, &current).is_ok());
+		// Case is ignored only for the repository, never for the tag or file name.
+		let renamed = fork_release(
+			"v0.2.0",
+			false,
+			vec![
+				Asset {
+					name: wanted.clone(),
+					browser_download_url: format!(
+						"https://github.com/melondevv/discord/releases/download/V0.2.0/{wanted}"
+					),
+					size: 1024 * 1024,
+				},
+				fork_asset("v0.2.0", "SHA256SUMS.txt", 128),
+			],
+		);
+		assert!(select_release(vec![renamed], false, &current).is_err());
+
 		// Reject releases missing SHA256SUMS.txt.
 		let missing_sums = fork_release(
 			"v0.2.0",
@@ -1195,8 +1238,16 @@ mod tests {
 	fn empty_or_off_channel_release_lists_are_up_to_date() {
 		let current = semver::Version::parse("0.1.0").unwrap();
 		// A fresh repository with zero releases is not an error.
-		assert!(select_release(Vec::new(), false, &current).unwrap().is_none());
-		assert!(select_release(Vec::new(), true, &current).unwrap().is_none());
+		assert!(
+			select_release(Vec::new(), false, &current)
+				.unwrap()
+				.is_none()
+		);
+		assert!(
+			select_release(Vec::new(), true, &current)
+				.unwrap()
+				.is_none()
+		);
 
 		// Only a prerelease published, Production channel: up to date, not a failure.
 		let Some(wanted) = asset_name("v0.2.0-nightly.1") else {

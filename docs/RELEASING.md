@@ -117,8 +117,9 @@ The updater treats GitHub Releases as the only artifact source and checks every 
 
 - **Repository pinning (mandatory)**: the API endpoint and every asset URL are derived from the
   single `GITHUB_REPO` constant (`melondevv/discord`). An asset is rejected unless its
-  `browser_download_url` is exactly
-  `https://github.com/melondevv/discord/releases/download/<tag>/<name>`; downloads may only
+  `browser_download_url` is
+  `https://github.com/melondevv/discord/releases/download/<tag>/<name>`, with the owner and
+  repository compared without case (GitHub returns `Melondevv`) and the rest exact; downloads may only
   follow redirects to trusted GitHub hosts over HTTPS with port 443.
 - **SHA-256 (mandatory, enforced)**: `SHA256SUMS.txt` must exist and contain exactly one matching
   entry for the archive. Downloading stops the moment the declared size is exceeded, and the
