@@ -54,7 +54,8 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             build-essential cmake pkg-config libclang-dev libfontconfig1-dev \
-            libgtk-4-dev libwebkitgtk-6.0-dev libxkbcommon-dev \
+            libgtk-4-dev libwebkitgtk-6.0-dev libxkbcommon-dev libxkbcommon-x11-dev \
+            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
             libwayland-dev libx11-dev libxi-dev libxrandr-dev libxcursor-dev \
             libvulkan-dev libasound2-dev libpulse-dev
 
