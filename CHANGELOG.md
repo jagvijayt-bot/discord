@@ -45,6 +45,9 @@ as `-nightly.1`.
   command.
 - **Translations:** the Custom RPC panel, screen share and stream controls, theme editor errors,
   the file-size unit and the Spotify island are translated in every language.
+- **Bots work again.** One bot with a malformed command made Melon reject every bot in the
+  channel with "Application commands are unsupported or exceed the catalog limit"; broken commands
+  are now skipped.
 - Search highlights use one shared colour.
 - CI's format check passes again, so tests run on every push.
 
