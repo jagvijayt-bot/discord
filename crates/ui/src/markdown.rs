@@ -3194,8 +3194,7 @@ impl Formatted {
 					sections.push(normal);
 					let mut highlighted = section.clone();
 					highlighted.byte_range = from..from + matched.len();
-					highlighted.format.background =
-						egui::Color32::from_rgba_unmultiplied(200, 160, 30, 85);
+					highlighted.format.background = crate::design::SEARCH_HIGHLIGHT;
 					sections.push(highlighted);
 					start = from + matched.len();
 				}
@@ -7825,7 +7824,7 @@ mod tests {
 				surface.finish(ui);
 			},
 		);
-		let color = egui::Color32::from_rgba_unmultiplied(200, 160, 30, 85);
+		let color = crate::design::SEARCH_HIGHLIGHT;
 		let painted: Vec<_> = output
 			.shapes
 			.iter()

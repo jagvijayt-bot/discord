@@ -525,7 +525,16 @@ pub fn show(
 				.interactable(false)
 				.frame(
 					egui::Frame::popup(ui.style())
-						.fill(colors.base)
+						.fill(if crate::design::liquid_glass() {
+							crate::design::glass_overlay_fill(
+								ui.visuals().dark_mode,
+								colors.base,
+								206,
+								222,
+							)
+						} else {
+							colors.base
+						})
 						.stroke(egui::Stroke::new(1.0, colors.border))
 						.inner_margin(12)
 						.corner_radius(6),

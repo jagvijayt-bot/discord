@@ -4,10 +4,15 @@ use tokio::time::Instant;
 
 const MTU: usize = 1200;
 const RTP_HEADER: usize = 12;
+// One-byte (0xBEDE) extension preamble, authenticated but not encrypted.
+const EXTENSION_PREAMBLE: usize = 4;
+// Padded one-byte extension elements, sealed in front of the video payload.
+const SCREEN_EXTENSIONS: usize = 16;
 // XChaCha20-Poly1305 tag plus the rtpsize nonce trailer.
 const TRANSPORT_OVERHEAD: usize = 20;
 // Reserve the original sequence number added by RFC 4588 retransmission.
-const MAX_PAYLOAD: usize = MTU - RTP_HEADER - TRANSPORT_OVERHEAD - 2;
+const MAX_PAYLOAD: usize =
+	MTU - RTP_HEADER - EXTENSION_PREAMBLE - SCREEN_EXTENSIONS - TRANSPORT_OVERHEAD - 2;
 pub(crate) const MAX_FRAGMENTS: usize = 2048;
 const MAX_DAVE_FRAME: usize = 2 * 1024 * 1024 + 64 * 1024;
 
@@ -91,7 +96,11 @@ impl Pacer {
 		let mut count = 0;
 		let mut shortfall = 0.0;
 		for packet in self.packets.as_slice() {
-			let bytes = (RTP_HEADER + packet.payload.len() + TRANSPORT_OVERHEAD) as f64;
+			let bytes = (RTP_HEADER
+				+ EXTENSION_PREAMBLE
+				+ SCREEN_EXTENSIONS
+				+ packet.payload.len()
+				+ TRANSPORT_OVERHEAD) as f64;
 			if bytes > self.credit {
 				shortfall = bytes - self.credit;
 				break;
@@ -394,6 +403,69 @@ fn push(
 	Ok(())
 }
 
+/// Discord's documented screen-share video extensions, in RFC 8285 one-byte form:
+/// id 11 rtp-stream-id `"100"`, id 7 video-content-type 1 (screen), id 6
+/// playout-delay 0, and id 5 transport-wide sequence number. The 13 used bytes
+/// are zero-padded to four 32-bit words.
+pub(crate) fn screen_extensions(transport_sequence: u16) -> [u8; SCREEN_EXTENSIONS] {
+	let mut extensions = [0; SCREEN_EXTENSIONS];
+	let mut at = 0;
+	// id 11, length 3: "100".
+	extensions[at] = (11 << 4) | 2;
+	at += 1;
+	extensions[at..at + 3].copy_from_slice(b"100");
+	at += 3;
+	// id 7, length 1: video content type screen.
+	extensions[at] = 7 << 4;
+	at += 1;
+	extensions[at] = 1;
+	at += 1;
+	// id 6, length 3: playout delay 0.
+	extensions[at] = (6 << 4) | 2;
+	at += 1;
+	at += 3;
+	// id 5, length 2: transport-wide sequence number.
+	extensions[at] = (5 << 4) | 1;
+	at += 1;
+	extensions[at..at + 2].copy_from_slice(&transport_sequence.to_be_bytes());
+	debug_assert_eq!(at + 2, 13);
+	extensions
+}
+
+/// Retransmissions carry the repaired stream without the primary RID extension.
+pub(crate) fn rtx_extensions(transport_sequence: u16) -> Vec<u8> {
+	without_rid(&screen_extensions(transport_sequence))
+}
+
+fn without_rid(extensions: &[u8]) -> Vec<u8> {
+	let mut out = Vec::with_capacity(extensions.len());
+	let mut rest = extensions;
+	while let Some((&header, tail)) = rest.split_first() {
+		rest = tail;
+		let id = header >> 4;
+		if id == 0 {
+			continue;
+		}
+		if id == 15 {
+			break;
+		}
+		let length = usize::from(header & 15) + 1;
+		if rest.len() < length {
+			return extensions.to_vec();
+		}
+		let (value, tail) = rest.split_at(length);
+		rest = tail;
+		if id != 11 {
+			out.push(header);
+			out.extend_from_slice(value);
+		}
+	}
+	while !out.is_empty() && !out.len().is_multiple_of(4) {
+		out.push(0);
+	}
+	out
+}
+
 fn nalus(frame: &[u8]) -> Result<Vec<&[u8]>, &'static str> {
 	let mut starts = Vec::new();
 	let mut at = 0;
@@ -472,13 +544,14 @@ mod tests {
 				.all(|packet| packet.header[1] & 0x80 == 0)
 		);
 		assert_eq!(packets.last().unwrap().header[1], 101 | 0x80);
-		assert!(
-			packets
-				.iter()
-				.all(
-					|packet| packet.header.len() + packet.payload.len() + TRANSPORT_OVERHEAD <= MTU
-				)
-		);
+		assert!(packets.iter().all(|packet| {
+			packet.header.len()
+				+ EXTENSION_PREAMBLE
+				+ SCREEN_EXTENSIONS
+				+ packet.payload.len()
+				+ TRANSPORT_OVERHEAD
+				<= MTU
+		}));
 		assert_eq!(packets[0].payload[0] & 0x1f, 28);
 		assert_ne!(packets[0].payload[1] & 0x80, 0);
 		let mut rebuilt = Vec::new();

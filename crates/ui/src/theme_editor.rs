@@ -260,7 +260,7 @@ impl ThemeEditor {
 		if manifest.name.trim().is_empty() || manifest.author.trim().is_empty() {
 			return (
 				EditorTab::Basics,
-				"Add a theme name and creator name before saving.",
+				"theme-editor-save-error-add-a-theme-name-and-creator-name-before-saving",
 				None,
 				false,
 			);
@@ -268,7 +268,7 @@ impl ThemeEditor {
 		if manifest.license.trim().is_empty() || manifest.version.trim().is_empty() {
 			return (
 				EditorTab::Advanced,
-				"Add a license and version before saving.",
+				"theme-editor-save-error-add-a-license-and-version-before-saving",
 				None,
 				false,
 			);
@@ -276,7 +276,7 @@ impl ThemeEditor {
 		if manifest.validate().is_err() {
 			return (
 				EditorTab::Advanced,
-				"Check the license, version, and optional source URL.",
+				"theme-editor-save-error-check-the-license-version-and-optional-source-url",
 				None,
 				false,
 			);
@@ -296,7 +296,7 @@ impl ThemeEditor {
 						} else {
 							EditorTab::Advanced
 						},
-						"Correct the highlighted color value.",
+						"theme-editor-save-error-correct-the-highlighted-color-value",
 						Some(dark),
 						!basic,
 					);
@@ -318,7 +318,7 @@ impl ThemeEditor {
 				}) {
 					return (
 						EditorTab::Background,
-						"Keep image and section opacity between 0% and 100%.",
+						"theme-editor-save-error-keep-image-and-section-opacity-between-0-and-100",
 						Some(dark),
 						false,
 					);
@@ -330,7 +330,7 @@ impl ThemeEditor {
 				}) {
 					return (
 						EditorTab::Advanced,
-						"Correct the highlighted gradient value.",
+						"theme-editor-save-error-correct-the-highlighted-gradient-value",
 						Some(dark),
 						false,
 					);
@@ -339,7 +339,7 @@ impl ThemeEditor {
 		}
 		(
 			EditorTab::Advanced,
-			"Check the remaining theme settings before saving.",
+			"theme-editor-save-error-check-the-remaining-theme-settings-before-saving",
 			None,
 			false,
 		)
@@ -1005,11 +1005,11 @@ impl ThemeEditor {
 		if self.discard {
 			match dialog::Confirm::new(
 				"discard-theme-draft",
-				"Discard unsaved theme?",
-				"Your changes have not been saved.",
+				"theme-editor-discard-title",
+				"theme-editor-discard-message",
 			)
-			.confirm_label("Discard changes")
-			.cancel_label("Keep editing")
+			.confirm_label("theme-editor-discard-confirm")
+			.cancel_label("theme-editor-discard-cancel")
 			.danger()
 			.show(ui.ctx())
 			{

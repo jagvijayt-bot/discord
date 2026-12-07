@@ -189,7 +189,16 @@ impl MessagingUi {
 			.width(340.0)
 			.frame(
 				egui::Frame::popup(&anchor.ctx.style_of(anchor.ctx.theme()))
-					.fill(colors.raised)
+					.fill(if design::liquid_glass() {
+						design::glass_overlay_fill(
+							anchor.ctx.theme() == egui::Theme::Dark,
+							colors.raised,
+							212,
+							228,
+						)
+					} else {
+						colors.raised
+					})
 					.inner_margin(0)
 					.corner_radius(10),
 			)

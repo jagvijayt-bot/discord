@@ -8,7 +8,27 @@ as `-nightly.1`.
 
 ## [Unreleased]
 
-## [1.0.1] — 2026-12-06
+## [1.0.2] — 2026-12-07
+
+Bug fixes.
+
+### Fixed
+
+- **In-app updates work.** GitHub spells the release owner `Melondevv` in download links, and
+  the updater compared it letter for letter, rejecting every update with "The asset is not from
+  the Melon Discord release repository". Owner and repository now compare without case.
+- **Screen share announces itself as a screen share** and its video packets carry the RTP header
+  extensions Discord's video pipeline expects (stream ID, screen content, playout delay,
+  transport sequence), plus an RTCP sender report every 5 seconds. Official clients could not
+  see Melon screen shares before; confirmation with an official viewer is still pending.
+- **Liquid Glass popups:** the account menu, emoji picker and reaction details now use the glass
+  fill, and glass cards share one corner radius.
+- **Apps in search results:** right-click a result in the open channel to run a bot's message
+  command.
+- **Translations:** the Custom RPC panel, screen share and stream controls, theme editor errors,
+  the file-size unit and the Spotify island are translated in every language.
+- Search highlights use one shared colour.
+- CI's format check passes again, so tests run on every push.
 
 Bug fixes.
 

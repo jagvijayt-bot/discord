@@ -76,12 +76,32 @@ impl Encryption {
 		if frame.len() > MAX_PACKET - 40 {
 			return Err("Stream audio packet exceeds transport limit");
 		}
+		self.seal_extensions(header, &[0x90, 0x04, 0, 0], frame)
+	}
+	/// Video RTP header extensions use the same layout as soundshare: the four-byte
+	/// one-byte extension preamble stays clear and authenticated, while the padded
+	/// element block is sealed in front of the frame. `open` strips both.
+	pub fn seal_extensions(
+		&mut self,
+		header: &[u8; 12],
+		extensions: &[u8],
+		frame: &[u8],
+	) -> Result<Vec<u8>, &'static str> {
+		if extensions.is_empty()
+			|| !extensions.len().is_multiple_of(4)
+			|| 36 + extensions.len() + frame.len() > MAX_PACKET
+		{
+			return Err("Invalid video RTP extension block");
+		}
 		let mut extended = [0; 16];
 		extended[..12].copy_from_slice(header);
 		extended[0] |= 0x10;
-		extended[12..].copy_from_slice(&[0xbe, 0xde, 0, 1]);
-		let mut payload = Vec::with_capacity(4 + frame.len());
-		payload.extend([0x90, 0x04, 0, 0]);
+		extended[12..14].copy_from_slice(&[0xbe, 0xde]);
+		let words =
+			u16::try_from(extensions.len() / 4).map_err(|_| "Invalid video RTP extension block")?;
+		extended[14..16].copy_from_slice(&words.to_be_bytes());
+		let mut payload = Vec::with_capacity(extensions.len() + frame.len());
+		payload.extend_from_slice(extensions);
 		payload.extend_from_slice(frame);
 		self.seal_packet(&extended, &payload)
 	}
@@ -112,6 +132,23 @@ impl Encryption {
 	/// rest is sealed and the four-byte nonce trails, as in the `rtpsize` RTP framing.
 	pub fn seal_rtcp(&mut self, header: &[u8; 8], body: &[u8]) -> Result<Vec<u8>, &'static str> {
 		self.seal_packet(header, body)
+	}
+	/// An unsealed RFC 3550 sender report (PT 200) for one of our media SSRCs.
+	/// `seal_rtcp` keeps the eight-byte header clear and seals the 24-byte body.
+	pub(crate) fn sender_report(
+		ssrc: u32,
+		ntp: u64,
+		rtp: u32,
+		packets: u32,
+		octets: u32,
+	) -> ([u8; 8], Vec<u8>) {
+		let mut header = [0x80, 200, 0, 6, 0, 0, 0, 0];
+		header[4..].copy_from_slice(&ssrc.to_be_bytes());
+		let mut body = Vec::with_capacity(24);
+		for word in [ssrc, (ntp >> 32) as u32, ntp as u32, rtp, packets, octets] {
+			body.extend_from_slice(&word.to_be_bytes());
+		}
+		(header, body)
 	}
 	/// Authenticate RTCP feedback before honoring a PLI for our video SSRC.
 	/// As with `seal_rtcp`, only the first eight bytes remain clear on the wire.
@@ -924,6 +961,104 @@ mod tests {
 				.is_err()
 		);
 	}
+	#[test]
+	fn screen_video_extensions_are_authenticated_and_stripped_before_dave() {
+		fn extension(block: &[u8], wanted: u8) -> Option<Vec<u8>> {
+			let mut rest = block;
+			while let Some((&header, tail)) = rest.split_first() {
+				rest = tail;
+				let id = header >> 4;
+				if id == 0 {
+					continue;
+				}
+				if id == 15 {
+					break;
+				}
+				let length = usize::from(header & 15) + 1;
+				let value = rest.get(..length)?;
+				rest = &rest[length..];
+				if id == wanted {
+					return Some(value.to_vec());
+				}
+			}
+			None
+		}
+		fn decrypt(crypto: &Encryption, packet: &[u8]) -> Vec<u8> {
+			let mut nonce = [0; 24];
+			nonce[..4].copy_from_slice(&packet[packet.len() - 4..]);
+			crypto
+				.cipher
+				.decrypt(
+					XNonce::from_slice(&nonce),
+					Payload {
+						aad: &packet[..16],
+						msg: &packet[16..packet.len() - 4],
+					},
+				)
+				.unwrap()
+		}
+		let mut crypto = Encryption::new(&[7; 32]);
+		let header = [0x90, 101, 0, 5, 0, 0, 0, 2, 0, 0, 0, 51];
+		let extensions = crate::video::screen_extensions(0x1234);
+		let frame = [0x65, 0x88, 9];
+		let packet = crypto
+			.seal_extensions(&header, &extensions, &frame)
+			.unwrap();
+		assert_eq!(packet[0], 0x90);
+		assert_eq!(&packet[12..16], &[0xbe, 0xde, 0, 4]);
+		let clear = decrypt(&crypto, &packet);
+		assert_eq!(&clear[..16], &extensions);
+		assert_eq!(extension(&clear[..16], 11).as_deref(), Some(&b"100"[..]));
+		assert_eq!(extension(&clear[..16], 7), Some(vec![1]));
+		assert_eq!(
+			extension(&clear[..16], 5),
+			Some(0x1234u16.to_be_bytes().to_vec())
+		);
+		assert_eq!(&clear[16..], &frame[..]);
+		let rtp = crypto.open(&packet).unwrap();
+		assert_eq!(rtp.payload, frame.to_vec());
+		assert_eq!(rtp.transport_sequence, Some(0x1234));
+		assert_eq!(rtp.payload_type, 101);
+
+		// RTX keeps the rest of the set but drops the primary RID.
+		let extensions = crate::video::rtx_extensions(7);
+		assert_eq!(extensions.len(), 12);
+		let packet = crypto
+			.seal_extensions(&header, &extensions, &frame)
+			.unwrap();
+		let clear = decrypt(&crypto, &packet);
+		assert_eq!(extension(&clear[..12], 11), None);
+		assert_eq!(extension(&clear[..12], 7), Some(vec![1]));
+		assert_eq!(
+			extension(&clear[..12], 5),
+			Some(7u16.to_be_bytes().to_vec())
+		);
+		assert_eq!(&clear[12..], &frame[..]);
+		let rtp = crypto.open(&packet).unwrap();
+		assert_eq!(rtp.payload, frame.to_vec());
+		assert_eq!(rtp.transport_sequence, Some(7));
+	}
+
+	#[test]
+	fn sender_reports_are_well_formed_and_authenticate() {
+		let (header, body) = Encryption::sender_report(51, 0x0102_0304_0506_0708, 180_000, 9, 1234);
+		assert_eq!(header, [0x80, 200, 0, 6, 0, 0, 0, 51]);
+		assert_eq!(body.len(), 24);
+		let words = body
+			.as_chunks::<4>()
+			.0
+			.iter()
+			.map(|word| u32::from_be_bytes(*word))
+			.collect::<Vec<_>>();
+		assert_eq!(words, [51, 0x0102_0304, 0x0506_0708, 180_000, 9, 1234]);
+		let mut crypto = Encryption::new(&[7; 32]);
+		let sealed = crypto.seal_rtcp(&header, &body).unwrap();
+		let clear = crypto.open_rtcp(&sealed).unwrap();
+		assert_eq!(clear.len(), 28);
+		assert_eq!(&clear[..8], &header);
+		assert_eq!(&clear[8..], &body);
+	}
+
 	#[test]
 	fn rtp_authentication_bounds_and_nonce_exhaustion() {
 		assert_eq!(

@@ -51,6 +51,8 @@ pub struct SearchUi {
 		String,
 		crate::extensions_ui::MessageTarget,
 	)>,
+	/// App message command chosen on a result this frame, with the message it applies to.
+	app_request: Option<(Id, Id)>,
 }
 
 impl SearchUi {
@@ -1051,6 +1053,7 @@ impl SearchUi {
 			commands.push(command);
 			self.open = false;
 		}
+		self.run_app_request(state, commands);
 	}
 	/// Results pane rendered where the member list normally lives.
 	pub fn pane(
@@ -1349,6 +1352,7 @@ impl SearchUi {
 			// A hit in another channel moves the selection; the results stay open beside it.
 			self.channel = state.selected;
 		}
+		self.run_app_request(state, commands);
 	}
 	/// Discord's pager: Previous, numbered pages with gaps, Next. A gap opens a jump field.
 	fn pager(
@@ -1650,16 +1654,26 @@ impl SearchUi {
 			preview.embeds.clone_from(&hit.embeds);
 		}
 	}
-	/// Context menu of a result card, opened when `open`: copy its text, link or ID, and run
-	/// plugin message actions on it, as the same message's menu in the conversation offers.
-	/// A result shown only as the preview-limit notice offers no text actions, since its text
-	/// is not loaded.
+	/// Runs an app's MESSAGE command chosen on a result, as the timeline's own menu does.
+	fn run_app_request(&mut self, state: &mut State, commands: &mut Vec<Command>) {
+		if let Some((command, message)) = self.app_request.take() {
+			match state.prepare_message_command(command, message) {
+				Ok(command) => commands.push(command),
+				Err(reason) => state.status = reason,
+			}
+		}
+	}
+	/// Context menu of a result card, opened when `open`: copy its text, link or ID, run a
+	/// bot's message command on it, and run plugin message actions on it, as the same
+	/// message's menu in the conversation offers. A result shown only as the preview-limit
+	/// notice offers no text actions, since its text is not loaded.
 	fn result_menu(
 		&mut self,
 		response: &egui::Response,
 		open: bool,
 		state: &State,
 		hit: &model::SearchHit,
+		avatars: &mut crate::avatars::Avatars,
 	) {
 		// Only a secondary click opens the menu; a primary click jumps to the message.
 		let popup = egui::Popup::menu(response)
@@ -1684,6 +1698,24 @@ impl SearchUi {
 				&actions,
 				extensions::Placement::Top,
 			));
+			// The same apps' message commands the timeline's menu offers, from the shared index.
+			// The core runs message commands only on the open channel's live messages.
+			let apps = state.application_commands_of(hit.channel, 3);
+			if state.selected == Some(hit.channel) && !apps.is_empty() {
+				ui.menu_button(
+					crate::i18n::translate("timeline-message-actions-apps"),
+					|ui| {
+						ui.set_min_width(200.0);
+						for command in apps {
+							let icon = Some((&mut *avatars, state.demo));
+							if crate::slash_commands::menu_app_row(ui, command, icon) {
+								self.app_request = Some((command.id, hit.id));
+								ui.close();
+							}
+						}
+					},
+				);
+			}
 			// The selection Copy is offered only for a selection made in this result's text.
 			if readable
 				&& crate::select::has_selection_in(ui.ctx(), response.rect)
@@ -1805,7 +1837,7 @@ impl SearchUi {
 				&& !egui::Popup::is_any_open(ui.ctx())
 				&& (ui.input(|i| i.pointer.secondary_clicked())
 					|| crate::select::open_menu(ui.ctx()));
-			self.result_menu(response, open, state, hit);
+			self.result_menu(response, open, state, hit, avatars);
 		}
 		let frame = egui::Frame::new()
 			.fill(if hot { colors.raised } else { colors.base })
@@ -2207,7 +2239,7 @@ fn page_button(ui: &mut egui::Ui, page: u32, current: bool) -> egui::Response {
 		label,
 		egui::FontId::new(14.0, design::semibold_family(ui.ctx())),
 		if current {
-			egui::Color32::WHITE
+			colors.accent_text
 		} else if hot {
 			colors.text_strong
 		} else {

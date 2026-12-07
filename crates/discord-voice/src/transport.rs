@@ -19,7 +19,7 @@ use std::{
 		atomic::{AtomicBool, Ordering},
 		mpsc::{Receiver, SyncSender},
 	},
-	time::Duration,
+	time::{Duration, SystemTime, UNIX_EPOCH},
 };
 use tokio::{
 	net::UdpSocket,
@@ -169,6 +169,15 @@ fn udp_keepalive(
 	let mut packet = [0x13, 0x37, 0xca, 0xfe, 0, 0, 0, 0];
 	packet[4..].copy_from_slice(&sequence.to_le_bytes());
 	failures.send(socket, &packet, "Voice UDP keepalive failed")
+}
+/// Seconds from 1900-01-01 to 1970-01-01, the RFC 3550 NTP epoch offset.
+const NTP_UNIX_OFFSET: u64 = 2_208_988_800;
+fn ntp_now() -> u64 {
+	let now = SystemTime::now()
+		.duration_since(UNIX_EPOCH)
+		.unwrap_or_default();
+	let fraction = (u64::from(now.subsec_nanos()) << 32) / 1_000_000_000;
+	((now.as_secs() + NTP_UNIX_OFFSET) << 32) | fraction
 }
 fn number(data: &Value, key: &str) -> Result<u64, &'static str> {
 	data[key].as_u64().ok_or("Malformed voice signaling field")
@@ -1482,7 +1491,7 @@ async fn run_stream_inner(
 		json!({"op":0,"d":{
 			"server_id":stream_server.to_string(),"user_id":credentials.user.to_string(),
 			"session_id":credentials.session.expose(),"token":credentials.token.expose(),
-			"video":true,"streams":if video.is_some(){vec![json!({"type":"video","rid":"100","quality":100})]}else{vec![]},
+			"video":true,"streams":if video.is_some(){vec![json!({"type":"screen","rid":"100","quality":100})]}else{vec![]},
 			"max_dave_protocol_version":1
 		}}),
 	)
@@ -1506,10 +1515,15 @@ async fn run_stream_inner(
 	let mut audio_ssrc = 0u32;
 	let mut video_ssrc = 0u32;
 	let mut rtx_ssrc = 0u32;
-	let mut random = [0; 4];
+	let mut random = [0; 6];
 	getrandom::fill(&mut random).map_err(|_| "Stream random initialization failed")?;
 	let mut sequence = u16::from_be_bytes([random[0], random[1]]);
 	let mut rtx_sequence = u16::from_be_bytes([random[2], random[3]]);
+	let mut transport_sequence = u16::from_be_bytes([random[4], random[5]]);
+	let mut video_timestamp = 0u32;
+	let mut video_packets = 0u32;
+	let mut video_octets = 0u32;
+	let mut next_sender_report = Instant::now();
 	let mut history = crate::video::History::default();
 	let mut rate = crate::video::Rate::new(
 		video.as_ref().map_or(250_000, |video| video.max_bitrate),
@@ -1581,10 +1595,17 @@ async fn run_stream_inner(
 				if history.has_pending() && outgoing.allow_repair(now,rate.target)
 					&& let Some(packet)=history.repair(rtx_ssrc,&mut rtx_sequence,now) {
 					// The original DAVE ciphertext is reused; the transport nonce is always fresh.
-					udp_failures.send(socket,&crypto.seal(&packet.header,&packet.payload)?,"Stream retransmission failed")?;
+					let extensions=crate::video::rtx_extensions(transport_sequence);
+					transport_sequence=transport_sequence.wrapping_add(1);
+					udp_failures.send(socket,&crypto.seal_extensions(&packet.header,&extensions,&packet.payload)?,"Stream retransmission failed")?;
 				}
 				for packet in outgoing.next_batch(now,rate.target) {
-					udp_failures.send(socket,&crypto.seal(&packet.header,&packet.payload)?,"Stream UDP send failed")?;
+					let extensions=crate::video::screen_extensions(transport_sequence);
+					transport_sequence=transport_sequence.wrapping_add(1);
+					udp_failures.send(socket,&crypto.seal_extensions(&packet.header,&extensions,&packet.payload)?,"Stream UDP send failed")?;
+					video_timestamp=u32::from_be_bytes(packet.header[4..8].try_into().unwrap());
+					video_packets=video_packets.wrapping_add(1);
+					video_octets=video_octets.wrapping_add(packet.payload.len() as u32);
 					if rtx_ssrc!=0 {history.remember(packet,now);}
 				}
 				metrics.finish(crate::diagnostics::Stage::VideoSend,start);
@@ -1652,7 +1673,7 @@ async fn run_stream_inner(
 					invalidate_stream(&mut video, &mut share_audio);
 					if let Some(video)=&video {
 						if let Some(event)=soundshare_announcement(&mut share_audio,audio_ssrc) {json_send(&mut ws,event).await?;}
-						let streams=json!([{"type":"video","rid":"100","ssrc":video_ssrc,"active":true,"quality":100,"rtx_ssrc":rtx_ssrc,"max_bitrate":video.max_bitrate,"max_framerate":video.settings.fps,"max_resolution":{"type":"fixed","width":video.settings.width,"height":video.settings.height}}]);
+						let streams=json!([{"type":"screen","rid":"100","ssrc":video_ssrc,"active":true,"quality":100,"rtx_ssrc":rtx_ssrc,"max_bitrate":video.max_bitrate,"max_framerate":video.settings.fps,"max_resolution":{"type":"fixed","width":video.settings.width,"height":video.settings.height}}]);
 						json_send(&mut ws,json!({"op":12,"d":{"audio_ssrc":audio_ssrc,"video_ssrc":video_ssrc,"rtx_ssrc":rtx_ssrc,"streams":streams}})).await?;
 						awaiting_keyframe=true;video.keyframe.store(true, Ordering::Release); video.ready.store(true, Ordering::Release);
 					} else {
@@ -1664,6 +1685,15 @@ async fn run_stream_inner(
 						emit(Status::Ready{privacy_code:dave.session.voice_privacy_code().unwrap_or_default().into()}).map_err(|_|"Stream interface closed")?;
 					}
 					announced=true; deadline=None;
+				}
+				// Discord's video pipeline expects a sender report per sent media SSRC about
+				// every five seconds. They share the sealed RTCP path with receiver reports.
+				if secure && announced && video.is_some() && video_ssrc!=0 && now>=next_sender_report {
+					let (header,body)=Encryption::sender_report(video_ssrc,ntp_now(),video_timestamp,video_packets,video_octets);
+					let crypto=encryption.as_mut().ok_or("Missing stream transport key")?;
+					let socket=udp.as_ref().ok_or("Missing stream UDP socket")?;
+					udp_failures.send(socket,&crypto.seal_rtcp(&header,&body)?,"Stream sender report failed")?;
+					next_sender_report=now+Duration::from_secs(5);
 				}
 				if !secure && announced {announced=false;awaiting_keyframe=true;invalidate_stream(&mut video, &mut share_audio);emit(Status::Securing).map_err(|_|"Stream interface closed")?;}
 				metrics.stream_state([

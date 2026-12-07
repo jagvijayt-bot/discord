@@ -713,11 +713,11 @@ impl SpotifyState {
 			);
 		}
 		if let Some(resp) = pin_resp {
-			let resp = resp.on_hover_text(if self.pinned {
-				"Collapse Dynamic Island"
+			let resp = resp.on_hover_text(crate::i18n::translate(if self.pinned {
+				"spotify-island-collapse-dynamic-island"
 			} else {
-				"Pin Dynamic Island open"
-			});
+				"spotify-island-pin-dynamic-island-open"
+			}));
 			if resp.clicked() {
 				self.pinned = !self.pinned;
 				if !self.pinned {
@@ -926,7 +926,7 @@ impl SpotifyState {
 			Id::unique("spotify-island-prev"),
 			prev_rect,
 			alpha,
-			"Previous track",
+			&crate::i18n::translate("spotify-island-previous-track"),
 			|p, r, s, a| {
 				paint_skip_icon(
 					p,
@@ -998,7 +998,11 @@ impl SpotifyState {
 			Color32::from_rgb(14, 16, 20).gamma_multiply(alpha),
 		);
 		if let Some(resp) = play_resp {
-			let resp = resp.on_hover_text(if track.playing { "Pause" } else { "Play" });
+			let resp = resp.on_hover_text(crate::i18n::translate(if track.playing {
+				"spotify-island-pause"
+			} else {
+				"spotify-island-play"
+			}));
 			if resp.clicked() {
 				cmd = Some(SpotifyCommand::TogglePlayPause);
 			}
@@ -1012,7 +1016,7 @@ impl SpotifyState {
 			Id::unique("spotify-island-next"),
 			next_rect,
 			alpha,
-			"Next track",
+			&crate::i18n::translate("spotify-island-next-track"),
 			|p, r, s, a| {
 				paint_skip_icon(
 					p,
@@ -1043,7 +1047,10 @@ impl SpotifyState {
 		let (dot_color, text, animate_pulse) = match hint {
 			StatusHint::VoiceCall(name) => (
 				Color32::from_rgb(47, 198, 122),
-				format!("Voice · {name}"),
+				crate::i18n::translate_args(
+					"spotify-island-status-pill-voice",
+					&[("name", name.as_str())],
+				),
 				true,
 			),
 			StatusHint::UpdateBusy(label) => (Color32::from_rgb(96, 165, 250), label.clone(), true),
@@ -1154,7 +1161,10 @@ pub(crate) fn format_duration_ms(ms: u64) -> String {
 
 fn compact_title_text(track: &SpotifyTrack) -> (String, String) {
 	if track.is_ad {
-		return ("Ad playing".to_owned(), "Spotify".to_owned());
+		return (
+			crate::i18n::translate("spotify-island-ad-playing"),
+			"Spotify".to_owned(),
+		);
 	}
 	let title = track.title.trim().to_owned();
 	let artist = track.artist.trim().to_owned();

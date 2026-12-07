@@ -292,7 +292,7 @@ impl Watch {
 						(None, Some(_)) => {
 							self.ended = Some((
 								ui::design::Level::Warning,
-								"Discord omitted the stream connection token",
+								"voice-stream-status-discord-omitted-the-stream-connection-token",
 							));
 						}
 					}
@@ -301,7 +301,7 @@ impl Watch {
 			screen::Event::Deleted { reason } => {
 				self.ended = Some((
 					ui::design::Level::Info,
-					reason.unwrap_or("The stream ended"),
+					reason.unwrap_or("voice-stream-status-the-stream-ended"),
 				));
 			}
 			screen::Event::Failed(message) => {
@@ -353,7 +353,7 @@ impl Watch {
 					))) {
 			self.stop();
 			view.texture = None;
-			self.status = "Stopped watching";
+			self.status = "voice-stream-status-stopped-watching";
 			if context.generation == state.generation && !state.demo {
 				command = Some(Command::Voice(voice::Command::StopWatching {
 					channel: context.channel,
@@ -367,7 +367,7 @@ impl Watch {
 			self.stop();
 			self.status = message;
 			// Said once; the stage keeps no line for a view that already ended.
-			ui.toasts.push(level, message);
+			ui.toasts.push(level, ui::i18n::translate_if_key(message));
 			if let Some(context) = context {
 				state.stop_watching(context.streamer);
 			}
@@ -383,7 +383,7 @@ impl Watch {
 		}
 		if state.demo && !synthetic {
 			view.status = if wanted.is_some() {
-				"Offline preview · no stream is received"
+				"voice-stream-status-offline-preview-no-stream-is-received"
 			} else {
 				""
 			};
@@ -415,7 +415,7 @@ impl Watch {
 			let Some(call) = call.filter(|call| {
 				call.generation == generation && call.channel == channel && call.request == request
 			}) else {
-				view.status = "Connect the call before watching a stream";
+				view.status = "voice-stream-status-connect-the-call-before-watching-a-stream";
 				return None;
 			};
 			self.sequence = self.sequence.wrapping_add(1);
@@ -440,7 +440,7 @@ impl Watch {
 				server: None,
 				started: Instant::now(),
 			});
-			self.status = "Requesting the stream…";
+			self.status = "voice-stream-status-requesting-the-stream";
 			command = Some(Command::Voice(voice::Command::WatchStream {
 				channel,
 				request,
@@ -452,7 +452,7 @@ impl Watch {
 			if pending.started.elapsed() >= SIGNAL_TIMEOUT {
 				self.ended = Some((
 					ui::design::Level::Warning,
-					"Discord did not provide the stream connection; try again",
+					"voice-stream-status-discord-did-not-provide-the-stream-connection-try-again",
 				));
 				ctx.request_repaint();
 			} else {
@@ -478,7 +478,10 @@ impl Watch {
 				None => {}
 			}
 			if live.task.is_finished() && self.ended.is_none() {
-				self.ended = Some((ui::design::Level::Warning, "The stream connection ended"));
+				self.ended = Some((
+					ui::design::Level::Warning,
+					"voice-stream-status-the-stream-connection-ended",
+				));
 			}
 			// Uploading copies the planes into GPU staging, so it runs under the slot lock
 			// and the decoder keeps refilling the same allocation.
@@ -494,7 +497,7 @@ impl Watch {
 						self.texture.upload(ctx, "remote-stream", picture.borrow())
 				{
 					view.texture = Some(texture);
-					self.status = "Watching the stream";
+					self.status = "voice-stream-status-watching-the-stream";
 				}
 			}
 		} else {
@@ -536,11 +539,15 @@ impl Watch {
 			let result =
 				discord_voice::watch_stream(credentials, identity, sink, audio, move |event| {
 					let status = match event {
-						Status::Connecting => "Connecting to the stream…",
-						Status::Discovering => "Checking the stream network…",
-						Status::TransportReady | Status::Securing => "Securing the stream…",
-						Status::WaitingForPeer => "Waiting for the streamer…",
-						Status::Ready { .. } => "Stream secured · waiting for video",
+						Status::Connecting => "voice-stream-status-connecting-to-the-stream",
+						Status::Discovering => "voice-stream-status-checking-the-stream-network",
+						Status::TransportReady | Status::Securing => {
+							"voice-stream-status-securing-the-stream"
+						}
+						Status::WaitingForPeer => "voice-stream-status-waiting-for-the-streamer",
+						Status::Ready { .. } => {
+							"voice-stream-status-stream-secured-waiting-for-video"
+						}
 						Status::RemoteAudio
 						| Status::Speaking(_)
 						| Status::CameraAvailable(_)
@@ -558,7 +565,7 @@ impl Watch {
 			}
 			wake.request_repaint();
 		});
-		self.status = "Connecting to the stream…";
+		self.status = "voice-stream-status-connecting-to-the-stream";
 		self.live = Some(Live {
 			context: pending.context,
 			task,
@@ -608,7 +615,7 @@ impl Watch {
 				});
 			}
 		});
-		self.status = "Watching the stream";
+		self.status = "voice-stream-status-watching-the-stream";
 		self.live = Some(Live {
 			context,
 			task,

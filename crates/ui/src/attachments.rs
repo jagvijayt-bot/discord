@@ -141,7 +141,8 @@ impl FileKind {
 pub fn format_size(bytes: u64) -> String {
 	const UNITS: [&str; 4] = ["KB", "MB", "GB", "TB"];
 	if bytes < 1024 {
-		return format!("{bytes} bytes");
+		// `bytes` is below 1024 here, so the cast to `usize` cannot truncate.
+		return crate::i18n::translate_count("attachments-format-size-bytes", bytes as usize, &[]);
 	}
 	let mut value = bytes as f64 / 1024.0;
 	let mut unit = 0;

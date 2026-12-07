@@ -362,6 +362,7 @@ async fn exchange(rekey_timeout: bool) {
 	let mut picture = None;
 	let mut audio_packets = 0;
 	let mut video_packets = 0;
+	let mut sender_reports = 0;
 	let mut previous_audio: Option<(u16, u32)> = None;
 	loop {
 		tokio::select! {
@@ -373,13 +374,19 @@ async fn exchange(rekey_timeout: bool) {
 				timestamp += 1800;
 				while let Ok(frame) = playback_rx.try_recv() { heard |= frame.samples.iter().any(|sample| sample.abs() > 0.01); }
 				if let Ok(frame) = picture_rx.try_recv() { picture = Some(frame); }
-				if heard && picture.is_some() && audio_packets >= 3 { break; }
+				if heard && picture.is_some() && audio_packets >= 3 && sender_reports > 0 { break; }
 			}
 			result = send_udp.recv_from(&mut packet) => {
 				let (length, address) = result.unwrap();
 				assert_eq!(address, send_addr);
 				if length == 8 {
 					assert_eq!(&packet[..4], &[0x13, 0x37, 0xca, 0xfe]);
+					continue;
+				}
+				if packet[1] == 200 {
+					let clear = transport.open_rtcp(&packet[..length]).expect("Authenticated stream sender report");
+					assert_eq!(&clear[..8], &[0x80, 200, 0, 6, 0, 0, 0, 51]);
+					sender_reports += 1;
 					continue;
 				}
 				let rtp = transport.open(&packet[..length]).expect("Authenticated RTP");
@@ -396,7 +403,12 @@ async fn exchange(rekey_timeout: bool) {
 						previous_audio = Some((rtp.sequence, rtp.timestamp));
 						audio_packets += 1;
 					}
-					101 => { assert_eq!(rtp.ssrc, 51); video_packets += 1; }
+					101 => {
+						assert_eq!(rtp.ssrc, 51);
+						assert_eq!(packet[0] & 0x10, 0x10);
+						assert_eq!(&packet[12..16], &[0xbe, 0xde, 0, 4]);
+						video_packets += 1;
+					}
 					other => panic!("Unexpected RTP payload type: {other}"),
 				}
 				view_udp.send_to(&packet[..length], view_addr).await.unwrap();

@@ -1245,7 +1245,16 @@ impl Picker {
 			.interactable(true)
 			.show(ui.ctx(), |ui| {
 				egui::Frame::new()
-					.fill(colors.sidebar)
+					.fill(if crate::design::liquid_glass() {
+						crate::design::glass_overlay_fill(
+							ui.visuals().dark_mode,
+							colors.sidebar,
+							192,
+							210,
+						)
+					} else {
+						colors.sidebar
+					})
 					.stroke(egui::Stroke::new(1.0, colors.border))
 					.corner_radius(8)
 					.shadow(egui::epaint::Shadow {

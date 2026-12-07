@@ -309,11 +309,8 @@ impl Surface {
 					);
 
 					for rect in &run.highlights {
-						ui.painter().rect_filled(
-							*rect,
-							0.0,
-							Color32::from_rgba_unmultiplied(200, 160, 30, 85),
-						);
+						ui.painter()
+							.rect_filled(*rect, 0.0, crate::design::SEARCH_HIGHLIGHT);
 					}
 					layout.paint(ui, run.galley_pos);
 					for art in &run.artwork {
@@ -360,11 +357,8 @@ impl Surface {
 			};
 			if let Some(layout) = &run.mapping {
 				for rect in &run.highlights {
-					ui.painter().rect_filled(
-						*rect,
-						0.0,
-						Color32::from_rgba_unmultiplied(200, 160, 30, 85),
-					);
+					ui.painter()
+						.rect_filled(*rect, 0.0, crate::design::SEARCH_HIGHLIGHT);
 				}
 				let selected = ui
 					.ctx()

@@ -290,6 +290,8 @@ const PRIMARY: Color32 = Color32::from_rgb(
 	DEFAULT_PRIMARY_COLOR[2],
 );
 const MENTION_BG: Color32 = rgba(DEFAULT_PRIMARY_RGB, 76);
+/// Background behind text that matches a search query.
+pub const SEARCH_HIGHLIGHT: Color32 = rgba(0xc8a01e, 85);
 fn dark_common(
 	base: Color32,
 	sidebar: Color32,
@@ -3298,7 +3300,7 @@ pub fn interactive_card_frame(ui: &egui::Ui, response: &egui::Response) -> egui:
 	egui::Frame::new()
 		.fill(fill)
 		.stroke(Stroke::new(1.0, border))
-		.corner_radius(if glass { 12 } else { 8 })
+		.corner_radius(if glass { 14 } else { 8 })
 }
 
 /// Centered icon, title and explanation for empty, idle and loading views.
