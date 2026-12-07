@@ -77,7 +77,7 @@ struct Application {
 struct Index {
 	application_commands: List<Box<RawValue>, MAX_COMMANDS>,
 	#[serde(default)]
-	applications: Option<List<Application, MAX_COMMANDS>>,
+	applications: Option<List<Box<RawValue>, MAX_COMMANDS>>,
 }
 #[derive(Deserialize)]
 struct Header {
@@ -97,39 +97,60 @@ struct Header {
 	permissions: Option<Permissions>,
 }
 
+/// One bot's malformed or oversized command (or application row) is skipped rather than
+/// rejecting every bot in the channel; the catalog stays within its count and byte bounds.
 pub fn decode(bytes: &[u8], guild: Option<Id>) -> Result<Vec<Command>, DecodeError> {
 	let index: Index = crate::decode(bytes)?;
 	let mut applications = BTreeMap::new();
+	// Applications whose rows were invalid: their commands' permissions are unknown, so skip them.
+	let mut rejected = std::collections::BTreeSet::new();
 	let mut application_bytes = 0;
-	for application in index.applications.unwrap_or_default().0 {
-		let permissions = application.permissions.unwrap_or_default().checked()?;
-		application_bytes += application.name.capacity()
+	for raw in index.applications.unwrap_or_default().0 {
+		let Ok(application) = serde_json::from_str::<Application>(raw.get()) else {
+			#[derive(Deserialize)]
+			struct Row {
+				id: Id,
+			}
+			if let Ok(row) = serde_json::from_str::<Row>(raw.get()) {
+				rejected.insert(row.id);
+			}
+			continue;
+		};
+		let Ok(permissions) = application.permissions.unwrap_or_default().checked() else {
+			rejected.insert(application.id);
+			continue;
+		};
+		let size = application.name.capacity()
 			+ application.icon.as_ref().map_or(0, String::capacity)
 			+ permissions.bytes()
 			+ 512;
 		if application.name.is_empty()
 			|| application.name.chars().count() > 100
-			|| application_bytes > MAX_CATALOG_BYTES
-			|| applications
-				.insert(
-					application.id,
-					(
-						application.name,
-						application
-							.icon
-							.filter(|hash| model::valid_avatar_hash(hash)),
-						permissions,
-					),
-				)
-				.is_some()
+			|| application_bytes + size > MAX_CATALOG_BYTES
+			|| applications.contains_key(&application.id)
 		{
-			return Err(DecodeError);
+			rejected.insert(application.id);
+			continue;
 		}
+		application_bytes += size;
+		applications.insert(
+			application.id,
+			(
+				application.name,
+				application
+					.icon
+					.filter(|hash| model::valid_avatar_hash(hash)),
+				permissions,
+			),
+		);
 	}
 	let mut commands = Vec::new();
+	let mut ids = std::collections::BTreeSet::new();
 	let mut command_bytes = 0;
 	for raw in index.application_commands.0 {
-		let header: Header = serde_json::from_str(raw.get()).map_err(|_| DecodeError)?;
+		let Ok(header) = serde_json::from_str::<Header>(raw.get()) else {
+			continue;
+		};
 		// Account/channel age eligibility is not represented by this client yet.
 		// CHAT_INPUT (1), USER (2) and MESSAGE (3) commands are all usable by this client.
 		if !matches!(header.kind, 1..=3)
@@ -143,9 +164,17 @@ pub fn decode(bytes: &[u8], guild: Option<Id>) -> Result<Vec<Command>, DecodeErr
 		{
 			continue;
 		}
-		let mut command: Command = serde_json::from_str(raw.get()).map_err(|_| DecodeError)?;
+		let Ok(mut command) = serde_json::from_str::<Command>(raw.get()) else {
+			continue;
+		};
+		let Ok(permissions) = header.permissions.unwrap_or_default().checked() else {
+			continue;
+		};
+		if rejected.contains(&command.application_id) {
+			continue;
+		}
 		command.default_member_permissions = header.default_member_permissions.map(|bits| bits.0);
-		command.permissions = header.permissions.unwrap_or_default().checked()?;
+		command.permissions = permissions;
 		if let Some((name, icon, permissions)) = applications.get(&command.application_id) {
 			command.application_name = name.clone();
 			command.application_icon = icon.clone();
@@ -153,15 +182,15 @@ pub fn decode(bytes: &[u8], guild: Option<Id>) -> Result<Vec<Command>, DecodeErr
 		} else {
 			command.application_name = command.application_id.to_string();
 		}
-		command_bytes += command.bytes();
-		if command_bytes > MAX_CATALOG_BYTES {
-			return Err(DecodeError);
+		let size = command.bytes();
+		if !command.valid() || command_bytes + size > MAX_CATALOG_BYTES || !ids.insert(command.id) {
+			continue;
 		}
+		command_bytes += size;
 		commands.push(command);
 	}
-	if !valid_catalog(&commands) {
-		return Err(DecodeError);
-	}
+	// Each kept command passed `valid`, ids are unique and bytes are bounded above.
+	debug_assert!(valid_catalog(&commands));
 	commands.shrink_to_fit();
 	Ok(commands)
 }

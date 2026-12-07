@@ -5564,7 +5564,7 @@ fn paint_panel_exit(
 ) {
 	let ctx = ui.ctx().clone();
 	let exit_dur = f64::from(crate::motion::duration(
-		ctx,
+		&ctx,
 		crate::motion::Fx::Calls,
 		base_seconds,
 	));

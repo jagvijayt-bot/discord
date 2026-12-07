@@ -502,7 +502,8 @@ mod tests {
 				json!(format!("{}0", u128::MAX)),
 			] {
 				permission_index["application_commands"][0]["default_member_permissions"] = bits;
-				assert!(decode_permissions(&permission_index).is_err());
+				// A malformed command is dropped; the catalog itself still decodes.
+				assert!(decode_permissions(&permission_index).unwrap().is_empty());
 			}
 			permission_index["application_commands"][0]["default_member_permissions"] = Value::Null;
 			let roles: serde_json::Map<_, _> =
@@ -516,13 +517,14 @@ mod tests {
 				permission_index[other][0]["permissions"] = Value::Null;
 				permission_index[rows][0]["permissions"] = json!({"roles":roles});
 				assert!(decode_permissions(&permission_index).is_ok());
+				// Invalid permission data on the command or its application drops that command.
 				permission_index[rows][0]["permissions"]["roles"]["101"] = json!(true);
-				assert!(decode_permissions(&permission_index).is_err());
+				assert!(decode_permissions(&permission_index).unwrap().is_empty());
 				permission_index[rows][0]["permissions"] = json!({"roles":roles});
 				permission_index[rows][0]["permissions"]["user"] = json!(false);
-				assert!(decode_permissions(&permission_index).is_err());
+				assert!(decode_permissions(&permission_index).unwrap().is_empty());
 				permission_index[rows][0]["permissions"] = json!({"roles":{"0":true}});
-				assert!(decode_permissions(&permission_index).is_err());
+				assert!(decode_permissions(&permission_index).unwrap().is_empty());
 				permission_index[rows][0]["permissions"] = json!({"roles":{"20":true}});
 				let duplicate = serde_json::to_string(&permission_index)
 					.unwrap()
@@ -532,7 +534,8 @@ mod tests {
 						duplicate.as_bytes(),
 						Some(Id(20))
 					)
-					.is_err()
+					.unwrap()
+					.is_empty()
 				);
 			}
 			permission_index["applications"][0]["permissions"] = json!({"roles":roles});
@@ -545,7 +548,17 @@ mod tests {
 				})
 				.collect::<Vec<_>>();
 			permission_index["application_commands"] = json!(repeated);
-			assert!(decode_permissions(&permission_index).is_err());
+			// Past the byte budget the catalog stops growing instead of failing every bot.
+			let kept = decode_permissions(&permission_index).unwrap();
+			assert!(!kept.is_empty() && kept.len() < 800);
+			assert!(model::application_commands::valid_catalog(&kept));
+			// One bot's broken command no longer hides the others.
+			let mut mixed: Value = serde_json::from_slice(&invalid_icon).unwrap();
+			mixed["application_commands"]
+				.as_array_mut()
+				.unwrap()
+				.push(json!({"id":"99","type":1,"name":"Bad Name","description":"x"}));
+			assert_eq!(decode_permissions(&mixed).unwrap().len(), 1);
 			assert!(
 				discord_protocol::application_commands::decode(
 					&vec![b' '; discord_protocol::MAX_WIRE + 1],
