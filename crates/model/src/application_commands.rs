@@ -577,9 +577,7 @@ impl Invocation {
 		self.command.valid()
 			&& (match self.command.kind {
 				1 => self.target.is_none(),
-				2 | 3 => {
-					self.target.is_some_and(|id| id.0 != 0) && self.options.is_empty()
-				}
+				2 | 3 => self.target.is_some_and(|id| id.0 != 0) && self.options.is_empty(),
 				_ => false,
 			})
 			&& arguments_valid(&self.command.options, &self.options)

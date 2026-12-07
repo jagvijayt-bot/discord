@@ -191,7 +191,12 @@ pub(super) fn overlay(
 	let shown = if still {
 		1.0
 	} else {
-		crate::motion::appear(ui.ctx(), crate::motion::Fx::Messages, memory.with("appear"), 2.0)
+		crate::motion::appear(
+			ui.ctx(),
+			crate::motion::Fx::Messages,
+			memory.with("appear"),
+			2.0,
+		)
 	};
 	let mark = crate::motion::paint_mark(ui);
 

@@ -622,7 +622,10 @@ impl JoinDialog {
 				|| preview.channel.is_some_and(|c| state.channel(c).is_some())
 		});
 		let member_target = preview.and_then(|preview| {
-			if preview.guild.is_some_and(|guild| state.guild(guild).is_some()) {
+			if preview
+				.guild
+				.is_some_and(|guild| state.guild(guild).is_some())
+			{
 				preview.guild.map(MemberTarget::Guild)
 			} else {
 				preview

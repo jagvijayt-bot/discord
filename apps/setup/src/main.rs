@@ -41,7 +41,11 @@ fn main() -> ExitCode {
 			.with_inner_size(WINDOW)
 			.with_resizable(false)
 			.with_maximize_button(false)
-			.with_icon(egui::IconData { rgba, width: size, height: size }),
+			.with_icon(egui::IconData {
+				rgba,
+				width: size,
+				height: size,
+			}),
 		centered: true,
 		wgpu_options: eframe::egui_wgpu::WgpuConfiguration {
 			wgpu_setup: eframe::egui_wgpu::WgpuSetup::CreateNew(gpu_setup()),
@@ -66,7 +70,8 @@ fn main() -> ExitCode {
 fn gpu_setup() -> eframe::egui_wgpu::WgpuSetupCreateNew {
 	let mut setup = eframe::egui_wgpu::WgpuSetupCreateNew::without_display_handle();
 	if cfg!(target_os = "windows") && eframe::wgpu::Backends::from_env().is_none() {
-		setup.instance_descriptor.backends = eframe::wgpu::Backends::DX12 | eframe::wgpu::Backends::GL;
+		setup.instance_descriptor.backends =
+			eframe::wgpu::Backends::DX12 | eframe::wgpu::Backends::GL;
 	}
 	setup
 }
@@ -88,7 +93,10 @@ struct Failure {
 
 impl Failure {
 	fn new(code: i32, message: impl Into<String>) -> Self {
-		Self { code, message: message.into() }
+		Self {
+			code,
+			message: message.into(),
+		}
 	}
 }
 
@@ -109,10 +117,15 @@ struct Watch {
 /// Unpacks the NSIS installer to %TEMP%, runs it with `args`, waits, and deletes it again.
 fn run_payload(args: &[OsString], watch: Option<&Watch>) -> Result<(), Failure> {
 	if PAYLOAD.is_empty() {
-		return Err(Failure::new(1, "This preview build has no installer inside."));
+		return Err(Failure::new(
+			1,
+			"This preview build has no installer inside.",
+		));
 	}
-	let path =
-		std::env::temp_dir().join(format!("melon-discord-{VERSION}-{}-setup.exe", std::process::id()));
+	let path = std::env::temp_dir().join(format!(
+		"melon-discord-{VERSION}-{}-setup.exe",
+		std::process::id()
+	));
 	std::fs::write(&path, PAYLOAD)
 		.map_err(|error| Failure::new(1, format!("Setup couldn't unpack its files: {error}.")))?;
 	let result = wait_for(&path, args, watch);
@@ -130,7 +143,12 @@ fn wait_for(path: &Path, args: &[OsString], watch: Option<&Watch>) -> Result<(),
 		match child.try_wait() {
 			Ok(Some(status)) => return outcome(status.code()),
 			Ok(None) => {}
-			Err(error) => return Err(Failure::new(1, format!("Setup stopped responding: {error}."))),
+			Err(error) => {
+				return Err(Failure::new(
+					1,
+					format!("Setup stopped responding: {error}."),
+				));
+			}
 		}
 		if let Some(watch) = watch.filter(|watch| watch.expected > 0)
 			&& measured_at.elapsed() >= Duration::from_millis(300)
@@ -151,7 +169,10 @@ fn outcome(code: Option<i32>) -> Result<(), Failure> {
 			2,
 			"A file is still in use. Close Melon Discord, then try again.",
 		)),
-		Some(code) => Err(Failure::new(code, format!("Setup stopped with error {code}."))),
+		Some(code) => Err(Failure::new(
+			code,
+			format!("Setup stopped with error {code}."),
+		)),
 		None => Err(Failure::new(1, "Setup was stopped before it finished.")),
 	}
 }
@@ -205,7 +226,10 @@ fn registry_value(name: &str) -> Option<String> {
 		const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 		command.creation_flags(CREATE_NO_WINDOW);
 	}
-	let output = command.output().ok().filter(|output| output.status.success())?;
+	let output = command
+		.output()
+		.ok()
+		.filter(|output| output.status.success())?;
 	parse_registry(&String::from_utf8_lossy(&output.stdout), name)
 }
 
@@ -213,7 +237,10 @@ fn parse_registry(text: &str, name: &str) -> Option<String> {
 	text.lines().find_map(|line| {
 		let rest = line.trim().strip_prefix(name)?;
 		// The name must end here: "DisplayVersion" must not match "DisplayVersionX".
-		let value = rest.strip_prefix(char::is_whitespace)?.trim_start().strip_prefix("REG_SZ")?;
+		let value = rest
+			.strip_prefix(char::is_whitespace)?
+			.trim_start()
+			.strip_prefix("REG_SZ")?;
 		let value = value.trim();
 		(!value.is_empty()).then(|| value.to_owned())
 	})
@@ -304,16 +331,27 @@ fn decode_icon(size: u32) -> (Vec<u8>, u32) {
 impl Setup {
 	fn new(ctx: &egui::Context) -> Self {
 		let mut fonts = egui::FontDefinitions::default();
-		fonts.font_data.insert("inter".into(), Arc::new(egui::FontData::from_static(INTER)));
 		fonts
 			.font_data
-			.insert("inter-semibold".into(), Arc::new(egui::FontData::from_static(INTER_SEMIBOLD)));
+			.insert("inter".into(), Arc::new(egui::FontData::from_static(INTER)));
+		fonts.font_data.insert(
+			"inter-semibold".into(),
+			Arc::new(egui::FontData::from_static(INTER_SEMIBOLD)),
+		);
 		if let Some(family) = fonts.families.get_mut(&FontFamily::Proportional) {
 			family.insert(0, "inter".into());
 		}
 		let mut bold = vec!["inter-semibold".to_owned()];
-		bold.extend(fonts.families.get(&FontFamily::Proportional).cloned().unwrap_or_default());
-		fonts.families.insert(FontFamily::Name("semibold".into()), bold);
+		bold.extend(
+			fonts
+				.families
+				.get(&FontFamily::Proportional)
+				.cloned()
+				.unwrap_or_default(),
+		);
+		fonts
+			.families
+			.insert(FontFamily::Name("semibold".into()), bold);
 		ctx.set_fonts(fonts);
 
 		let (rgba, size) = decode_icon(384);
@@ -337,24 +375,46 @@ impl Setup {
 	}
 
 	fn target_dir(&self) -> PathBuf {
-		self.installed.as_ref().map_or_else(default_dir, |installed| installed.dir.clone())
+		self.installed
+			.as_ref()
+			.map_or_else(default_dir, |installed| installed.dir.clone())
 	}
 
 	fn install(&mut self, ctx: &egui::Context) {
 		let fresh = self.installed.is_none();
 		let mut args: Vec<OsString> = vec!["/S".into(), "/NOLAUNCH".into()];
 		if fresh {
-			args.push(if self.desktop { "/DESKTOP" } else { "/NODESKTOP" }.into());
-			args.push(if self.startup { "/STARTUP" } else { "/NOSTARTUP" }.into());
+			args.push(
+				if self.desktop {
+					"/DESKTOP"
+				} else {
+					"/NODESKTOP"
+				}
+				.into(),
+			);
+			args.push(
+				if self.startup {
+					"/STARTUP"
+				} else {
+					"/NOSTARTUP"
+				}
+				.into(),
+			);
 		}
 		*self.shared.lock().unwrap() = Shared::default();
 		let expected = if fresh {
-			option_env!("MELON_SETUP_INSTALLED_BYTES").and_then(|bytes| bytes.parse().ok()).unwrap_or(0)
+			option_env!("MELON_SETUP_INSTALLED_BYTES")
+				.and_then(|bytes| bytes.parse().ok())
+				.unwrap_or(0)
 		} else {
 			0
 		};
-		let watch =
-			Watch { shared: Arc::clone(&self.shared), ctx: ctx.clone(), dir: self.target_dir(), expected };
+		let watch = Watch {
+			shared: Arc::clone(&self.shared),
+			ctx: ctx.clone(),
+			dir: self.target_dir(),
+			expected,
+		};
 		std::thread::spawn(move || {
 			let outcome = if PAYLOAD.is_empty() {
 				preview(&watch);
@@ -422,7 +482,11 @@ impl eframe::App for Setup {
 			ctx.send_viewport_cmd(ViewportCommand::CancelClose);
 		}
 
-		let (progress, measured) = if self.page == Page::Installing { self.progress() } else { (0.0, None) };
+		let (progress, measured) = if self.page == Page::Installing {
+			self.progress()
+		} else {
+			(0.0, None)
+		};
 		let shown = ctx.animate_value_with_time(ui.scope_id().with("ring"), progress, 0.3);
 		if self.page == Page::Installing {
 			let outcome = self.shared.lock().unwrap().outcome.clone();
@@ -439,7 +503,8 @@ impl eframe::App for Setup {
 
 		// Icon, with the install ring or the done badge.
 		let cx = full.center().x;
-		let icon_rect = Rect::from_center_size(pos2(cx, full.top() + 132.0), vec2(ICON_SIZE, ICON_SIZE));
+		let icon_rect =
+			Rect::from_center_size(pos2(cx, full.top() + 132.0), vec2(ICON_SIZE, ICON_SIZE));
 		let tile = icon_rect.shrink(ICON_SIZE * 0.1);
 		let shadow = egui::Shadow {
 			offset: [0, 10],
@@ -449,7 +514,11 @@ impl eframe::App for Setup {
 		};
 		ui.painter().add(shadow.as_shape(tile, 24));
 		let dimmed = self.page == Page::Installing;
-		let tint = if dimmed { Color32::from_white_alpha(140) } else { Color32::WHITE };
+		let tint = if dimmed {
+			Color32::from_white_alpha(140)
+		} else {
+			Color32::WHITE
+		};
 		ui.painter().image(
 			self.icon.id(),
 			icon_rect,
@@ -457,7 +526,13 @@ impl eframe::App for Setup {
 			tint,
 		);
 		if dimmed {
-			ring(ui.painter(), icon_rect.center(), ICON_SIZE * 0.5 + 12.0, shown, &colors);
+			ring(
+				ui.painter(),
+				icon_rect.center(),
+				ICON_SIZE * 0.5 + 12.0,
+				shown,
+				&colors,
+			);
 		}
 		if self.page == Page::Done {
 			let pop = ease_out_back((since / 0.4).min(1.0));
@@ -470,7 +545,8 @@ impl eframe::App for Setup {
 		painter.multiply_opacity(fade);
 		let lift = (1.0 - fade) * 6.0;
 		let title_y = icon_rect.bottom() + 26.0 + lift;
-		let button = Rect::from_center_size(pos2(cx, full.bottom() - 92.0 + lift), vec2(220.0, 38.0));
+		let button =
+			Rect::from_center_size(pos2(cx, full.bottom() - 92.0 + lift), vec2(220.0, 38.0));
 		let below = pos2(cx, button.bottom() + 20.0);
 
 		let page = self.page.clone();
@@ -479,7 +555,9 @@ impl eframe::App for Setup {
 			Page::Installing => {
 				title(&painter, cx, title_y, "Installing…", &colors);
 				let status = match measured {
-					Some(fraction) => format!("{}%  ·  Copying files", (fraction * 100.0).round() as u32),
+					Some(fraction) => {
+						format!("{}%  ·  Copying files", (fraction * 100.0).round() as u32)
+					}
 					None => "Copying files".to_owned(),
 				};
 				subtitle(&painter, cx, title_y + 32.0, &status, &colors);
@@ -532,13 +610,26 @@ impl Setup {
 	) {
 		let ctx = ui.ctx().clone();
 		let cx = button.center().x;
-		let installed = self.installed.as_ref().map(|installed| installed.version.clone());
+		let installed = self
+			.installed
+			.as_ref()
+			.map(|installed| installed.version.clone());
 		let (heading, detail, action) = match installed.as_deref() {
-			None => ("Melon Discord".to_owned(), format!("Version {VERSION}"), "Install"),
-			Some(version) if version == VERSION => {
-				("Melon Discord is installed".to_owned(), format!("Version {VERSION}"), "Reinstall")
-			}
-			Some(version) => ("Update Melon Discord".to_owned(), format!("{version} → {VERSION}"), "Update"),
+			None => (
+				"Melon Discord".to_owned(),
+				format!("Version {VERSION}"),
+				"Install",
+			),
+			Some(version) if version == VERSION => (
+				"Melon Discord is installed".to_owned(),
+				format!("Version {VERSION}"),
+				"Reinstall",
+			),
+			Some(version) => (
+				"Update Melon Discord".to_owned(),
+				format!("{version} → {VERSION}"),
+				"Update",
+			),
 		};
 		title(painter, cx, title_y, &heading, colors);
 		subtitle(painter, cx, title_y + 32.0, &detail, colors);
@@ -546,22 +637,55 @@ impl Setup {
 		if installed.is_none() {
 			let card = Rect::from_center_size(pos2(cx, title_y + 108.0), vec2(300.0, 80.0));
 			painter.rect_filled(card, 10.0, colors.raised);
-			painter.rect_stroke(card, 10.0, Stroke::new(1.0, colors.line), StrokeKind::Inside);
+			painter.rect_stroke(
+				card,
+				10.0,
+				Stroke::new(1.0, colors.line),
+				StrokeKind::Inside,
+			);
 			let (top, bottom) = card.split_top_bottom_at_y(card.center().y);
 			painter.line_segment(
-				[pos2(top.left() + 12.0, top.bottom()), pos2(top.right() - 12.0, top.bottom())],
+				[
+					pos2(top.left() + 12.0, top.bottom()),
+					pos2(top.right() - 12.0, top.bottom()),
+				],
 				Stroke::new(1.0, colors.line),
 			);
-			toggle(ui, painter, top, "Desktop shortcut", &mut self.desktop, colors);
-			toggle(ui, painter, bottom, "Open when Windows starts", &mut self.startup, colors);
+			toggle(
+				ui,
+				painter,
+				top,
+				"Desktop shortcut",
+				&mut self.desktop,
+				colors,
+			);
+			toggle(
+				ui,
+				painter,
+				bottom,
+				"Open when Windows starts",
+				&mut self.startup,
+				colors,
+			);
 			let footer = if PAYLOAD.is_empty() {
 				"Preview build · nothing will be installed"
 			} else {
 				"Installs for your account only · No admin needed"
 			};
-			painter.text(below, Align2::CENTER_CENTER, footer, FontId::proportional(11.5), colors.ink2);
+			painter.text(
+				below,
+				Align2::CENTER_CENTER,
+				footer,
+				FontId::proportional(11.5),
+				colors.ink2,
+			);
 		} else {
-			paragraph(painter, pos2(cx, title_y + 64.0), "Your chats, settings and sign-in are kept.", colors);
+			paragraph(
+				painter,
+				pos2(cx, title_y + 64.0),
+				"Your chats, settings and sign-in are kept.",
+				colors,
+			);
 			if secondary(ui, painter, below, "Uninstall…", colors) {
 				self.uninstall(&ctx);
 			}
@@ -579,7 +703,8 @@ impl Setup {
 // Drawing helpers
 
 fn enter(ctx: &egui::Context) -> bool {
-	ctx.memory(|memory| memory.focused().is_none()) && ctx.input(|input| input.key_pressed(Key::Enter))
+	ctx.memory(|memory| memory.focused().is_none())
+		&& ctx.input(|input| input.key_pressed(Key::Enter))
 }
 
 fn escape(ctx: &egui::Context) -> bool {
@@ -587,30 +712,64 @@ fn escape(ctx: &egui::Context) -> bool {
 }
 
 fn title(painter: &Painter, cx: f32, y: f32, text: &str, colors: &Palette) {
-	painter.text(pos2(cx, y), Align2::CENTER_TOP, text, semibold(22.0), colors.ink);
+	painter.text(
+		pos2(cx, y),
+		Align2::CENTER_TOP,
+		text,
+		semibold(22.0),
+		colors.ink,
+	);
 }
 
 fn subtitle(painter: &Painter, cx: f32, y: f32, text: &str, colors: &Palette) {
-	painter.text(pos2(cx, y), Align2::CENTER_TOP, text, FontId::proportional(13.0), colors.ink2);
+	painter.text(
+		pos2(cx, y),
+		Align2::CENTER_TOP,
+		text,
+		FontId::proportional(13.0),
+		colors.ink2,
+	);
 }
 
 fn paragraph(painter: &Painter, top: Pos2, text: &str, colors: &Palette) {
-	let mut job =
-		egui::text::LayoutJob::simple(text.to_owned(), FontId::proportional(13.5), colors.ink2, 300.0);
+	let mut job = egui::text::LayoutJob::simple(
+		text.to_owned(),
+		FontId::proportional(13.5),
+		colors.ink2,
+		300.0,
+	);
 	job.halign = egui::Align::Center;
 	let galley = painter.layout_job(job);
 	painter.galley(top, galley, colors.ink2);
 }
 
-fn focus_ring(painter: &Painter, rect: Rect, radius: f32, response: &egui::Response, colors: &Palette) {
+fn focus_ring(
+	painter: &Painter,
+	rect: Rect,
+	radius: f32,
+	response: &egui::Response,
+	colors: &Palette,
+) {
 	if response.has_focus() {
-		painter.rect_stroke(rect.expand(3.0), radius + 3.0, Stroke::new(2.0, colors.accent), StrokeKind::Outside);
+		painter.rect_stroke(
+			rect.expand(3.0),
+			radius + 3.0,
+			Stroke::new(2.0, colors.accent),
+			StrokeKind::Outside,
+		);
 	}
 }
 
-fn primary(ui: &mut egui::Ui, painter: &Painter, rect: Rect, label: &str, colors: &Palette) -> bool {
-	let response =
-		ui.interact(rect, ui.scope_id().with(("primary", label)), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
+fn primary(
+	ui: &mut egui::Ui,
+	painter: &Painter,
+	rect: Rect,
+	label: &str,
+	colors: &Palette,
+) -> bool {
+	let response = ui
+		.interact(rect, ui.scope_id().with(("primary", label)), Sense::click())
+		.on_hover_cursor(CursorIcon::PointingHand);
 	response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
 	let fill = if response.is_pointer_button_down_on() {
 		mix(colors.accent, colors.bg, 0.18)
@@ -621,26 +780,58 @@ fn primary(ui: &mut egui::Ui, painter: &Painter, rect: Rect, label: &str, colors
 	};
 	painter.rect_filled(rect, 9.0, fill);
 	focus_ring(painter, rect, 9.0, &response, colors);
-	painter.text(rect.center(), Align2::CENTER_CENTER, label, semibold(14.0), colors.on_accent);
+	painter.text(
+		rect.center(),
+		Align2::CENTER_CENTER,
+		label,
+		semibold(14.0),
+		colors.on_accent,
+	);
 	response.clicked()
 }
 
-fn secondary(ui: &mut egui::Ui, painter: &Painter, center: Pos2, label: &str, colors: &Palette) -> bool {
+fn secondary(
+	ui: &mut egui::Ui,
+	painter: &Painter,
+	center: Pos2,
+	label: &str,
+	colors: &Palette,
+) -> bool {
 	let font = FontId::proportional(13.0);
-	let width = painter.layout_no_wrap(label.to_owned(), font.clone(), colors.ink2).size().x;
+	let width = painter
+		.layout_no_wrap(label.to_owned(), font.clone(), colors.ink2)
+		.size()
+		.x;
 	let rect = Rect::from_center_size(center, vec2(width + 16.0, 26.0));
-	let response =
-		ui.interact(rect, ui.scope_id().with(("secondary", label)), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
+	let response = ui
+		.interact(
+			rect,
+			ui.scope_id().with(("secondary", label)),
+			Sense::click(),
+		)
+		.on_hover_cursor(CursorIcon::PointingHand);
 	response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
-	let color = if response.hovered() { colors.ink } else { colors.ink2 };
+	let color = if response.hovered() {
+		colors.ink
+	} else {
+		colors.ink2
+	};
 	painter.text(center, Align2::CENTER_CENTER, label, font, color);
 	focus_ring(painter, rect, 6.0, &response, colors);
 	response.clicked()
 }
 
-fn toggle(ui: &mut egui::Ui, painter: &Painter, row: Rect, label: &str, on: &mut bool, colors: &Palette) {
-	let response =
-		ui.interact(row, ui.scope_id().with(("toggle", label)), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
+fn toggle(
+	ui: &mut egui::Ui,
+	painter: &Painter,
+	row: Rect,
+	label: &str,
+	on: &mut bool,
+	colors: &Palette,
+) {
+	let response = ui
+		.interact(row, ui.scope_id().with(("toggle", label)), Sense::click())
+		.on_hover_cursor(CursorIcon::PointingHand);
 	if response.clicked() {
 		*on = !*on;
 	}
@@ -656,7 +847,11 @@ fn toggle(ui: &mut egui::Ui, painter: &Painter, row: Rect, label: &str, on: &mut
 	let track = Rect::from_center_size(pos2(row.right() - 32.0, row.center().y), vec2(36.0, 20.0));
 	painter.rect_filled(track, 10.0, mix(colors.line, colors.accent, t));
 	let knob_x = egui::lerp(track.left() + 10.0..=track.right() - 10.0, t);
-	painter.circle_filled(pos2(knob_x, track.center().y), 7.5, mix(colors.ink2, colors.on_accent, t));
+	painter.circle_filled(
+		pos2(knob_x, track.center().y),
+		7.5,
+		mix(colors.ink2, colors.on_accent, t),
+	);
 	focus_ring(painter, track, 10.0, &response, colors);
 }
 
@@ -669,7 +864,8 @@ fn ring(painter: &Painter, center: Pos2, radius: f32, fraction: f32, colors: &Pa
 	let steps = ((96.0 * fraction).ceil() as usize).max(2);
 	let points: Vec<Pos2> = (0..=steps)
 		.map(|step| {
-			let angle = -std::f32::consts::FRAC_PI_2 + std::f32::consts::TAU * fraction * step as f32 / steps as f32;
+			let angle = -std::f32::consts::FRAC_PI_2
+				+ std::f32::consts::TAU * fraction * step as f32 / steps as f32;
 			center + radius * vec2(angle.cos(), angle.sin())
 		})
 		.collect();
@@ -689,7 +885,10 @@ fn badge(painter: &Painter, center: Pos2, scale: f32, colors: &Palette) {
 	let check = [vec2(-6.5, 0.5), vec2(-2.0, 5.0), vec2(6.5, -4.5)]
 		.map(|point| center + point * scale)
 		.to_vec();
-	painter.add(Shape::line(check, Stroke::new(2.6 * scale, colors.on_accent)));
+	painter.add(Shape::line(
+		check,
+		Stroke::new(2.6 * scale, colors.on_accent),
+	));
 }
 
 #[cfg(test)]
@@ -699,13 +898,22 @@ mod tests {
 	#[test]
 	fn reads_registry_values_by_exact_name() {
 		let output = "\r\nHKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Melon Discord\r\n    DisplayVersionX    REG_SZ    9.9.9\r\n    DisplayVersion    REG_SZ    0.9.3\r\n\r\n";
-		assert_eq!(parse_registry(output, "DisplayVersion").as_deref(), Some("0.9.3"));
+		assert_eq!(
+			parse_registry(output, "DisplayVersion").as_deref(),
+			Some("0.9.3")
+		);
 		let path = "    InstallLocation    REG_SZ    C:\\Users\\a b\\AppData\\Local\\Programs\\Melon Discord\r\n";
 		assert_eq!(
 			parse_registry(path, "InstallLocation").as_deref(),
 			Some("C:\\Users\\a b\\AppData\\Local\\Programs\\Melon Discord")
 		);
-		assert_eq!(parse_registry("    DisplayVersion    REG_DWORD    0x1\r\n", "DisplayVersion"), None);
+		assert_eq!(
+			parse_registry(
+				"    DisplayVersion    REG_DWORD    0x1\r\n",
+				"DisplayVersion"
+			),
+			None
+		);
 		assert_eq!(parse_registry("", "DisplayVersion"), None);
 	}
 

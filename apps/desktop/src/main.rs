@@ -5366,8 +5366,7 @@ impl Desktop {
 					Err(std::sync::mpsc::TryRecvError::Disconnected) => {
 						if self.messaging.custom_font.busy && self.font_picker.is_none() {
 							self.messaging.custom_font.busy = false;
-							self.messaging.custom_font.status =
-								"Local storage worker stopped. Restart Melon Discord to save fonts.";
+							self.messaging.custom_font.status = "Local storage worker stopped. Restart Melon Discord to save fonts.";
 						}
 						if self.messaging.channel_preferences_reload
 							|| self.messaging.channel_preferences_load_pending
@@ -6206,11 +6205,7 @@ impl Desktop {
 			ctx.request_repaint();
 		}
 		let available = self.messaging.liquid_glass || self.messaging.transparency_blur;
-		let effects = (
-			available,
-			self.messaging.transparency,
-			self.messaging.blur,
-		);
+		let effects = (available, self.messaging.transparency, self.messaging.blur);
 		if effects != ui::design::default_window_effects() {
 			ui::design::set_window_effects(effects.0, effects.1, effects.2);
 			ui::design::apply(ctx);

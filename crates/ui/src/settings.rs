@@ -437,7 +437,11 @@ impl MessagingUi {
 		let height = size.y.clamp(240.0, 820.0);
 		let wide = width >= 620.0;
 		let modal = egui::Modal::new(egui::Id::unique("user-settings"))
-			.backdrop_color(egui::Color32::from_black_alpha(if glass { 105 } else { 180 }))
+			.backdrop_color(egui::Color32::from_black_alpha(if glass {
+				105
+			} else {
+				180
+			}))
 			.frame(
 				egui::Frame::new()
 					.fill(if glass {
@@ -625,11 +629,7 @@ impl MessagingUi {
 									Page::Plugins => {
 										self.plugins_page(ui);
 										ui.add_space(24.0);
-										ui.label(design::semibold(
-											ui,
-											"Plugin packages",
-											16.0,
-										));
+										ui.label(design::semibold(ui, "Plugin packages", 16.0));
 										design::hint(
 											ui,
 											"Install reviewed plugins from the catalog, or import one from this computer.",

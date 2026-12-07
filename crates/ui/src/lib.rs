@@ -8,8 +8,8 @@ mod badges;
 mod forwarding;
 pub mod motion;
 pub mod pill_tabs;
-pub mod ui_fx;
 mod role_names;
+pub mod ui_fx;
 pub use audio::{AudioCommand, AudioOrigin, AudioState, AudioUi};
 mod video;
 pub use video::{VideoCommand, VideoState, VideoUi};
@@ -3083,12 +3083,13 @@ impl MessagingUi {
 					egui::Id::unique("voice-panel"),
 					in_call,
 					|ui| {
-					if self.voice_stream_section(ui, state) {
+						if self.voice_stream_section(ui, state) {
+							divider(ui);
+						}
+						self.voice_card_section(ui, state, commands);
 						divider(ui);
-					}
-					self.voice_card_section(ui, state, commands);
-					divider(ui);
-				});
+					},
+				);
 				// Reserved before the avatar so the identity hover fill stays behind it.
 				let highlight = ui.painter().add(egui::Shape::Noop);
 				let mut identity_hover = None;
@@ -5255,7 +5256,12 @@ impl MessagingUi {
 		);
 		if glow > 0.0 {
 			let radius = if cap_top.is_some() {
-				egui::CornerRadius { nw: 0, ne: 0, sw: 12, se: 12 }
+				egui::CornerRadius {
+					nw: 0,
+					ne: 0,
+					sw: 12,
+					se: 12,
+				}
 			} else {
 				egui::CornerRadius::same(12)
 			};
@@ -6251,69 +6257,71 @@ impl MessagingUi {
 					})
 					.inner_margin(0),
 			)
-			.show(ui, |ui| crate::motion::launch_in(ui, 0, |ui| {
-				egui::Panel::bottom("account-footer")
-					.show_separator_line(false)
-					.frame(
-						egui::Frame::new()
-							// Over a window image the card's strip continues the channel list;
-							// over desktop transparency it is the rail's material, like the title bar.
-							.fill(if design::has_window_background(ui) {
-								design::section_surface(
-									ui,
-									background.sidebar,
-									design::ImageSection::ChannelList,
-								)
-							} else if layered {
-								design::section_surface(
-									ui,
-									background.base,
-									design::ImageSection::ServerList,
-								)
-							} else {
-								egui::Color32::TRANSPARENT
-							})
-							.inner_margin(egui::Margin {
-								left: 8,
-								right: 8,
-								top: 8,
-								bottom: 8,
-							}),
-					)
-					.show(ui, |ui| self.account_card(ui, state, &mut commands));
-				self.notification_rail(ui, state, &mut commands);
-				// The lists sit on their own rounded surface beside the rail, above the card.
-				let lists = ui.available_rect_before_wrap();
-				// A window image continues the lists into the card strip, so only it stays square.
-				let rounded = !design::has_window_background(ui);
-				let fill = design::section_surface(
-					ui,
-					background.sidebar,
-					design::ImageSection::ChannelList,
-				);
-				if rounded && layered {
-					// No column coat sits under the corners, so the rail's material fills the
-					// notches and the curve still reads from the title bar into the account strip.
-					let notch = design::section_surface(
+			.show(ui, |ui| {
+				crate::motion::launch_in(ui, 0, |ui| {
+					egui::Panel::bottom("account-footer")
+						.show_separator_line(false)
+						.frame(
+							egui::Frame::new()
+								// Over a window image the card's strip continues the channel list;
+								// over desktop transparency it is the rail's material, like the title bar.
+								.fill(if design::has_window_background(ui) {
+									design::section_surface(
+										ui,
+										background.sidebar,
+										design::ImageSection::ChannelList,
+									)
+								} else if layered {
+									design::section_surface(
+										ui,
+										background.base,
+										design::ImageSection::ServerList,
+									)
+								} else {
+									egui::Color32::TRANSPARENT
+								})
+								.inner_margin(egui::Margin {
+									left: 8,
+									right: 8,
+									top: 8,
+									bottom: 8,
+								}),
+						)
+						.show(ui, |ui| self.account_card(ui, state, &mut commands));
+					self.notification_rail(ui, state, &mut commands);
+					// The lists sit on their own rounded surface beside the rail, above the card.
+					let lists = ui.available_rect_before_wrap();
+					// A window image continues the lists into the card strip, so only it stays square.
+					let rounded = !design::has_window_background(ui);
+					let fill = design::section_surface(
 						ui,
-						background.base,
-						design::ImageSection::ServerList,
+						background.sidebar,
+						design::ImageSection::ChannelList,
 					);
-					design::paint_left_rounded_surface(ui.painter(), lists, 8.0, fill, notch);
-				} else {
-					let radius = if rounded {
-						egui::CornerRadius {
-							nw: 8,
-							sw: 8,
-							..Default::default()
-						}
+					if rounded && layered {
+						// No column coat sits under the corners, so the rail's material fills the
+						// notches and the curve still reads from the title bar into the account strip.
+						let notch = design::section_surface(
+							ui,
+							background.base,
+							design::ImageSection::ServerList,
+						);
+						design::paint_left_rounded_surface(ui.painter(), lists, 8.0, fill, notch);
 					} else {
-						egui::CornerRadius::ZERO
-					};
-					ui.painter().rect_filled(lists, radius, fill);
-				}
-				self.sidebar(ui, state, &title, &mut commands);
-			}));
+						let radius = if rounded {
+							egui::CornerRadius {
+								nw: 8,
+								sw: 8,
+								..Default::default()
+							}
+						} else {
+							egui::CornerRadius::ZERO
+						};
+						ui.painter().rect_filled(lists, radius, fill);
+					}
+					self.sidebar(ui, state, &title, &mut commands);
+				})
+			});
 		self.record_reading_sidebar(navigation.response.rect.width() - rail);
 		if self.channel_preferences_changed {
 			self.channel_cache.invalidate();
@@ -6508,9 +6516,11 @@ impl MessagingUi {
 								bottom: 8,
 							}),
 					)
-					.show(ui, |ui| crate::motion::launch_in(ui, 2, |ui| {
-						self.member_rows(ui, state, &mut commands);
-					}));
+					.show(ui, |ui| {
+						crate::motion::launch_in(ui, 2, |ui| {
+							self.member_rows(ui, state, &mut commands);
+						})
+					});
 			} else {
 				let response = dialog::Dialog::new("members-narrow", language.text("members"))
 					.subtitle(language.text("members-description"))
@@ -6540,187 +6550,197 @@ impl MessagingUi {
 					})
 					.inner_margin(0),
 			)
-			.show(ui, |ui| crate::motion::launch_in(ui, 1, |ui| {
-				let message_surface =
-					design::section_surface(ui, background.chat, design::ImageSection::MessageList);
-				if design::has_section_background(ui)
-					&& (state.selected.is_none() || selected_voice || selected_forum)
-				{
-					ui.painter().rect_filled(ui.max_rect(), 0, message_surface);
-				}
-				let warnings = state.startup_warnings;
-				if !warnings.presence {
-					self.friends.presence_warning_dismissed = None;
-				}
-				// Say once per connection what failed to load instead of keeping a banner up;
-				// a later category failing in the same session gets its own toast.
-				let (generation, toasted) = self.startup_warnings_toasted;
-				let toasted = if generation == state.generation {
-					toasted
-				} else {
-					Default::default()
-				};
-				let unavailable: Vec<_> = [
-					(warnings.read_state && !toasted.read_state, "read status"),
-					(
-						warnings.notifications && !toasted.notifications,
-						"notification settings",
-					),
-					(warnings.sessions && !toasted.sessions, "session status"),
-					(warnings.emojis && !toasted.emojis, "some server emoji"),
-					(
-						warnings.stickers && !toasted.stickers,
-						"some server stickers",
-					),
-					(
-						warnings.entries && !toasted.entries,
-						"some channels or contacts",
-					),
-				]
-				.into_iter()
-				.filter_map(|(unavailable, label)| unavailable.then_some(label))
-				.collect();
-				if !unavailable.is_empty() {
-					self.toasts.push(
-						design::Level::Warning,
-						format!(
-							"Couldn't load {}. Reconnect to retry.",
-							unavailable.join(", ")
-						),
-					);
-				}
-				self.startup_warnings_toasted = (state.generation, warnings);
-				if !selected_forum {
-					self.forum.leave();
-				}
-				if state.selected.is_none() && self.guild.is_none() {
-					self.call_bar(ui, state, &mut commands, None);
-					self.timeline.download.show_status(ui);
-					self.friends_page(ui, state, &mut commands);
-					return;
-				}
-				// In a DM call the header moves onto the call stage, shown while hovered.
-				let header_in_call = !search_open && self.dm_call_stage(state).is_some();
-				if !search_open && !header_in_call && dm_recipient.is_none() {
-					self.channel_header(
+			.show(ui, |ui| {
+				crate::motion::launch_in(ui, 1, |ui| {
+					let message_surface = design::section_surface(
 						ui,
-						state,
-						selected_voice,
-						show_members,
-						wide_members,
-						false,
-						&mut commands,
+						background.chat,
+						design::ImageSection::MessageList,
 					);
-				}
-				let message_fill = (design::has_section_background(ui)
-					&& state.selected.is_some()
-					&& !selected_voice
-					&& !selected_forum)
-					.then(|| {
+					if design::has_section_background(ui)
+						&& (state.selected.is_none() || selected_voice || selected_forum)
+					{
+						ui.painter().rect_filled(ui.max_rect(), 0, message_surface);
+					}
+					let warnings = state.startup_warnings;
+					if !warnings.presence {
+						self.friends.presence_warning_dismissed = None;
+					}
+					// Say once per connection what failed to load instead of keeping a banner up;
+					// a later category failing in the same session gets its own toast.
+					let (generation, toasted) = self.startup_warnings_toasted;
+					let toasted = if generation == state.generation {
+						toasted
+					} else {
+						Default::default()
+					};
+					let unavailable: Vec<_> = [
+						(warnings.read_state && !toasted.read_state, "read status"),
 						(
-							ui.painter().add(egui::Shape::Noop),
-							ui.available_rect_before_wrap().top(),
-						)
-					});
-				// A docked DM profile already keeps the header above the call.
-				self.call_bar(
-					ui,
-					state,
-					&mut commands,
-					(header_in_call && dm_recipient.is_none()).then_some((
-						selected_voice,
-						show_members,
-						wide_members,
-					)),
-				);
-				self.timeline.download.show_status(ui);
-				let Some(channel) = state.selected else {
-					ui.add_space((ui.available_height() * 0.32).max(24.0));
-					ui.vertical_centered(|ui| {
-						ui.label(
-							design::semibold(ui, language.text("no-conversation-selected"), 20.0)
-								.color(colors.text_strong),
+							warnings.notifications && !toasted.notifications,
+							"notification settings",
+						),
+						(warnings.sessions && !toasted.sessions, "session status"),
+						(warnings.emojis && !toasted.emojis, "some server emoji"),
+						(
+							warnings.stickers && !toasted.stickers,
+							"some server stickers",
+						),
+						(
+							warnings.entries && !toasted.entries,
+							"some channels or contacts",
+						),
+					]
+					.into_iter()
+					.filter_map(|(unavailable, label)| unavailable.then_some(label))
+					.collect();
+					if !unavailable.is_empty() {
+						self.toasts.push(
+							design::Level::Warning,
+							format!(
+								"Couldn't load {}. Reconnect to retry.",
+								unavailable.join(", ")
+							),
 						);
-						ui.add_space(8.0);
-						ui.label(
-							RichText::new(language.text("select-conversation")).color(colors.muted),
-						);
-					});
-					return;
-				};
-				if selected_voice {
-					if !self.voice_chat_open {
-						self.voice_channel(ui, state, channel, &mut commands);
+					}
+					self.startup_warnings_toasted = (state.generation, warnings);
+					if !selected_forum {
+						self.forum.leave();
+					}
+					if state.selected.is_none() && self.guild.is_none() {
+						self.call_bar(ui, state, &mut commands, None);
+						self.timeline.download.show_status(ui);
+						self.friends_page(ui, state, &mut commands);
 						return;
 					}
-					// Keep the existing conversation renderer beside the stage. On narrow
-					// windows chat takes the body; Hide chat returns to the full stage.
-					if ui.available_width() >= 720.0 {
-						let chat_width = (ui.available_width() * 0.4).clamp(320.0, 440.0);
-						egui::Panel::left("voice-stage")
-							.exact_size(ui.available_width() - chat_width)
-							.resizable(false)
-							.frame(egui::Frame::NONE)
-							.show(ui, |ui| {
-								self.voice_channel(ui, state, channel, &mut commands);
-							});
-					}
-				}
-				if selected_forum {
-					// Both post fields paste like the message composer: files and images from
-					// any app join the post's attachments, text lands in the focused field.
-					if let Some(field) = self.forum.paste.take() {
-						self.menu_paste = Some(field);
-					}
-					if let Some(field) =
-						[forum::title_id(), forum::body_id()]
-							.into_iter()
-							.find(|id| {
-								self.menu_paste == Some(*id)
-									|| ui.ctx().memory(|m| m.has_focus(*id))
-							}) {
-						let ctx = ui.ctx().clone();
-						self.clipboard_paste(
-							&ctx,
+					// In a DM call the header moves onto the call stage, shown while hovered.
+					let header_in_call = !search_open && self.dm_call_stage(state).is_some();
+					if !search_open && !header_in_call && dm_recipient.is_none() {
+						self.channel_header(
+							ui,
 							state,
-							channel,
-							field,
-							!egui::Popup::is_any_open(&ctx),
+							selected_voice,
+							show_members,
+							wide_members,
+							false,
+							&mut commands,
 						);
 					}
-					// A post's first message uses the same upload tray as the composer.
-					let textures = self.attachment_textures(ui.ctx());
-					let files = self.selected_files();
-					let view = shortcuts::ShortcutView::new(
-						&self.channel_preferences,
-						self.shortcuts_available(state),
-					);
-					let mut toggle_spoiler = None;
-					let mut staged = forum::Staged {
-						files: &files,
-						spoilers: &self.attachment_spoilers,
-						toggle_spoiler: &mut toggle_spoiler,
-						textures: &textures,
-						choose: &mut self.attach_requested,
-						remove: &mut self.remove_attachment_index,
-						clear: &mut self.remove_attachment_requested,
-						busy: self.upload_busy,
-					};
-					self.forum.show(
+					let message_fill = (design::has_section_background(ui)
+						&& state.selected.is_some()
+						&& !selected_voice
+						&& !selected_forum)
+						.then(|| {
+							(
+								ui.painter().add(egui::Shape::Noop),
+								ui.available_rect_before_wrap().top(),
+							)
+						});
+					// A docked DM profile already keeps the header above the call.
+					self.call_bar(
 						ui,
 						state,
-						channel,
 						&mut commands,
-						(&mut self.scroll, &mut staged, &mut self.avatars),
-						(&mut self.channel_menu, view, &mut self.profile),
+						(header_in_call && dm_recipient.is_none()).then_some((
+							selected_voice,
+							show_members,
+							wide_members,
+						)),
 					);
-					if let Some(index) = toggle_spoiler {
-						self.toggle_attachment_spoiler(index, files.len());
+					self.timeline.download.show_status(ui);
+					let Some(channel) = state.selected else {
+						ui.add_space((ui.available_height() * 0.32).max(24.0));
+						ui.vertical_centered(|ui| {
+							ui.label(
+								design::semibold(
+									ui,
+									language.text("no-conversation-selected"),
+									20.0,
+								)
+								.color(colors.text_strong),
+							);
+							ui.add_space(8.0);
+							ui.label(
+								RichText::new(language.text("select-conversation"))
+									.color(colors.muted),
+							);
+						});
+						return;
+					};
+					if selected_voice {
+						if !self.voice_chat_open {
+							self.voice_channel(ui, state, channel, &mut commands);
+							return;
+						}
+						// Keep the existing conversation renderer beside the stage. On narrow
+						// windows chat takes the body; Hide chat returns to the full stage.
+						if ui.available_width() >= 720.0 {
+							let chat_width = (ui.available_width() * 0.4).clamp(320.0, 440.0);
+							egui::Panel::left("voice-stage")
+								.exact_size(ui.available_width() - chat_width)
+								.resizable(false)
+								.frame(egui::Frame::NONE)
+								.show(ui, |ui| {
+									self.voice_channel(ui, state, channel, &mut commands);
+								});
+						}
 					}
-					return;
-				}
-				self.conversation(ui, state, channel, &mut commands, message_fill);
-			}));
+					if selected_forum {
+						// Both post fields paste like the message composer: files and images from
+						// any app join the post's attachments, text lands in the focused field.
+						if let Some(field) = self.forum.paste.take() {
+							self.menu_paste = Some(field);
+						}
+						if let Some(field) =
+							[forum::title_id(), forum::body_id()]
+								.into_iter()
+								.find(|id| {
+									self.menu_paste == Some(*id)
+										|| ui.ctx().memory(|m| m.has_focus(*id))
+								}) {
+							let ctx = ui.ctx().clone();
+							self.clipboard_paste(
+								&ctx,
+								state,
+								channel,
+								field,
+								!egui::Popup::is_any_open(&ctx),
+							);
+						}
+						// A post's first message uses the same upload tray as the composer.
+						let textures = self.attachment_textures(ui.ctx());
+						let files = self.selected_files();
+						let view = shortcuts::ShortcutView::new(
+							&self.channel_preferences,
+							self.shortcuts_available(state),
+						);
+						let mut toggle_spoiler = None;
+						let mut staged = forum::Staged {
+							files: &files,
+							spoilers: &self.attachment_spoilers,
+							toggle_spoiler: &mut toggle_spoiler,
+							textures: &textures,
+							choose: &mut self.attach_requested,
+							remove: &mut self.remove_attachment_index,
+							clear: &mut self.remove_attachment_requested,
+							busy: self.upload_busy,
+						};
+						self.forum.show(
+							ui,
+							state,
+							channel,
+							&mut commands,
+							(&mut self.scroll, &mut staged, &mut self.avatars),
+							(&mut self.channel_menu, view, &mut self.profile),
+						);
+						if let Some(index) = toggle_spoiler {
+							self.toggle_attachment_spoiler(index, files.len());
+						}
+						return;
+					}
+					self.conversation(ui, state, channel, &mut commands, message_fill);
+				})
+			});
 		self.show_overlays(
 			ui,
 			state,
@@ -6885,8 +6905,9 @@ impl MessagingUi {
 				let cursor = state.trail.cursor();
 				let direction = ui.ctx().data_mut(|data| {
 					let key = egui::Id::unique("conversation-direction");
-					let (last_channel, last_cursor, direction) =
-						data.get_temp::<(Id, usize, i8)>(key).unwrap_or((channel, cursor, 0));
+					let (last_channel, last_cursor, direction) = data
+						.get_temp::<(Id, usize, i8)>(key)
+						.unwrap_or((channel, cursor, 0));
 					let direction = if last_channel == channel {
 						direction
 					} else {
@@ -7008,8 +7029,7 @@ impl MessagingUi {
 						.open_reaction(state, message, anchor, trigger);
 				}
 				self.reaction_picker.hide_nitro_emojis = self.hide_nitro_emojis;
-				self.reaction_picker.fake_nitro =
-					self.built_in_on(built_in_plugins::FAKE_NITRO);
+				self.reaction_picker.fake_nitro = self.built_in_on(built_in_plugins::FAKE_NITRO);
 				self.reaction_picker
 					.show_reaction(ui, state, &mut self.avatars, commands);
 				if let Some((message, emoji, open)) = self.timeline.reaction_users.take()

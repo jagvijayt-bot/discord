@@ -238,9 +238,10 @@ fn decode_artwork_bytes(bytes: &[u8]) -> Option<Arc<eframe::egui::ColorImage>> {
 	};
 	let rgba = resized.to_rgba8();
 	let size = [rgba.width() as usize, rgba.height() as usize];
-	Some(Arc::new(
-		eframe::egui::ColorImage::from_rgba_unmultiplied(size, rgba.as_raw()),
-	))
+	Some(Arc::new(eframe::egui::ColorImage::from_rgba_unmultiplied(
+		size,
+		rgba.as_raw(),
+	)))
 }
 
 /// Tracks the last emitted snapshot so steady playback doesn't spam UI updates or repaints.
@@ -276,7 +277,11 @@ impl EmissionDeduper {
 
 	/// Returns `Some(track_opt)` only when something meaningful changed compared to the last
 	/// emitted track (metadata, play state, artwork, or >1.2s position drift).
-	fn accept(&mut self, next: Option<ui::SpotifyTrack>, now: std::time::Instant) -> Option<Option<ui::SpotifyTrack>> {
+	fn accept(
+		&mut self,
+		next: Option<ui::SpotifyTrack>,
+		now: std::time::Instant,
+	) -> Option<Option<ui::SpotifyTrack>> {
 		let changed = match (&self.last, &next) {
 			(None, None) => false,
 			(Some(_), None) | (None, Some(_)) => true,
@@ -510,7 +515,9 @@ while ($true) {
 							match commands.recv_timeout(Duration::from_millis(120)) {
 								Ok(cmd) => {
 									let line = match cmd {
-										ui::SpotifyCommand::TogglePlayPause => "TOGGLE\n".to_owned(),
+										ui::SpotifyCommand::TogglePlayPause => {
+											"TOGGLE\n".to_owned()
+										}
 										ui::SpotifyCommand::Next => "NEXT\n".to_owned(),
 										ui::SpotifyCommand::Previous => "PREV\n".to_owned(),
 										ui::SpotifyCommand::Seek(ms) => format!("SEEK {ms}\n"),
@@ -716,7 +723,8 @@ JSON.stringify(out);
 				} else {
 					playing = p.state == "playing";
 					let duration_ms = p.length.max(0.0).round() as u64;
-					let position_ms = (p.position.max(0.0).round() as u64).min(duration_ms.max(u64::MAX / 2));
+					let position_ms =
+						(p.position.max(0.0).round() as u64).min(duration_ms.max(u64::MAX / 2));
 					Some(ui::SpotifyTrack {
 						title: p.title,
 						artist: p.artist,
@@ -752,7 +760,9 @@ JSON.stringify(out);
 			ui::SpotifyCommand::TogglePlayPause => "pick.playpause();".to_owned(),
 			ui::SpotifyCommand::Next => "pick.nextTrack();".to_owned(),
 			ui::SpotifyCommand::Previous => "pick.previousTrack();".to_owned(),
-			ui::SpotifyCommand::Seek(ms) => format!("pick.playerPosition = {:.2};", ms as f64 / 1000.0),
+			ui::SpotifyCommand::Seek(ms) => {
+				format!("pick.playerPosition = {:.2};", ms as f64 / 1000.0)
+			}
 		};
 		let script = format!(
 			"let pick = null; for (const n of ['Spotify', 'Music']) {{ try {{ const a = Application(n); if (!a.running()) continue; const s = String(a.playerState()); if (s === 'playing') {{ pick = a; break; }} if (s !== 'stopped' && !pick) pick = a; }} catch (e) {{}} }} if (pick) {{ try {{ {action} }} catch (e) {{}} }}"
@@ -982,10 +992,7 @@ fn decode_base64(input: &str) -> Option<Vec<u8>> {
 			_ => None,
 		}
 	}
-	let cleaned: Vec<u8> = input
-		.bytes()
-		.filter(|b| !b.is_ascii_whitespace())
-		.collect();
+	let cleaned: Vec<u8> = input.bytes().filter(|b| !b.is_ascii_whitespace()).collect();
 	if cleaned.is_empty() || cleaned.len() % 4 != 0 {
 		return None;
 	}
@@ -1030,7 +1037,10 @@ mod bridge_tests {
 			}
 		}
 		let enc = encode_utf16le_base64("hi");
-		assert_eq!(decode_base64(&enc).as_deref(), Some(&[b'h', 0, b'i', 0][..]));
+		assert_eq!(
+			decode_base64(&enc).as_deref(),
+			Some(&[b'h', 0, b'i', 0][..])
+		);
 	}
 
 	#[test]

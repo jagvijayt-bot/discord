@@ -1291,8 +1291,7 @@ pub(super) fn menu_app_row(
 ) -> bool {
 	let colors = design::palette(ui);
 	let width = ui.available_width().clamp(160.0, 260.0);
-	let (rect, response) =
-		ui.allocate_exact_size(egui::vec2(width, 30.0), egui::Sense::click());
+	let (rect, response) = ui.allocate_exact_size(egui::vec2(width, 30.0), egui::Sense::click());
 	let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
 	if response.hovered() || response.has_focus() {
 		ui.painter().rect_filled(rect, 6, colors.hover);
@@ -1309,9 +1308,8 @@ pub(super) fn menu_app_row(
 		egui::FontId::proportional(14.0),
 		colors.text,
 	);
-	response.widget_info(|| {
-		egui::WidgetInfo::labeled(egui::Role::Button, true, command.name.as_str())
-	});
+	response
+		.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, command.name.as_str()));
 	response.clicked()
 		|| (response.has_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter)))
 }

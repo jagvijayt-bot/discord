@@ -76,12 +76,14 @@ fn advance(
 pub fn spring(ctx: &Context, fx: Fx, id: Id, target: f32, response: f32) -> f32 {
 	let now = ctx.input(|input| input.time);
 	let frame = ctx.cumulative_frame_nr();
-	let mut state = ctx.data_mut(|data| data.get_temp::<SpringState>(id)).unwrap_or(SpringState {
-		value: target,
-		velocity: 0.0,
-		time: now,
-		frame,
-	});
+	let mut state = ctx
+		.data_mut(|data| data.get_temp::<SpringState>(id))
+		.unwrap_or(SpringState {
+			value: target,
+			velocity: 0.0,
+			time: now,
+			frame,
+		});
 	if !motion::on(ctx, fx) || now < state.time || now - state.time > SNAP_AFTER {
 		state.value = target;
 		state.velocity = 0.0;
@@ -137,12 +139,14 @@ pub fn pop_in(ctx: &Context, fx: Fx, id: Id, first_scale: f32, rise: f32) -> Pop
 	}
 	let now = ctx.input(|input| input.time);
 	let frame = ctx.cumulative_frame_nr();
-	let mut state = ctx.data_mut(|data| data.get_temp::<SpringState>(id)).unwrap_or(SpringState {
-		value: 0.0,
-		velocity: 0.0,
-		time: now,
-		frame,
-	});
+	let mut state = ctx
+		.data_mut(|data| data.get_temp::<SpringState>(id))
+		.unwrap_or(SpringState {
+			value: 0.0,
+			velocity: 0.0,
+			time: now,
+			frame,
+		});
 	// A gap of a frame means it was not shown last frame: start the pop again.
 	if state.frame + 1 < frame || now < state.time {
 		state.value = 0.0;
@@ -150,14 +154,7 @@ pub fn pop_in(ctx: &Context, fx: Fx, id: Id, first_scale: f32, rise: f32) -> Pop
 		state.time = now;
 	}
 	state.frame = frame;
-	let moving = advance(
-		&mut state,
-		now,
-		1.0,
-		POP_RESPONSE,
-		0.66,
-		motion::speed(ctx),
-	);
+	let moving = advance(&mut state, now, 1.0, POP_RESPONSE, 0.66, motion::speed(ctx));
 	ctx.data_mut(|data| data.insert_temp(id, state));
 	if moving {
 		ctx.request_repaint();
@@ -382,7 +379,13 @@ mod tests {
 					..Default::default()
 				},
 				|ui| {
-					pop = pop_in(ui.ctx(), Fx::Popups, Id::unique("ui-fx-pop-reduced"), 0.95, 6.0);
+					pop = pop_in(
+						ui.ctx(),
+						Fx::Popups,
+						Id::unique("ui-fx-pop-reduced"),
+						0.95,
+						6.0,
+					);
 					value = spring(
 						ui.ctx(),
 						Fx::Hover,
@@ -437,7 +440,10 @@ mod tests {
 		}
 		time += 1.0 / 60.0;
 		let settled = sample(time, true).expect("still shown");
-		assert_eq!((settled.scale, settled.opacity, settled.rise), (1.0, 1.0, 0.0));
+		assert_eq!(
+			(settled.scale, settled.opacity, settled.rise),
+			(1.0, 1.0, 0.0)
+		);
 		assert!(!settled.animating);
 		// A missing frame means it closed, so the next showing pops in again.
 		time += 1.0 / 60.0;
@@ -474,7 +480,10 @@ mod tests {
 		assert!(second.offset > front.offset && second.scale < front.scale);
 		assert!(third.offset > second.offset && third.scale < second.scale);
 		let deep = stack_pose(9.0, 12.0, 0.04);
-		assert!((deep.offset - 36.0).abs() < 1e-4, "depth caps at three cards");
+		assert!(
+			(deep.offset - 36.0).abs() < 1e-4,
+			"depth caps at three cards"
+		);
 		assert!((deep.scale - 0.88).abs() < 1e-4);
 		assert_eq!(
 			stack_pose(-4.0, 12.0, 0.04),
@@ -492,6 +501,10 @@ mod tests {
 		assert!(
 			(swipe_pose(-90.0, 320.0).progress - swipe_pose(90.0, 320.0).progress).abs() < 1e-6
 		);
-		assert_eq!(swipe_pose(50.0, 0.0).progress, 1.0, "a zero width still dismisses");
+		assert_eq!(
+			swipe_pose(50.0, 0.0).progress,
+			1.0,
+			"a zero width still dismisses"
+		);
 	}
 }

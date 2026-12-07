@@ -241,8 +241,7 @@ mod tests {
 						{"type":3,"name":"label","description":"Label","required":true,"max_length":20},
 						{"type":5,"name":"private","description":"Private"},
 						{"type":6,"name":"user","description":"User"}]}]}]});
-			let index =
-				json!({"application_commands":[definition,
+			let index = json!({"application_commands":[definition,
 				{"type":2,"id":"30","version":"31","application_id":"12","name":"Translate",
 					"description":"","contexts":[0]},
 				{"type":3,"id":"40","version":"41","application_id":"12","name":"Report",
@@ -251,7 +250,7 @@ mod tests {
 				{"type":1,"contexts":[1]}, {"type":1,"guild_id":"99"}],
 				"applications":[{"id":"12","name":"Synthetic App","icon":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
 					"permissions":{"user":false,"roles":{"20":true},"channels":{"19":true}}}]})
-				.to_string();
+			.to_string();
 			let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
 			let mut api = DiscordApi::new(Arc::new(
 				SessionSecret::from_owner_input("SYNTHETIC_SLASH_TOKEN".into()).unwrap(),

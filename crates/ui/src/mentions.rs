@@ -810,9 +810,7 @@ impl Menu {
 							} else {
 								state.can_send(channel)
 									|| state
-										.custom_emoji_unavailable_reason(
-											channel, guild.id, emoji,
-										)
+										.custom_emoji_unavailable_reason(channel, guild.id, emoji)
 										.is_none()
 							}
 							&& !(self.hide_nitro_emojis

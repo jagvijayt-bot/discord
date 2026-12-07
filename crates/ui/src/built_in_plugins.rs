@@ -452,7 +452,9 @@ impl MessagingUi {
 
 	fn animations_plugin_settings(&mut self, ui: &mut egui::Ui, enabled: bool) {
 		let open_id = egui::Id::unique("animations-plugin-settings-open");
-		let mut open = ui.data(|data| data.get_temp::<bool>(open_id)).unwrap_or(false);
+		let mut open = ui
+			.data(|data| data.get_temp::<bool>(open_id))
+			.unwrap_or(false);
 		let colors = design::palette(ui);
 		ui.add_space(4.0);
 		ui.horizontal(|ui| {
@@ -514,42 +516,54 @@ impl MessagingUi {
 							design::switch(
 								ui,
 								"Popups & menus",
-								Some("Entrances, exit ghosts, tooltips, dialogs, toasts and media zoom."),
+								Some(
+									"Entrances, exit ghosts, tooltips, dialogs, toasts and media zoom.",
+								),
 								&mut settings.popups,
 							);
 							design::card_divider(ui);
 							design::switch(
 								ui,
 								"Sliding highlights",
-								Some("Springing channel and settings highlights, rail pills and focus glide."),
+								Some(
+									"Springing channel and settings highlights, rail pills and focus glide.",
+								),
 								&mut settings.highlights,
 							);
 							design::card_divider(ui);
 							design::switch(
 								ui,
 								"Messages",
-								Some("Incoming message rise, composer bars, typing indicator and search cascade."),
+								Some(
+									"Incoming message rise, composer bars, typing indicator and search cascade.",
+								),
 								&mut settings.messages,
 							);
 							design::card_divider(ui);
 							design::switch(
 								ui,
 								"Reactions",
-								Some("Flying reaction arc, chip spring-pop, count roll, bursts and emoji picker cells."),
+								Some(
+									"Flying reaction arc, chip spring-pop, count roll, bursts and emoji picker cells.",
+								),
 								&mut settings.reactions,
 							);
 							design::card_divider(ui);
 							design::switch(
 								ui,
 								"Hover effects",
-								Some("Hover wakes, press feedback, switches, sliders and icon micro-motion."),
+								Some(
+									"Hover wakes, press feedback, switches, sliders and icon micro-motion.",
+								),
 								&mut settings.hover,
 							);
 							design::card_divider(ui);
 							design::switch(
 								ui,
 								"Page transitions",
-								Some("Conversation and settings fades, launch reveal and theme crossfades."),
+								Some(
+									"Conversation and settings fades, launch reveal and theme crossfades.",
+								),
 								&mut settings.pages,
 							);
 						});
@@ -656,7 +670,10 @@ mod tests {
 		let saved = vec!["silent-typing".to_owned()];
 		let migrated = from_saved_migrated(Some(&saved), true);
 		assert!(migrated.contains(ANIMATIONS));
-		assert!(migrated.contains(SPOTIFY_ISLAND), "upgrades from 0.x must get the Spotify island");
+		assert!(
+			migrated.contains(SPOTIFY_ISLAND),
+			"upgrades from 0.x must get the Spotify island"
+		);
 		assert!(migrated.contains("silent-typing"));
 		// A list saved after these plugins existed keeps the user's own choice.
 		let kept = from_saved_migrated(Some(&saved), false);

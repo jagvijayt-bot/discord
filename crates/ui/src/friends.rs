@@ -465,13 +465,8 @@ impl MessagingUi {
 					let selected = entries
 						.iter()
 						.position(|(tab, _, _)| *tab == self.friends.tab);
-					if let Some(index) = crate::pill_tabs::pill_tabs(
-						ui,
-						"friends-tabs",
-						&tabs,
-						selected,
-					)
-					.picked
+					if let Some(index) =
+						crate::pill_tabs::pill_tabs(ui, "friends-tabs", &tabs, selected).picked
 					{
 						let tab = entries[index].0;
 						self.friends.tab = tab;

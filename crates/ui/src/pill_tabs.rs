@@ -562,7 +562,14 @@ fn morph(ctx: &egui::Context, id: Id, target: Rect) -> Rect {
 }
 
 /// Advances one edge by `support` seconds in fixed sub-steps, snapping once it has arrived.
-fn step(value: &mut f32, velocity: &mut f32, goal: f32, response: f32, rate: f32, support: f32) -> bool {
+fn step(
+	value: &mut f32,
+	velocity: &mut f32,
+	goal: f32,
+	response: f32,
+	rate: f32,
+	support: f32,
+) -> bool {
 	let omega = std::f32::consts::TAU / (response / rate).max(0.05);
 	let (stiffness, damping) = (omega * omega, 2.0 * 0.78 * omega);
 	let steps = (support * 240.0).ceil().max(1.0);
@@ -700,7 +707,11 @@ mod tests {
 	#[test]
 	fn settled_bar_requests_no_repaints() {
 		let ctx = egui::Context::default();
-		let tabs = [PillTab::new("One"), PillTab::new("Two"), PillTab::new("Three")];
+		let tabs = [
+			PillTab::new("One"),
+			PillTab::new("Two"),
+			PillTab::new("Three"),
+		];
 		let mut time = 0.0;
 		let mut frame = |selected: usize| {
 			let frame = render(&ctx, 400.0, &tabs, Some(selected), Vec::new(), time);
@@ -781,7 +792,14 @@ mod tests {
 				*time,
 			);
 			*time += 1.0 / 60.0;
-			let frame = render(&ctx, 420.0, &tabs, Some(selected), vec![button(false)], *time);
+			let frame = render(
+				&ctx,
+				420.0,
+				&tabs,
+				Some(selected),
+				vec![button(false)],
+				*time,
+			);
 			*time += 1.0 / 60.0;
 			frame
 		};
@@ -863,7 +881,10 @@ mod tests {
 			.iter()
 			.map(|(_, rect)| (rect.center().y / 8.0).round() as i32)
 			.collect();
-		assert!(rows.len() > 1, "six long labels wrap onto more than one row");
+		assert!(
+			rows.len() > 1,
+			"six long labels wrap onto more than one row"
+		);
 		for (label, rect) in &frame.texts {
 			assert!(
 				frame.track.contains_rect(*rect),
@@ -902,7 +923,10 @@ mod tests {
 		labels = texts(&output.shapes);
 		output.drop_without_applying_deltas();
 		let expected = 2.0 * TRACK_PADDING + 3.0 * ROW + 2.0 * ROW_GAP;
-		assert!((track.width() - available).abs() < 0.5, "rows fill the rail");
+		assert!(
+			(track.width() - available).abs() < 0.5,
+			"rows fill the rail"
+		);
 		assert!((track.height() - expected).abs() < 0.5, "one row per tab");
 		assert_eq!(labels.len(), 3, "every label is painted once");
 		for (label, rect) in &labels {

@@ -1003,12 +1003,8 @@ impl Picker {
 		if already_mine {
 			return;
 		}
-		let sprite = crate::motion::FlySprite::from_image(
-			ctx,
-			image,
-			&emoji.label(),
-			colors.text_strong,
-		);
+		let sprite =
+			crate::motion::FlySprite::from_image(ctx, image, &emoji.label(), colors.text_strong);
 		crate::reactions::spawn_fly(ctx, message, emoji, from, default_to, sprite, colors.accent);
 	}
 
@@ -1311,10 +1307,11 @@ impl Picker {
 								.collect();
 								let tabs: Vec<crate::pill_tabs::PillTab<'_>> = entries
 									.iter()
-									.map(|(_, label)| crate::pill_tabs::PillTab::new(label.as_str()))
+									.map(|(_, label)| {
+										crate::pill_tabs::PillTab::new(label.as_str())
+									})
 									.collect();
-								let selected =
-									entries.iter().position(|(tab, _)| *tab == self.tab);
+								let selected = entries.iter().position(|(tab, _)| *tab == self.tab);
 								if let Some(index) = crate::pill_tabs::pill_tabs(
 									ui,
 									"emoji-picker-tabs",
@@ -1848,11 +1845,13 @@ impl Picker {
 															};
 															let unavailable = custom_emoji
 																.and_then(|(guild, custom)| {
-																	let reason = if self.fake_nitro {
-																		state.custom_emoji_fake_nitro_reason(
-																			channel, guild.id,
-																			custom,
-																		)
+																	let reason = if self.fake_nitro
+																	{
+																		state
+																			.custom_emoji_fake_nitro_reason(
+																				channel, guild.id,
+																				custom,
+																			)
 																	} else {
 																		state
 																			.custom_emoji_unavailable_reason(
@@ -2888,12 +2887,7 @@ fn cell(
 				);
 			}
 		}
-		crate::motion::scale_since(
-			ui,
-			mark,
-			rect.center(),
-			1.0 + 0.09 * grow - 0.06 * press,
-		);
+		crate::motion::scale_since(ui, mark, rect.center(), 1.0 + 0.09 * grow - 0.06 * press);
 	}
 	response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, name));
 	response

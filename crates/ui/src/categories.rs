@@ -890,7 +890,8 @@ impl MessagingUi {
 						continue;
 					}
 					let group = children as f32 * row_height;
-					let visible = if let Some(start) = self.channel_cache.closing.get(&category.id) {
+					let visible = if let Some(start) = self.channel_cache.closing.get(&category.id)
+					{
 						let t = ((now - *start) / duration) as f32;
 						1.0 - fold_curve(t)
 					} else if let Some(start) = self.channel_cache.reveal.get(&category.id) {
@@ -1182,10 +1183,9 @@ impl MessagingUi {
 													}
 												});
 											let t = fold_curve_inverse(visible);
-											self.channel_cache.reveal.insert(
-												category.id,
-												now - f64::from(t) * duration,
-											);
+											self.channel_cache
+												.reveal
+												.insert(category.id, now - f64::from(t) * duration);
 											self.channel_cache.closing.remove(&category.id);
 										} else if crate::motion::on(
 											ui.ctx(),
@@ -1199,8 +1199,8 @@ impl MessagingUi {
 												.get(&category.id)
 												.map_or(1.0, |start| {
 													if duration > 0.0 {
-														((now - *start) / duration)
-															.clamp(0.0, 1.0) as f32
+														((now - *start) / duration).clamp(0.0, 1.0)
+															as f32
 													} else {
 														1.0
 													}
@@ -1256,14 +1256,13 @@ impl MessagingUi {
 									} else {
 										let now = ui.input(|input| input.time);
 										crate::motion::expo_out(
-											((now - opened) / f64::from(duration))
-												.clamp(0.0, 1.0) as f32,
+											((now - opened) / f64::from(duration)).clamp(0.0, 1.0)
+												as f32,
 										)
 									}
 								})
 							};
-							let reveal_mark =
-								(reveal < 1.0).then(|| crate::motion::paint_mark(ui));
+							let reveal_mark = (reveal < 1.0).then(|| crate::motion::paint_mark(ui));
 							if channel.kind == 2 {
 								let (response, open_chat) = ui
 									.push_id(slot, |ui| {
@@ -1927,13 +1926,9 @@ impl MessagingUi {
 				}
 				if let Some((top, target)) = glide {
 					let id = egui::Id::unique(("channel-glide", self.guild));
-					let rect = crate::motion::glide(
-						ui.ctx(),
-						crate::motion::Fx::Highlights,
-						id,
-						target,
-					)
-					.translate(egui::vec2(0.0, top));
+					let rect =
+						crate::motion::glide(ui.ctx(), crate::motion::Fx::Highlights, id, target)
+							.translate(egui::vec2(0.0, top));
 					let fill = crate::design::row_highlight(
 						ui,
 						colors.selected.lerp_to_gamma(colors.accent, 0.1),

@@ -1562,21 +1562,15 @@ impl MessagingUi {
 		focused: bool,
 	) -> Option<StageFocus> {
 		let id = egui::Id::unique(("voice-tile-motion", channel, tile.key()));
-		let shown = crate::motion::spring_rect(
-			ui.ctx(),
-			crate::motion::Fx::Highlights,
-			id,
-			rect,
-		);
-		let grown = crate::motion::appear(
-			ui.ctx(),
-			crate::motion::Fx::Pages,
-			id.with("grown"),
-			2.6,
-		);
+		let shown = crate::motion::spring_rect(ui.ctx(), crate::motion::Fx::Highlights, id, rect);
+		let grown =
+			crate::motion::appear(ui.ctx(), crate::motion::Fx::Pages, id.with("grown"), 2.6);
 		let mark = crate::motion::paint_mark(ui);
 		let focus = self.tile_at(ui, state, channel, tile, rect, frameless, focused);
-		let shown = egui::Rect::from_center_size(shown.center(), shown.size() * egui::lerp(0.86..=1.0, grown));
+		let shown = egui::Rect::from_center_size(
+			shown.center(),
+			shown.size() * egui::lerp(0.86..=1.0, grown),
+		);
 		crate::motion::place_since(ui, mark, rect, shown);
 		focus
 	}
@@ -5070,8 +5064,14 @@ fn paint_mute_toggle(
 	);
 	let press = crate::motion::press(ui, crate::motion::Fx::Hover, response);
 	let glyph = rect.shrink(rect.width() * 0.2);
-	let glyph = egui::Rect::from_center_size(glyph.center(), glyph.size() * squash * (1.0 - 0.1 * press));
-	crate::icons::paint(ui.painter(), icon, glyph, color.lerp_to_gamma(colors.danger, red));
+	let glyph =
+		egui::Rect::from_center_size(glyph.center(), glyph.size() * squash * (1.0 - 0.1 * press));
+	crate::icons::paint(
+		ui.painter(),
+		icon,
+		glyph,
+		color.lerp_to_gamma(colors.danger, red),
+	);
 }
 
 fn ringing_pulse(ui: &egui::Ui, avatar: egui::Rect) {

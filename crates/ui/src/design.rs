@@ -733,10 +733,7 @@ pub fn paint_specular_top_edge(painter: &egui::Painter, rect: egui::Rect, radius
 			egui::pos2(rect.left() + radius, rect.top() + 1.0),
 			egui::pos2(rect.right() - radius, rect.top() + 1.0),
 		],
-		Stroke::new(
-			1.0,
-			Color32::from_white_alpha(if dark { 46 } else { 88 }),
-		),
+		Stroke::new(1.0, Color32::from_white_alpha(if dark { 46 } else { 88 })),
 	);
 }
 
@@ -1094,9 +1091,9 @@ pub fn colors(dark: bool, variant: Variant) -> Palette {
 			palette.chat = with_alpha(palette.chat, chat_a);
 			palette.canvas = with_alpha(palette.canvas, chat_a);
 			palette.raised = with_alpha(palette.raised, raised_a);
-			palette.backdrop = palette.backdrop.map(|stops| {
-				stops.map(|color| with_alpha(color, chat_a))
-			});
+			palette.backdrop = palette
+				.backdrop
+				.map(|stops| stops.map(|color| with_alpha(color, chat_a)));
 			return palette;
 		}
 		let alpha = 100 - u16::from(transparency);
@@ -1288,8 +1285,7 @@ fn paint_liquid_backdrop(ctx: &egui::Context) {
 			let x = column as f32 / COLUMNS as f32;
 			let mut color = base;
 			for (blob_x, blob_y, radius, blob, strength) in blobs {
-				let distance =
-					((x - blob_x).powi(2) + (y - blob_y).powi(2)) / (radius * radius);
+				let distance = ((x - blob_x).powi(2) + (y - blob_y).powi(2)) / (radius * radius);
 				let weight = (-distance * 2.5).exp() * strength;
 				color = mix(color, blob, weight.clamp(0.0, 0.72));
 			}
@@ -1586,12 +1582,10 @@ pub fn apply(ctx: &egui::Context) {
 		} else {
 			p.raised.to_opaque()
 		};
-		style.visuals.window_corner_radius = (metrics.window_radius.unwrap_or(14)
-			+ if glass { 4 } else { 0 })
-		.into();
-		style.visuals.menu_corner_radius = (metrics.menu_radius.unwrap_or(10)
-			+ if glass { 4 } else { 0 })
-		.into();
+		style.visuals.window_corner_radius =
+			(metrics.window_radius.unwrap_or(14) + if glass { 4 } else { 0 }).into();
+		style.visuals.menu_corner_radius =
+			(metrics.menu_radius.unwrap_or(10) + if glass { 4 } else { 0 }).into();
 		style.visuals.window_stroke =
 			Stroke::new(1.0, if glass { glass_border(dark) } else { p.border });
 		// Two soft, offset shadows like macOS: a wide ambient one for windows and dialogs,
@@ -2383,7 +2377,9 @@ pub fn presence_dot(ui: &egui::Ui, rect: egui::Rect, status: &str, ring: Color32
 
 /// Scale for a status dot that springs when `status` changes.
 pub(crate) fn status_pop(ctx: &egui::Context, id: egui::Id, status: &str) -> f32 {
-	let key = status.bytes().fold(1u64, |hash, byte| hash.wrapping_mul(31) ^ u64::from(byte));
+	let key = status
+		.bytes()
+		.fold(1u64, |hash, byte| hash.wrapping_mul(31) ^ u64::from(byte));
 	crate::motion::pop(ctx, crate::motion::Fx::Hover, id, key, None, 0.55)
 }
 
@@ -3148,7 +3144,9 @@ pub fn notice(ui: &mut egui::Ui, level: Level, text: &str) {
 	};
 	// An error shakes its head once when it appears or changes.
 	let shake = (level == Level::Error).then(|| {
-		let key = text.bytes().fold(1u64, |hash, byte| hash.wrapping_mul(31) ^ u64::from(byte));
+		let key = text
+			.bytes()
+			.fold(1u64, |hash, byte| hash.wrapping_mul(31) ^ u64::from(byte));
 		(
 			crate::motion::shake(
 				ui.ctx(),
@@ -3895,7 +3893,11 @@ pub fn radio_row(
 	);
 	if shown > 0.0 {
 		// Pops in a little past full size, shrinks away when another row is picked.
-		let pop = if selected { 1.0 + 0.3 * (shown * std::f32::consts::PI).sin() } else { 1.0 };
+		let pop = if selected {
+			1.0 + 0.3 * (shown * std::f32::consts::PI).sin()
+		} else {
+			1.0
+		};
 		painter.circle_filled(
 			marker,
 			4.5 * shown * pop,

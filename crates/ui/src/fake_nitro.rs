@@ -49,9 +49,8 @@ pub(crate) fn rewrite(content: &str, state: &State, channel: Id) -> Option<Strin
 			continue;
 		};
 		let known = state.custom_emoji(id);
-		let native = known.is_some_and(|(guild, emoji)| {
-			state.can_send_custom_emoji(channel, guild.id, emoji)
-		});
+		let native = known
+			.is_some_and(|(guild, emoji)| state.can_send_custom_emoji(channel, guild.id, emoji));
 		// The catalog knows whether the artwork is really animated; a hand-typed token may
 		// disagree with it, and the CDN route must match the artwork, not the token.
 		let animated = known.map_or(animated, |(_, emoji)| emoji.animated);

@@ -281,7 +281,11 @@ impl MessagingUi {
 			presence_dot(
 				ui.painter(),
 				dot,
-				11.5 * design::status_pop(ui.ctx(), egui::Id::unique("presence-dot-popout"), status.wire()),
+				11.5 * design::status_pop(
+					ui.ctx(),
+					egui::Id::unique("presence-dot-popout"),
+					status.wire(),
+				),
 				status,
 				colors.raised,
 			);

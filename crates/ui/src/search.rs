@@ -1001,7 +1001,10 @@ impl SearchUi {
 								ui.ctx(),
 								crate::motion::Fx::Messages,
 								egui::Id::unique("search-cascade"),
-								egui::Id::unique((page.hits.first().map(|hit| hit.id), page.hits.len())),
+								egui::Id::unique((
+									page.hits.first().map(|hit| hit.id),
+									page.hits.len(),
+								)),
 								cascade_index,
 							);
 							cascade_index += 1;
@@ -1021,7 +1024,11 @@ impl SearchUi {
 									&mut target,
 								);
 							});
-							crate::motion::slide(ui, cascade_mark, egui::vec2(0.0, 10.0 * (1.0 - cascade)));
+							crate::motion::slide(
+								ui,
+								cascade_mark,
+								egui::vec2(0.0, 10.0 * (1.0 - cascade)),
+							);
 						}
 					});
 				if page.pin_cursor.is_none() && !view.loading && page.partial {
@@ -1285,7 +1292,10 @@ impl SearchUi {
 								ui.ctx(),
 								crate::motion::Fx::Messages,
 								egui::Id::unique("search-cascade"),
-								egui::Id::unique((page.hits.first().map(|hit| hit.id), page.hits.len())),
+								egui::Id::unique((
+									page.hits.first().map(|hit| hit.id),
+									page.hits.len(),
+								)),
 								cascade_index,
 							);
 							cascade_index += 1;
@@ -1309,7 +1319,11 @@ impl SearchUi {
 									&mut target,
 								);
 							});
-							crate::motion::slide(ui, cascade_mark, egui::vec2(0.0, 10.0 * (1.0 - cascade)));
+							crate::motion::slide(
+								ui,
+								cascade_mark,
+								egui::vec2(0.0, 10.0 * (1.0 - cascade)),
+							);
 						}
 						ui.add_space(4.0);
 					});

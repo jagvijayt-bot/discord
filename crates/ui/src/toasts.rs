@@ -238,7 +238,11 @@ impl Toasts {
 			let swiped = crate::ui_fx::swipe_pose(swipe_x, text_width + 40.0);
 			// Out: drift away as the fade runs, and give the slot back as it goes.
 			let out = fading(left);
-			let exit = if still { 0.0 } else { EXIT * (1.0 - out).powi(2) };
+			let exit = if still {
+				0.0
+			} else {
+				EXIT * (1.0 - out).powi(2)
+			};
 			let (tint, icon) = match toast.level {
 				design::Level::Info => (colors.accent, icons::Icon::Bell),
 				design::Level::Success => (colors.positive, icons::Icon::Check),

@@ -8,8 +8,8 @@
 
 use crate::{design, icons, motion};
 use egui::{
-	Align2, Color32, ColorImage, CornerRadius, FontId, Id, Order, Pos2, Rect, Sense, Shadow,
-	Shape, Stroke, StrokeKind, TextureHandle, TextureOptions, Vec2, epaint::RectShape, pos2, vec2,
+	Align2, Color32, ColorImage, CornerRadius, FontId, Id, Order, Pos2, Rect, Sense, Shadow, Shape,
+	Stroke, StrokeKind, TextureHandle, TextureOptions, Vec2, epaint::RectShape, pos2, vec2,
 };
 use std::{
 	sync::Arc,
@@ -270,8 +270,8 @@ impl SpotifyState {
 		let spec = &DEMO_TRACKS[self.demo_index % DEMO_TRACKS.len()];
 		if let Some(last) = self.demo_updated_at {
 			if self.demo_playing {
-				let dt = u64::try_from(now.saturating_duration_since(last).as_millis())
-					.unwrap_or(0);
+				let dt =
+					u64::try_from(now.saturating_duration_since(last).as_millis()).unwrap_or(0);
 				let next_pos = self.demo_position_ms.saturating_add(dt);
 				// Only roll over once playback passes the end, so an exact seek to the
 				// duration still reads back as that position instead of skipping a track.
@@ -323,8 +323,7 @@ impl SpotifyState {
 				if self.demo_position_ms > 3_500 {
 					self.demo_position_ms = 0;
 				} else {
-					self.demo_index =
-						(self.demo_index + DEMO_TRACKS.len() - 1) % DEMO_TRACKS.len();
+					self.demo_index = (self.demo_index + DEMO_TRACKS.len() - 1) % DEMO_TRACKS.len();
 					self.demo_position_ms = 0;
 				}
 				self.demo_updated_at = Some(now);
@@ -473,16 +472,14 @@ impl SpotifyState {
 			title_w + artist_w
 		});
 
-		let (compact_w, expanded_w) =
-			morph_widths(screen.width(), measured_text_w);
+		let (compact_w, expanded_w) = morph_widths(screen.width(), measured_text_w);
 
 		// Determine hover/pin expansion using last frame's rect so hovering anywhere
 		// over the morphing capsule holds it open smoothly without jitter.
 		let last_rect = ctx.data(|d| d.get_temp::<Rect>(id.with("rect")));
 		let pointer_pos = ctx.input(|i| i.pointer.hover_pos().or(i.pointer.interact_pos()));
-		let pointer_in_hot = pointer_pos.is_some_and(|p| {
-			last_rect.is_some_and(|r| r.expand2(vec2(8.0, 6.0)).contains(p))
-		});
+		let pointer_in_hot = pointer_pos
+			.is_some_and(|p| last_rect.is_some_and(|r| r.expand2(vec2(8.0, 6.0)).contains(p)));
 		let primary_clicked_outside = self.pinned
 			&& ctx.input(|i| i.pointer.primary_clicked())
 			&& pointer_pos.is_some_and(|p| last_rect.is_none_or(|r| !r.contains(p)));
@@ -538,7 +535,10 @@ impl SpotifyState {
 		let center_x = screen.center().x;
 		let drop_offset = (1.0 - appear) * -10.0;
 		let island_rect = Rect::from_min_size(
-			pos2((center_x - cur_w * 0.5).round(), (top_y + drop_offset).round()),
+			pos2(
+				(center_x - cur_w * 0.5).round(),
+				(top_y + drop_offset).round(),
+			),
 			vec2(cur_w, cur_h),
 		);
 		ctx.data_mut(|d| d.insert_temp(id.with("rect"), island_rect));
@@ -556,8 +556,7 @@ impl SpotifyState {
 				ui.set_max_size(island_rect.size());
 				ui.multiply_opacity(appear);
 
-				let (rect, bg_resp) =
-					ui.allocate_exact_size(island_rect.size(), Sense::click());
+				let (rect, bg_resp) = ui.allocate_exact_size(island_rect.size(), Sense::click());
 				let painter = ui.painter();
 
 				// 1. Capsule surface: obsidian frosted glass or crisp obsidian dark card.
@@ -579,8 +578,8 @@ impl SpotifyState {
 					rect.top() + egui::lerp(rect.height() * 0.5..=38.0, expand_t),
 				);
 				let glow_radius = egui::lerp(20.0..=52.0, expand_t);
-				let glow_alpha = egui::lerp(0.11..=0.19, expand_t)
-					* if track.playing { 1.0 } else { 0.55 };
+				let glow_alpha =
+					egui::lerp(0.11..=0.19, expand_t) * if track.playing { 1.0 } else { 0.55 };
 				clipped.circle_filled(glow_center, glow_radius, accent.gamma_multiply(glow_alpha));
 				clipped.circle_filled(
 					glow_center,
@@ -704,15 +703,7 @@ impl SpotifyState {
 				Color32::from_rgb(235, 238, 245).gamma_multiply(alpha),
 			);
 		} else if track.playing {
-			paint_equalizer(
-				ctx,
-				clipped,
-				pin_rect.center(),
-				accent,
-				alpha,
-				now,
-				true,
-			);
+			paint_equalizer(ctx, clipped, pin_rect.center(), accent, alpha, now, true);
 		} else {
 			icons::paint(
 				clipped,
@@ -818,8 +809,7 @@ impl SpotifyState {
 			if seek_resp.drag_started() || seek_resp.dragged() {
 				if let Some(pos) = seek_resp.interact_pointer_pos() {
 					self.dragging_seek = true;
-					self.drag_progress =
-						clamp_progress((pos.x - bar_left) / bar_w);
+					self.drag_progress = clamp_progress((pos.x - bar_left) / bar_w);
 				}
 			} else if seek_resp.drag_stopped() && self.dragging_seek {
 				self.dragging_seek = false;
@@ -898,7 +888,8 @@ impl SpotifyState {
 			track_h * 0.5,
 			Color32::from_white_alpha(34).gamma_multiply(alpha),
 		);
-		let fill_w = (bar_w * shown_progress).max(if shown_progress > 0.001 { track_h } else { 0.0 });
+		let fill_w =
+			(bar_w * shown_progress).max(if shown_progress > 0.001 { track_h } else { 0.0 });
 		if fill_w > 0.0 {
 			let fill_rect = Rect::from_min_max(
 				track_rect.min,
@@ -920,11 +911,7 @@ impl SpotifyState {
 				r + 2.5,
 				accent.gamma_multiply(0.28 * seek_hover_k * alpha),
 			);
-			clipped.circle_filled(
-				thumb_center,
-				r,
-				Color32::WHITE.gamma_multiply(alpha),
-			);
+			clipped.circle_filled(thumb_center, r, Color32::WHITE.gamma_multiply(alpha));
 		}
 
 		// --- Bottom Row: Tactile Spring-Animated Transport Controls ---
@@ -940,7 +927,15 @@ impl SpotifyState {
 			prev_rect,
 			alpha,
 			"Previous track",
-			|p, r, s, a| paint_skip_icon(p, r.center(), 10.0 * s, false, Color32::from_rgb(232, 236, 244).gamma_multiply(a)),
+			|p, r, s, a| {
+				paint_skip_icon(
+					p,
+					r.center(),
+					10.0 * s,
+					false,
+					Color32::from_rgb(232, 236, 244).gamma_multiply(a),
+				)
+			},
 		) && prev_clicked
 		{
 			cmd = Some(SpotifyCommand::Previous);
@@ -957,11 +952,7 @@ impl SpotifyState {
 		) / 100.0)
 			.clamp(0.0, 1.0);
 		let play_resp = if alpha > 0.55 {
-			Some(ui.interact(
-				play_rect,
-				Id::unique("spotify-island-play"),
-				Sense::click(),
-			))
+			Some(ui.interact(play_rect, Id::unique("spotify-island-play"), Sense::click()))
 		} else {
 			None
 		};
@@ -981,11 +972,12 @@ impl SpotifyState {
 		) / 100.0)
 			.clamp(0.0, 1.0);
 		let play_scale = (1.0 + 0.05 * play_hover_k) * (1.0 - 0.08 * play_press);
-		let scaled_play = Rect::from_center_size(
-			play_rect.center(),
-			play_rect.size() * play_scale,
+		let scaled_play = Rect::from_center_size(play_rect.center(), play_rect.size() * play_scale);
+		let pill_fill = design::mix(
+			Color32::from_rgb(245, 247, 250),
+			accent,
+			0.25 + 0.35 * play_hover_k,
 		);
-		let pill_fill = design::mix(Color32::from_rgb(245, 247, 250), accent, 0.25 + 0.35 * play_hover_k);
 		if play_hover_k > 0.02 {
 			clipped.rect_filled(
 				scaled_play.expand(2.5),
@@ -1021,7 +1013,15 @@ impl SpotifyState {
 			next_rect,
 			alpha,
 			"Next track",
-			|p, r, s, a| paint_skip_icon(p, r.center(), 10.0 * s, true, Color32::from_rgb(232, 236, 244).gamma_multiply(a)),
+			|p, r, s, a| {
+				paint_skip_icon(
+					p,
+					r.center(),
+					10.0 * s,
+					true,
+					Color32::from_rgb(232, 236, 244).gamma_multiply(a),
+				)
+			},
 		) && next_clicked
 		{
 			cmd = Some(SpotifyCommand::Next);
@@ -1046,11 +1046,7 @@ impl SpotifyState {
 				format!("Voice · {name}"),
 				true,
 			),
-			StatusHint::UpdateBusy(label) => (
-				Color32::from_rgb(96, 165, 250),
-				label.clone(),
-				true,
-			),
+			StatusHint::UpdateBusy(label) => (Color32::from_rgb(96, 165, 250), label.clone(), true),
 		};
 
 		let font = FontId::new(11.5, design::medium_family(ctx));
@@ -1571,9 +1567,7 @@ pub fn extract_accent_color(image: &ColorImage) -> Color32 {
 				} else {
 					f32::from(mx - mn) / f32::from(mx)
 				};
-				let score = sat
-					* (0.35 + f32::from(mx) / 255.0)
-					* if mx < 45 { 0.2 } else { 1.0 };
+				let score = sat * (0.35 + f32::from(mx) / 255.0) * if mx < 45 { 0.2 } else { 1.0 };
 				if score > best_score {
 					best_score = score;
 					best = Color32::from_rgb(r, g, b);
@@ -1735,7 +1729,10 @@ mod tests {
 		assert!(compact_narrow <= 600.0 - 316.0);
 		assert!(expanded_narrow <= 600.0 - 296.0);
 
-		assert_eq!(morph_corner_radius(COMPACT_HEIGHT, 0.0), COMPACT_HEIGHT * 0.5);
+		assert_eq!(
+			morph_corner_radius(COMPACT_HEIGHT, 0.0),
+			COMPACT_HEIGHT * 0.5
+		);
 		assert_eq!(morph_corner_radius(EXPANDED_HEIGHT, 1.0), 22.0);
 	}
 
@@ -1745,7 +1742,10 @@ mod tests {
 		assert_eq!(cover.resolution(), [96, 96]);
 		let accent = extract_accent_color(&cover);
 		let [r, g, b, _] = accent.to_srgba_unmultiplied();
-		assert!(r.max(g).max(b) >= 165, "accent should stay luminous: {accent:?}");
+		assert!(
+			r.max(g).max(b) >= 165,
+			"accent should stay luminous: {accent:?}"
+		);
 
 		let blank = ColorImage::new([4, 4], vec![Color32::from_rgb(20, 20, 20); 16]);
 		assert_eq!(extract_accent_color(&blank), SPOTIFY_GREEN);

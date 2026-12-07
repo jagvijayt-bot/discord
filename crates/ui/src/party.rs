@@ -83,8 +83,10 @@ pub(crate) fn show(ctx: &Context) {
 		return;
 	}
 	if animation {
-		let painter =
-			ctx.layer_painter(LayerId::new(Order::Foreground, Id::unique("party-confetti")));
+		let painter = ctx.layer_painter(LayerId::new(
+			Order::Foreground,
+			Id::unique("party-confetti"),
+		));
 		for burst in &bursts {
 			let t = ((now - burst.start) / DURATION) as f32;
 			let alpha = (1.0 - t).max(0.0);

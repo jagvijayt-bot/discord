@@ -494,7 +494,10 @@ pub fn roll_held(
 		return (value, None);
 	}
 	ctx.request_repaint();
-	(value, Some((previous, expo_out(((now - start) / dur) as f32))))
+	(
+		value,
+		Some((previous, expo_out(((now - start) / dur) as f32))),
+	)
 }
 
 /// Paints a rolling number in `rect`: the old text leaves upward as the new one rises in
@@ -507,12 +510,13 @@ pub fn paint_roll(
 	font: egui::FontId,
 	color: egui::Color32,
 ) {
-	let painter = painter.with_clip_rect(painter.clip_rect().intersect(rect.expand2(egui::vec2(2.0, 0.0))));
+	let painter = painter.with_clip_rect(
+		painter
+			.clip_rect()
+			.intersect(rect.expand2(egui::vec2(2.0, 0.0))),
+	);
 	let travel = rect.height() * 0.85 * if to >= from { 1.0 } else { -1.0 };
-	for (text, offset, alpha) in [
-		(from, -travel * t, 1.0 - t),
-		(to, travel * (1.0 - t), t),
-	] {
+	for (text, offset, alpha) in [(from, -travel * t, 1.0 - t), (to, travel * (1.0 - t), t)] {
 		let galley = painter.layout_no_wrap(text.to_string(), font.clone(), color);
 		let pos = egui::pos2(
 			rect.right() - galley.size().x,
@@ -523,7 +527,15 @@ pub fn paint_roll(
 }
 
 /// A ring of dots that bursts outward from `center` once each time `key` changes.
-pub fn burst(ui: &Ui, fx: Fx, id: Id, key: u64, center: egui::Pos2, radius: f32, color: egui::Color32) {
+pub fn burst(
+	ui: &Ui,
+	fx: Fx,
+	id: Id,
+	key: u64,
+	center: egui::Pos2,
+	radius: f32,
+	color: egui::Color32,
+) {
 	let ctx = ui.ctx();
 	let now = ctx.input(|input| input.time);
 	let start_id = id.with("burst-start");
@@ -634,7 +646,13 @@ pub fn launch_in<R>(ui: &mut Ui, index: usize, add: impl FnOnce(&mut Ui) -> R) -
 /// clipped to the visible part; the parent advances only that far, so hidden rows take no
 /// clicks. Closing replays the last open frame, fading inside the shrinking clip, since the
 /// content is often gone by then (a call that ended). Returns `None` while closed or closing.
-pub fn reveal<R>(ui: &mut Ui, fx: Fx, id: Id, open: bool, add: impl FnOnce(&mut Ui) -> R) -> Option<R> {
+pub fn reveal<R>(
+	ui: &mut Ui,
+	fx: Fx,
+	id: Id,
+	open: bool,
+	add: impl FnOnce(&mut Ui) -> R,
+) -> Option<R> {
 	let t = state(ui, fx, id.with("reveal"), open, 2.0);
 	let height_id = id.with("reveal-height");
 	let kept_id = id.with("reveal-kept");
@@ -651,7 +669,10 @@ pub fn reveal<R>(ui: &mut Ui, fx: Fx, id: Id, open: bool, add: impl FnOnce(&mut 
 		))
 	};
 	if !open {
-		let height = ui.ctx().data(|data| data.get_temp::<f32>(height_id)).unwrap_or(0.0);
+		let height = ui
+			.ctx()
+			.data(|data| data.get_temp::<f32>(height_id))
+			.unwrap_or(0.0);
 		if let Some(kept) = ui.ctx().data(|data| data.get_temp::<Kept>(kept_id)) {
 			let visible = window(height * t);
 			let shift = TSTransform::from_translation(egui::vec2(0.0, top.y - kept.top));
@@ -676,10 +697,16 @@ pub fn reveal<R>(ui: &mut Ui, fx: Fx, id: Id, open: bool, add: impl FnOnce(&mut 
 		let height = inner.response.rect.height();
 		(inner.inner, height)
 	} else {
-		let height = ui.ctx().data(|data| data.get_temp::<f32>(height_id)).unwrap_or(0.0);
+		let height = ui
+			.ctx()
+			.data(|data| data.get_temp::<f32>(height_id))
+			.unwrap_or(0.0);
 		let mut child = ui.new_child(
 			egui::UiBuilder::new()
-				.max_rect(Rect::from_min_size(top, egui::vec2(ui.available_width(), f32::INFINITY)))
+				.max_rect(Rect::from_min_size(
+					top,
+					egui::vec2(ui.available_width(), f32::INFINITY),
+				))
 				.layout(*ui.layout()),
 		);
 		child.set_clip_rect(window(height * t));
@@ -689,7 +716,8 @@ pub fn reveal<R>(ui: &mut Ui, fx: Fx, id: Id, open: bool, add: impl FnOnce(&mut 
 		ui.allocate_exact_size(egui::vec2(0.0, measured * t), egui::Sense::hover());
 		(inner, measured)
 	};
-	ui.ctx().data_mut(|data| data.insert_temp(height_id, measured));
+	ui.ctx()
+		.data_mut(|data| data.insert_temp(height_id, measured));
 	// ponytail: clones the region's paint each open frame so a close can replay it; regions
 	// over the cap close without the replay. With motion off a close snaps, so nothing is kept.
 	if on(ui.ctx(), fx) {
@@ -952,9 +980,15 @@ fn snapshot(
 
 /// Maps `target` onto the rect `p` of the way from `origin` to it (uniform scale by width).
 fn zoom_transform(origin: Rect, target: Rect, p: f32) -> TSTransform {
-	let current = Rect::from_min_max(origin.min.lerp(target.min, p), origin.max.lerp(target.max, p));
+	let current = Rect::from_min_max(
+		origin.min.lerp(target.min, p),
+		origin.max.lerp(target.max, p),
+	);
 	let scale = (current.width() / target.width().max(1.0)).max(0.01);
-	TSTransform::new(current.center().to_vec2() - target.center().to_vec2() * scale, scale)
+	TSTransform::new(
+		current.center().to_vec2() - target.center().to_vec2() * scale,
+		scale,
+	)
 }
 
 /// Menus hang off their anchor and grow from the top edge; dialogs grow from their centre.
@@ -1022,13 +1056,12 @@ impl egui::Plugin for Layers {
 				});
 				if start == now
 					&& target.is_some()
-					&& let Some((origin, at)) =
-						ctx.data_mut(|data| {
-							let key = Id::unique("zoom-origin");
-							let origin = data.get_temp::<(Rect, f64)>(key);
-							data.remove::<(Rect, f64)>(key);
-							origin
-						})
+					&& let Some((origin, at)) = ctx.data_mut(|data| {
+						let key = Id::unique("zoom-origin");
+						let origin = data.get_temp::<(Rect, f64)>(key);
+						data.remove::<(Rect, f64)>(key);
+						origin
+					})
 					&& now - at < 0.6
 				{
 					self.origins.insert(layer, origin);
@@ -1166,10 +1199,18 @@ impl Layers {
 	/// Fades last frame's paint out over this one when the theme, preset or accent changes.
 	fn theme_crossfade(&mut self, ctx: &Context, now: f64, base: f32, dialog: bool) -> bool {
 		let colors = crate::design::palette_for(ctx);
-		let key = [colors.chat, colors.sidebar, colors.raised, colors.text, colors.accent]
-			.iter()
-			.flat_map(|color| color.to_array())
-			.fold(ctx.theme() as u64, |hash, byte| hash.wrapping_mul(31) ^ u64::from(byte));
+		let key = [
+			colors.chat,
+			colors.sidebar,
+			colors.raised,
+			colors.text,
+			colors.accent,
+		]
+		.iter()
+		.flat_map(|color| color.to_array())
+		.fold(ctx.theme() as u64, |hash, byte| {
+			hash.wrapping_mul(31) ^ u64::from(byte)
+		});
 		if let Some((old, shapes)) = self.frame.take()
 			&& old != key
 		{
@@ -1181,11 +1222,19 @@ impl Layers {
 			let ids: Vec<LayerId> = ctx.memory(|memory| memory.layer_ids().collect());
 			ctx.graphics(|graphics| {
 				let mut shapes = Vec::new();
-				for order in [Order::Background, Order::Middle, Order::Foreground, Order::Tooltip] {
+				for order in [
+					Order::Background,
+					Order::Middle,
+					Order::Foreground,
+					Order::Tooltip,
+				] {
 					let background = (order == Order::Background).then(LayerId::background);
-					for layer in background.into_iter().chain(ids.iter().copied().filter(|layer| {
-						layer.order == order && *layer != LayerId::background()
-					})) {
+					for layer in
+						background
+							.into_iter()
+							.chain(ids.iter().copied().filter(|layer| {
+								layer.order == order && *layer != LayerId::background()
+							})) {
 						if let Some(list) = graphics.get(layer) {
 							shapes.extend(list.all_entries().cloned());
 						}
@@ -1252,7 +1301,8 @@ impl Layers {
 			return false;
 		}
 		let t = expo_out((age / move_dur) as f32);
-		let rect = Rect::from_min_max(from.min.lerp(to.min, t), from.max.lerp(to.max, t)).expand(2.0);
+		let rect =
+			Rect::from_min_max(from.min.lerp(to.min, t), from.max.lerp(to.max, t)).expand(2.0);
 		let fade = 1.0 - ((age - move_dur - hold_dur) / fade_dur).clamp(0.0, 1.0) as f32;
 		let accent = crate::design::palette_for(ctx).accent;
 		ctx.graphics_mut(|graphics| {
@@ -1401,8 +1451,7 @@ pub fn eval_fly_arc(
 		egui::lerp(from.width()..=to.width(), smooth),
 		egui::lerp(from.height()..=to.height(), smooth),
 	);
-	let boost =
-		1.0 + (peak_scale - 1.0).max(0.0) * (std::f32::consts::PI * t).sin().powf(0.85);
+	let boost = 1.0 + (peak_scale - 1.0).max(0.0) * (std::f32::consts::PI * t).sin().powf(0.85);
 	let size = base_size * boost;
 	let dir = if delta.x >= 0.0 { 1.0 } else { -1.0 };
 	let angle = dir * max_tilt * (std::f32::consts::PI * t).sin() * (1.0 - 0.35 * t);
@@ -1430,10 +1479,7 @@ pub enum FlySprite {
 		tint: egui::Color32,
 	},
 	/// Fallback glyph painted when no raster texture is ready.
-	Text {
-		text: String,
-		color: egui::Color32,
-	},
+	Text { text: String, color: egui::Color32 },
 }
 
 impl FlySprite {
@@ -1739,14 +1785,21 @@ fn paint_radial_burst(painter: &egui::Painter, spec: &BurstSpec, t: f32) {
 			// Crisp glowing dot.
 			let dist = spec.radius + (16.0 + (i % 3) as f32 * 2.5) * out;
 			let size = (2.7 * (1.0 - t * 0.85)).max(0.4);
-			painter.circle_filled(spec.center + dir * dist, size, spec.color.gamma_multiply(alpha));
+			painter.circle_filled(
+				spec.center + dir * dist,
+				size,
+				spec.color.gamma_multiply(alpha),
+			);
 		} else {
 			// Sleek tapered radial spark streak.
 			let head = spec.radius + 22.0 * out;
 			let tail = (head - 6.5 * (1.0 - t * 0.65)).max(spec.radius);
 			painter.line_segment(
 				[spec.center + dir * tail, spec.center + dir * head],
-				egui::Stroke::new((1.8 * (1.0 - t * 0.7)).max(0.5), light.gamma_multiply(alpha)),
+				egui::Stroke::new(
+					(1.8 * (1.0 - t * 0.7)).max(0.5),
+					light.gamma_multiply(alpha),
+				),
 			);
 		}
 	}
@@ -2154,7 +2207,10 @@ mod tests {
 		assert!(end.angle.abs() < 1e-5);
 		assert_eq!(end.alpha, 1.0);
 
-		assert!(ease_out_back(0.7, 0.78) > 1.0, "ease_out_back overshoots slightly");
+		assert!(
+			ease_out_back(0.7, 0.78) > 1.0,
+			"ease_out_back overshoots slightly"
+		);
 		assert!((ease_out_back(1.0, 0.78) - 1.0).abs() < 1e-5);
 
 		// Off-screen fade-out reaches alpha 0 cleanly.
@@ -2309,7 +2365,10 @@ mod tests {
 
 		// Frame 0: spawn flight while target is visible.
 		let shapes_mid = step(0.0, true, true);
-		assert!(shapes_mid > 0, "flying sprite should paint foreground shapes");
+		assert!(
+			shapes_mid > 0,
+			"flying sprite should paint foreground shapes"
+		);
 		assert!(is_fly_in_flight(&ctx, target));
 		assert!(has_active_overlay(&ctx));
 		assert_eq!(impact_count(&ctx, target), 0);

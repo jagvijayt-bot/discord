@@ -2469,11 +2469,7 @@ fn present_control(
 			egui::StrokeKind::Outside,
 		);
 	}
-	crate::motion::slide(
-		ui,
-		mark,
-		egui::vec2(0.0, 26.0 * (1.0 - shown) - 2.0 * lift),
-	);
+	crate::motion::slide(ui, mark, egui::vec2(0.0, 26.0 * (1.0 - shown) - 2.0 * lift));
 	crate::motion::scale_since(
 		ui,
 		mark,
@@ -2969,10 +2965,8 @@ impl TimelineView {
 		upload: Option<&crate::pending::Upload>,
 		session: &mut crate::scroll::Session,
 	) {
-		self.reveal_all_spoilers = crate::built_in_plugins::on(
-			ui.ctx(),
-			crate::built_in_plugins::REVEAL_ALL_SPOILERS,
-		);
+		self.reveal_all_spoilers =
+			crate::built_in_plugins::on(ui.ctx(), crate::built_in_plugins::REVEAL_ALL_SPOILERS);
 		let width = ui.available_width();
 		// Escape's request is for this paint only; a loading or hidden view drops it.
 		let escaped = self
@@ -5320,10 +5314,8 @@ impl TimelineView {
 									text,
 									colors.text_strong,
 								);
-								let from = egui::Rect::from_center_size(
-									pos,
-									egui::Vec2::splat(24.0),
-								);
+								let from =
+									egui::Rect::from_center_size(pos, egui::Vec2::splat(24.0));
 								crate::reactions::spawn_fly(
 									ui.ctx(),
 									id,
@@ -5911,19 +5903,21 @@ impl TimelineView {
 						}
 					}
 					// A jumped-to message glows, then the glow fades over its two seconds.
-					let glow = self
-						.highlighted
-						.filter(|(target, _)| *target == id)
-						.map(|(_, until)| {
-							let left = ((until - ui.input(|input| input.time)) / 2.0) as f32;
-							let left = left.clamp(0.0, 1.0);
-							if crate::motion::on(ui.ctx(), crate::motion::Fx::Messages) && left > 0.0 {
-								ui.ctx().request_repaint();
-								0.5 * left * left * (3.0 - 2.0 * left)
-							} else {
-								0.25
-							}
-						});
+					let glow =
+						self.highlighted
+							.filter(|(target, _)| *target == id)
+							.map(|(_, until)| {
+								let left = ((until - ui.input(|input| input.time)) / 2.0) as f32;
+								let left = left.clamp(0.0, 1.0);
+								if crate::motion::on(ui.ctx(), crate::motion::Fx::Messages)
+									&& left > 0.0
+								{
+									ui.ctx().request_repaint();
+									0.5 * left * left * (3.0 - 2.0 * left)
+								} else {
+									0.25
+								}
+							});
 					let strength = if selected_reply.or(state.reply_target()) == Some(id) {
 						Some(glow.unwrap_or(0.0).max(0.25))
 					} else {
@@ -6081,10 +6075,8 @@ impl TimelineView {
 		if selected_reply.is_some() {
 			state.reply = selected_reply.map(|target| {
 				let mut reply = client_core::Reply::to(target);
-				if crate::built_in_plugins::on(
-					ui.ctx(),
-					crate::built_in_plugins::NO_REPLY_MENTION,
-				) {
+				if crate::built_in_plugins::on(ui.ctx(), crate::built_in_plugins::NO_REPLY_MENTION)
+				{
 					reply.mention = false;
 				}
 				reply

@@ -61,19 +61,15 @@ pub fn file_kind(filename: &str, content_type: Option<&str>) -> FileKind {
 	if ext("pdf") {
 		return FileKind::Pdf;
 	}
-	if [
-		"zip", "7z", "rar", "tar", "gz", "tgz", "bz2", "xz", "zst",
-	]
-	.iter()
-	.any(|name| ext(name))
+	if ["zip", "7z", "rar", "tar", "gz", "tgz", "bz2", "xz", "zst"]
+		.iter()
+		.any(|name| ext(name))
 	{
 		return FileKind::Archive;
 	}
-	if [
-		"txt", "md", "rtf", "log", "csv", "doc", "docx", "odt",
-	]
-	.iter()
-	.any(|name| ext(name))
+	if ["txt", "md", "rtf", "log", "csv", "doc", "docx", "odt"]
+		.iter()
+		.any(|name| ext(name))
 	{
 		return FileKind::Text;
 	}
@@ -598,9 +594,11 @@ pub(crate) fn show_subset(
 									.content_type
 									.as_deref()
 									.map(|mime| mime.split(';').next().unwrap_or(mime).trim());
-								let is_gif = ends_with_ignore_ascii_case(&attachment.filename, ".gif")
-									|| mime
-										.is_some_and(|mime| mime.eq_ignore_ascii_case("image/gif"));
+								let is_gif =
+									ends_with_ignore_ascii_case(&attachment.filename, ".gif")
+										|| mime.is_some_and(|mime| {
+											mime.eq_ignore_ascii_case("image/gif")
+										});
 								let is_webp =
 									ends_with_ignore_ascii_case(&attachment.filename, ".webp")
 										|| mime.is_some_and(|mime| {

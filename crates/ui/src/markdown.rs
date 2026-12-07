@@ -382,10 +382,7 @@ fn bidi_spans(spans: &[(String, Style)]) -> Option<(Vec<(String, Style)>, bool)>
 	// Emoji and accented Latin text are not ASCII, but they still run in source order. Checking
 	// for a reordering character first skips building and scanning a `BidiInfo` for a paragraph
 	// on every frame it stays visible.
-	if !spans
-		.iter()
-		.any(|(text, _)| text.chars().any(is_rtl_char))
-	{
+	if !spans.iter().any(|(text, _)| text.chars().any(is_rtl_char)) {
 		return None;
 	}
 	let text: String = spans.iter().map(|(text, _)| text.as_str()).collect();
@@ -688,10 +685,8 @@ pub(super) fn discord_invite_code(input: &str) -> Option<String> {
 		host if discord_web_host(host) => path.strip_prefix("/invite/")?,
 		_ => return None,
 	};
-	(code.len() <= 100
-		&& !code.contains('/')
-		&& model::server_invites::valid_code(code))
-	.then(|| code.to_owned())
+	(code.len() <= 100 && !code.contains('/') && model::server_invites::valid_code(code))
+		.then(|| code.to_owned())
 }
 
 /// The user id from a Discord web host's `/users/<id>` route, including ptb and canary variants.
@@ -709,11 +704,7 @@ pub(super) fn discord_user_link(input: &str) -> Option<Id> {
 	{
 		return None;
 	}
-	value
-		.parse::<u64>()
-		.ok()
-		.filter(|id| *id != 0)
-		.map(Id)
+	value.parse::<u64>().ok().filter(|id| *id != 0).map(Id)
 }
 
 /// Recognize the raw route, before URL parsing can remove dot segments or escaped dots.
@@ -3284,10 +3275,7 @@ impl Formatted {
 			}
 			// Selection and copy read the galley's text: expose exactly the original characters.
 			// Emoji runs are the only ones that replace their glyphs, so plain text skips the copy.
-			let source: String = source_spans
-				.iter()
-				.map(|(text, _)| text.as_str())
-				.collect();
+			let source: String = source_spans.iter().map(|(text, _)| text.as_str()).collect();
 			galley_mut.job = std::sync::Arc::new(LayoutJob::simple(
 				source,
 				body,
@@ -4586,7 +4574,11 @@ mod tests {
 			"https://ptb.discordapp.com/invite/abc-123",
 			"https://canary.discordapp.com/invite/abc-123",
 		] {
-			assert_eq!(discord_invite_code(input).as_deref(), Some("abc-123"), "{input}");
+			assert_eq!(
+				discord_invite_code(input).as_deref(),
+				Some("abc-123"),
+				"{input}"
+			);
 		}
 		for input in [
 			"http://discord.gg/abc",

@@ -84,11 +84,7 @@ fn blend_color(a: egui::Color32, b: egui::Color32, t: f32) -> egui::Color32 {
 	)
 }
 
-fn reconcile_removed_chips(
-	ctx: &egui::Context,
-	message: model::Id,
-	current: Vec<RenderedChip>,
-) {
+fn reconcile_removed_chips(ctx: &egui::Context, message: model::Id, current: Vec<RenderedChip>) {
 	let key = egui::Id::unique(("reactions-prev-chips", message));
 	if !crate::motion::on(ctx, crate::motion::Fx::Reactions) {
 		ctx.data_mut(|data| data.remove::<PreviousChips>(key));
@@ -310,24 +306,14 @@ pub fn show(
 				response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
 			}
 			response.widget_info(|| {
-				egui::WidgetInfo::selected(
-					egui::Role::Button,
-					interactive,
-					reaction.me,
-					&label,
-				)
+				egui::WidgetInfo::selected(egui::Role::Button, interactive, reaction.me, &label)
 			});
 
 			let emoji_rect = egui::Rect::from_center_size(
 				egui::pos2(rect.left() + PILL_PAD_X + PILL_EMOJI * 0.5, rect.center().y),
 				egui::Vec2::splat(PILL_EMOJI),
 			);
-			crate::motion::report_target(
-				ui.ctx(),
-				crate::motion::Fx::Reactions,
-				chip,
-				emoji_rect,
-			);
+			crate::motion::report_target(ui.ctx(), crate::motion::Fx::Reactions, chip, emoji_rect);
 
 			let hot = interactive && (response.hovered() || response.has_focus());
 			let hover_t = crate::motion::spring(
@@ -354,13 +340,11 @@ pub fn show(
 			// Impact spring pop (`1.0 -> 1.24 -> 1.0`) when a flying emoji lands or when the
 			// user directly toggles this reaction on.
 			let direct_on = u64::from(visually_active);
-			let pop_trigger = impacts
-				.wrapping_mul(31)
-				.wrapping_add(if visually_active {
-					u64::from(reaction.count) << 1 | 1
-				} else {
-					0
-				});
+			let pop_trigger = impacts.wrapping_mul(31).wrapping_add(if visually_active {
+				u64::from(reaction.count) << 1 | 1
+			} else {
+				0
+			});
 			let pop_scale = if visually_active || impacts > 0 {
 				crate::motion::pop_peak(
 					ui.ctx(),
@@ -409,11 +393,7 @@ pub fn show(
 
 			// Kuratlielia-style pill visuals: soft capsule, hover lift/tint, glowing active ring.
 			let idle_fill = blend_color(colors.raised, colors.hover, hover_t * 0.75);
-			let active_fill = blend_color(
-				colors.raised,
-				colors.accent,
-				0.18 + 0.07 * hover_t,
-			);
+			let active_fill = blend_color(colors.raised, colors.accent, 0.18 + 0.07 * hover_t);
 			let fill = blend_color(idle_fill, active_fill, active_t);
 			let idle_border = blend_color(colors.border, colors.text_strong, hover_t * 0.22);
 			let active_border = colors.accent.gamma_multiply(0.74 + 0.22 * hover_t);
@@ -433,10 +413,7 @@ pub fn show(
 				ui.painter().rect_stroke(
 					rect.expand(1.5),
 					PILL_RADIUS + 1.5,
-					egui::Stroke::new(
-						2.4,
-						colors.accent.gamma_multiply(0.18 * active_t * alpha),
-					),
+					egui::Stroke::new(2.4, colors.accent.gamma_multiply(0.18 * active_t * alpha)),
 					egui::StrokeKind::Outside,
 				);
 			}
@@ -458,14 +435,15 @@ pub fn show(
 						.unwrap_or_else(|| crate::emoji::blank(ui.ctx(), PILL_EMOJI)),
 				),
 			};
-			let exit_sprite = crate::motion::on(ui.ctx(), crate::motion::Fx::Reactions).then(|| {
-				crate::motion::FlySprite::from_image(
-					ui.ctx(),
-					emoji_image.as_ref(),
-					&emoji_label,
-					colors.text_strong,
-				)
-			});
+			let exit_sprite =
+				crate::motion::on(ui.ctx(), crate::motion::Fx::Reactions).then(|| {
+					crate::motion::FlySprite::from_image(
+						ui.ctx(),
+						emoji_image.as_ref(),
+						&emoji_label,
+						colors.text_strong,
+					)
+				});
 			if let Some(image) = emoji_image {
 				let image = if alpha < 1.0 {
 					image.tint(egui::Color32::WHITE.gamma_multiply(alpha))
@@ -670,16 +648,9 @@ pub fn show(
 			);
 			let add_press = crate::motion::press(ui, crate::motion::Fx::Reactions, &add_resp);
 			let add_mark = crate::motion::paint_mark(ui);
-			let add_fill = blend_color(
-				colors.raised.gamma_multiply(0.55),
-				colors.hover,
-				add_hover,
-			);
-			let add_border = blend_color(
-				colors.border,
-				colors.accent.gamma_multiply(0.6),
-				add_hover,
-			);
+			let add_fill = blend_color(colors.raised.gamma_multiply(0.55), colors.hover, add_hover);
+			let add_border =
+				blend_color(colors.border, colors.accent.gamma_multiply(0.6), add_hover);
 			ui.painter().rect(
 				add_rect,
 				PILL_RADIUS,
@@ -706,9 +677,8 @@ pub fn show(
 				1.0 + 0.06 * add_hover - 0.08 * add_press,
 			);
 			let add_label = crate::i18n::translate("reactions-add-button-add-reaction");
-			add_resp.widget_info(|| {
-				egui::WidgetInfo::labeled(egui::Role::Button, true, &add_label)
-			});
+			add_resp
+				.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &add_label));
 			let add_resp = crate::icons::immediate_tooltip(add_resp, &add_label);
 			if add_resp.clicked() && action.is_none() {
 				action = Some(Action::Add(add_rect, add_resp.id));
@@ -734,8 +704,14 @@ pub fn show_frozen(
 		ui.visuals_mut().disabled_alpha = 1.0;
 		for reaction in reactions.unwrap_or_default() {
 			let label = format!("{} {}", reaction.emoji.label(), reaction.count);
-			let button =
-				reaction_button(ui.ctx(), media.0, &reaction.emoji, reaction.count, media.1, false);
+			let button = reaction_button(
+				ui.ctx(),
+				media.0,
+				&reaction.emoji,
+				reaction.count,
+				media.1,
+				false,
+			);
 			let response = ui.add_enabled(
 				false,
 				button
@@ -888,7 +864,7 @@ pub fn show_users(
 								&reaction.emoji,
 								reaction.count,
 								state.demo,
-									false,
+								false,
 							)
 							.selected(selected),
 						)

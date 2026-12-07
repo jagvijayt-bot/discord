@@ -4,7 +4,6 @@
 #![allow(unsafe_code)]
 
 use std::sync::OnceLock;
-use windows::core::BOOL;
 use windows::Win32::Foundation::{HANDLE, HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::Graphics::Dwm::{
 	DWM_SYSTEMBACKDROP_TYPE, DWM_WINDOW_CORNER_PREFERENCE, DWMSBT_NONE, DWMSBT_TRANSIENTWINDOW,
@@ -22,6 +21,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 	SetWindowLongPtrW, SetWindowPos, WM_NCDESTROY, WM_NCLBUTTONDOWN, WM_STYLECHANGING,
 	WM_SYSCOMMAND, WS_SYSMENU,
 };
+use windows::core::BOOL;
 use windows::core::{PCWSTR, w};
 use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use winit::window::Window;

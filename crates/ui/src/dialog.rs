@@ -154,7 +154,8 @@ impl Dialog {
 		let mut toolbar = toolbar;
 		// The scrim fades in and the dialog body pops in; egui's layer motion adds the
 		// spring scale of the whole surface, so this stays paint-only and input-safe.
-		let pop = crate::ui_fx::pop_in(ctx, crate::motion::Fx::Popups, id.with("pop-in"), 0.96, 6.0);
+		let pop =
+			crate::ui_fx::pop_in(ctx, crate::motion::Fx::Popups, id.with("pop-in"), 0.96, 6.0);
 		let scrim = crate::ui_fx::scrim(
 			ctx,
 			crate::motion::Fx::Popups,
@@ -358,7 +359,8 @@ impl SettingsShell {
 		let height = (size.y - 32.0).max(220.0);
 		let wide = width >= 720.0;
 		let mut close = false;
-		let pop = crate::ui_fx::pop_in(ctx, crate::motion::Fx::Popups, id.with("pop-in"), 0.96, 6.0);
+		let pop =
+			crate::ui_fx::pop_in(ctx, crate::motion::Fx::Popups, id.with("pop-in"), 0.96, 6.0);
 		let scrim = crate::ui_fx::scrim(
 			ctx,
 			crate::motion::Fx::Popups,

@@ -21,7 +21,8 @@ pub(crate) fn fill(ui: &Ui) -> Color32 {
 	let time = ui.input(|input| input.time);
 	let breath = 0.5 - 0.5 * (time * std::f64::consts::TAU / 1.6).cos() as f32;
 	// ponytail: 30 fps is plenty for a slow pulse and halves the cost of a long load.
-	ui.ctx().request_repaint_after(std::time::Duration::from_millis(33));
+	ui.ctx()
+		.request_repaint_after(std::time::Duration::from_millis(33));
 	base.gamma_multiply(0.7 + 0.45 * breath)
 }
 

@@ -7,7 +7,10 @@ fn main() {
 	let payload = out.join("payload.exe");
 	match std::env::var_os("MELON_SETUP_PAYLOAD") {
 		Some(source) => {
-			println!("cargo:rerun-if-changed={}", PathBuf::from(&source).display());
+			println!(
+				"cargo:rerun-if-changed={}",
+				PathBuf::from(&source).display()
+			);
 			std::fs::copy(&source, &payload).expect("copy MELON_SETUP_PAYLOAD");
 		}
 		None => std::fs::write(&payload, []).unwrap(),
@@ -36,7 +39,11 @@ fn windows_icon(out: &std::path::Path) {
 			.expect("Windows SDK rc.exe");
 		let resource = out.join("melon-setup.res");
 		let mut compiler = Command::new(rc);
-		compiler.arg("/nologo").arg("/fo").arg(&resource).arg("melon-setup.rc");
+		compiler
+			.arg("/nologo")
+			.arg("/fo")
+			.arg(&resource)
+			.arg("melon-setup.rc");
 		(compiler, resource)
 	} else {
 		let resource = out.join("melon-setup-icon.o");
@@ -52,5 +59,8 @@ fn windows_icon(out: &std::path::Path) {
 			.success(),
 		"setup icon resource compilation failed"
 	);
-	println!("cargo:rustc-link-arg-bin=melon-setup={}", resource.display());
+	println!(
+		"cargo:rustc-link-arg-bin=melon-setup={}",
+		resource.display()
+	);
 }
