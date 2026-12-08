@@ -5559,3 +5559,67 @@ translate-pending = Traduction…
 voice-message-record = Enregistrer un message vocal
 voice-message-recording = Enregistrement { $seconds } s — cliquez pour envoyer, Échap pour annuler
 voice-message-cancel = Annuler l'enregistrement
+
+## 1.3.0 — arrière-plans, galerie incluse, compositeur et plugins
+
+settings-background = Arrière-plan
+settings-background-image = Image d'arrière-plan
+settings-background-image-description = Une image derrière l'interface, depuis la couverture d'un thème ou votre propre PNG ou JPEG.
+settings-background-choose-image = Choisir une image…
+settings-background-remove = Retirer
+settings-background-theme-cover = Utilise la couverture de { $theme }
+settings-background-custom-image = Utilise { $file }
+settings-background-none = Aucune image d'arrière-plan
+settings-background-opacity = Opacité
+settings-background-opacity-description = À quel point l'image transparaît derrière l'interface.
+settings-background-fit = Ajustement
+settings-background-fit-cover = Remplir
+settings-background-fit-contain = Contenir
+settings-background-area = Zone
+settings-background-area-full-window = Fenêtre entière
+settings-background-area-chat-only = Chat uniquement
+settings-background-load-failed = Impossible de charger cette image : { $error }
+settings-background-hint = PNG ou JPEG jusqu'à 8 Mo. Elle apparaît à travers la transparence de la fenêtre ; si le fichier disparaît, la fenêtre normale revient.
+settings-background-needs-transparency = L'interface est entièrement opaque, l'image reste donc masquée. Activez Liquid Glass ou la transparence de la fenêtre pour la voir.
+settings-background-bundled = Fonds inclus
+settings-background-bundled-description = Choisissez l'une des images fournies avec Melon.
+background-name-aurora-dusk = Aurora Dusk
+background-name-ocean-mist = Ocean Mist
+background-name-ember-fog = Ember Fog
+background-name-pastel-mesh = Pastel Mesh
+background-name-mountain-dusk = Mountain Dusk
+background-name-nebula-night = Nebula Night
+
+extensions-ui-card-body-use-cover-as-background = Utiliser la couverture comme arrière-plan
+extensions-ui-card-body-stop-using-cover-as-background = Ne plus utiliser cette couverture
+extensions-ui-card-body-use-this-theme-s-cover-behind-the-app-window = Dessine la couverture de ce thème derrière l'interface, sans appliquer le thème.
+theme-editor-cover-card-use-as-background = Utiliser comme arrière-plan
+theme-editor-cover-card-stop-using-as-background = Ne plus utiliser comme arrière-plan
+theme-editor-cover-card-use-this-cover-behind-the-app-window = Dessine la couverture de cette fenêtre derrière l'interface.
+
+composer-silent-off = Envoyer discrètement — clic droit pour rester discret
+composer-silent-on = Envoi discret — clic pour envoyer normalement
+composer-silent-stay = Mode discret — clic droit pour le désactiver
+
+platform-indicator-desktop = Bureau
+platform-indicator-mobile = Mobile
+platform-indicator-web = Web
+platform-indicator-offline = Hors ligne
+
+profiles-friends-since = Amis depuis { $date }
+
+emoji-picker-popup-favorites = FAVORIS
+emoji-favorite-add = Favori
+emoji-favorite-remove = Retirer des favoris
+
+spotify-island-volume-percent = Volume { $percent }%
+spotify-island-shuffle = Aléatoire
+spotify-island-repeat-off = Répéter désactivé
+spotify-island-repeat-all = Tout répéter
+spotify-island-repeat-one = Répéter un titre
+
+member-count-rail-voice = En vocal : { $count }
+member-count-rail-online = En ligne : { $count }
+member-count-rail-total = Membres : { $count }
+
+audio-speed = Vitesse de lecture

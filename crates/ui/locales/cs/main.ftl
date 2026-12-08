@@ -5586,3 +5586,67 @@ translate-pending = Překládá se…
 voice-message-record = Nahrát hlasovou zprávu
 voice-message-recording = Nahrávání { $seconds } s — kliknutím odešleš, Esc zruší
 voice-message-cancel = Zrušit nahrávání
+
+## 1.3.0 — pozadí, vestavěná galerie, editor zpráv a pluginy
+
+settings-background = Pozadí
+settings-background-image = Obrázek na pozadí
+settings-background-image-description = Obrázek za rozhraním — z obalu tématu nebo z vlastního PNG či JPEG.
+settings-background-choose-image = Vybrat obrázek…
+settings-background-remove = Odebrat
+settings-background-theme-cover = Používá se obal: { $theme }
+settings-background-custom-image = Používá se: { $file }
+settings-background-none = Žádný obrázek na pozadí
+settings-background-opacity = Průhlednost
+settings-background-opacity-description = Jak silně obrázek prosvítá přes rozhraní.
+settings-background-fit = Přizpůsobení
+settings-background-fit-cover = Vyplnit
+settings-background-fit-contain = Vměstnat
+settings-background-area = Oblast
+settings-background-area-full-window = Celé okno
+settings-background-area-chat-only = Jen chat
+settings-background-load-failed = Obrázek se nepodařilo načíst: { $error }
+settings-background-hint = PNG nebo JPEG do 8 MB. Prosvítá přes průhlednost okna; pokud soubor zmizí, vrátí se normální okno.
+settings-background-needs-transparency = Rozhraní je zcela neprůhledné, takže obrázek zůstává skrytý. Zapni Liquid Glass nebo průhlednost okna.
+settings-background-bundled = Vestavěná pozadí
+settings-background-bundled-description = Vyber jeden z obrázků dodávaných s Melonem.
+background-name-aurora-dusk = Aurora Dusk
+background-name-ocean-mist = Ocean Mist
+background-name-ember-fog = Ember Fog
+background-name-pastel-mesh = Pastel Mesh
+background-name-mountain-dusk = Mountain Dusk
+background-name-nebula-night = Nebula Night
+
+extensions-ui-card-body-use-cover-as-background = Použít obal jako pozadí
+extensions-ui-card-body-stop-using-cover-as-background = Přestat používat tento obal
+extensions-ui-card-body-use-this-theme-s-cover-behind-the-app-window = Vykreslí obal tohoto tématu za rozhraním, aniž by téma použil.
+theme-editor-cover-card-use-as-background = Použít jako pozadí
+theme-editor-cover-card-stop-using-as-background = Přestat používat jako pozadí
+theme-editor-cover-card-use-this-cover-behind-the-app-window = Vykreslí obal tohoto okna za rozhraním.
+
+composer-silent-off = Poslat potichu — pravým tlačítkem zůstane potichu
+composer-silent-on = Posílá se potichu — kliknutím poslat normálně
+composer-silent-stay = Vždy potichu — pravým tlačítkem vypnout
+
+platform-indicator-desktop = Počítač
+platform-indicator-mobile = Mobil
+platform-indicator-web = Web
+platform-indicator-offline = Offline
+
+profiles-friends-since = Přátelé od { $date }
+
+emoji-picker-popup-favorites = OBLÍBENÉ
+emoji-favorite-add = Přidat do oblíbených
+emoji-favorite-remove = Odebrat z oblíbených
+
+spotify-island-volume-percent = Hlasitost { $percent }%
+spotify-island-shuffle = Náhodně
+spotify-island-repeat-off = Opakování vypnuto
+spotify-island-repeat-all = Opakovat vše
+spotify-island-repeat-one = Opakovat jednu
+
+member-count-rail-voice = V hovoru: { $count }
+member-count-rail-online = Online: { $count }
+member-count-rail-total = Členů: { $count }
+
+audio-speed = Rychlost přehrávání

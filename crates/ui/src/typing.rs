@@ -61,6 +61,45 @@ fn name(state: &State, channel: Id, user: Id) -> Option<&str> {
 		})
 }
 
+/// The person behind a typing id, from the identities this conversation already carries: a
+/// loaded guild member first, then a message they wrote or were mentioned in.
+fn typist(state: &State, channel: Id, user: Id) -> Option<&model::User> {
+	state
+		.channels
+		.iter()
+		.find(|entry| entry.id == channel)
+		.and_then(|entry| entry.recipients.iter().find(|entry| entry.id == user))
+		.or_else(|| {
+			state
+				.members
+				.as_ref()
+				.filter(|members| members.channel == channel)
+				.and_then(|members| {
+					members.slots.iter().flatten().find_map(|slot| match slot {
+						model::MemberSlot::Person(member) if member.user.id == user => {
+							Some(&member.user)
+						}
+						_ => None,
+					})
+				})
+		})
+		.or_else(|| {
+			let matching = || {
+				state
+					.timeline
+					.iter()
+					.filter(|message| message.channel == channel)
+			};
+			matching()
+				.find(|message| message.author.id == user)
+				.map(|message| &message.author)
+				.or_else(|| {
+					matching()
+						.find_map(|message| message.mentions.iter().find(|entry| entry.id == user))
+				})
+		})
+}
+
 /// Text runs for the indicator; `Some(user)` marks a typist name, rendered in the strong weight.
 fn segments(state: &State, channel: Id, now: Instant) -> Option<Vec<(String, Option<Id>)>> {
 	if state.selected != Some(channel) {
@@ -131,24 +170,38 @@ fn label(state: &State, channel: Id, now: Instant) -> Option<String> {
 /// Height the timeline reserves for the indicator above the composer. The conversation keeps
 /// the gap on idle frames, so typing never moves messages.
 pub(super) const OVERLAY_HEIGHT: f32 = 22.0;
+/// The built-in plugin that puts a picture and a profile card on each typist.
+const TYPING_TWEAKS: &str = "typing-tweaks";
 const TEXT_SIZE: f32 = 12.5;
 const DOT_RADIUS: f32 = 2.5;
 const DOT_STEP: f32 = 7.0;
 const DOT_PERIOD: f64 = 1.2;
+/// Small enough to sit inside the strip beside the dots and the names.
+const AVATAR_SIZE: f32 = 14.0;
+const AVATAR_GAP: f32 = 4.0;
 
 /// Whether the indicator has anything to say for this conversation right now.
 pub(super) fn active(state: &State, channel: Id, now: Instant) -> bool {
 	segments(state, channel, now).is_some()
 }
 
-/// Paints the indicator into `rect`, which the timeline reserves above the composer.
-pub(super) fn overlay(
+/// What the timeline can lend the indicator beside the line itself: the avatar cache the
+/// typists' pictures come from, and the profile card a clicked name opens.
+pub(super) struct Extras<'a> {
+	pub avatars: &'a mut crate::avatars::Avatars,
+	pub profile: &'a mut crate::profiles::ProfileSession,
+}
+
+/// Paints the indicator, with the TypingTweaks plugin's avatars and clickable names when the
+/// caller has an [`Extras`] to lend.
+pub(super) fn overlay_with(
 	ui: &mut egui::Ui,
 	rect: egui::Rect,
 	state: &State,
 	channel: Id,
 	now: Instant,
 	background: egui::Color32,
+	mut extras: Option<Extras<'_>>,
 ) {
 	let colors = crate::design::palette(ui);
 	// The line slides up as someone starts typing and fades out with its last words when
@@ -243,7 +296,16 @@ pub(super) fn overlay(
 	let strong = crate::design::semibold_family(ui.ctx());
 	// With the typing role colors tweak, each typist's name takes their top colored role.
 	let role_colors =
-		crate::interface_tweaks::on(ui.ctx(), extensions::InterfaceTweak::TypingRoleColors);
+		crate::interface_tweaks::on(ui.ctx(), extensions::InterfaceTweak::TypingRoleColors)
+			|| crate::built_in_plugins::on(ui.ctx(), "role-color-everywhere");
+	// TypingTweaks puts each typist's picture in front of their name and makes the name a way
+	// into their profile, when the timeline lends its avatar cache and profile card.
+	let profile_names = crate::built_in_plugins::on(ui.ctx(), TYPING_TWEAKS);
+	let avatars_on = profile_names && extras.is_some();
+	// Each pictured name reserves its own space in the line, so the picture sits between the
+	// names instead of over the dots or the text.
+	let mut pictured: Vec<(Id, usize)> = Vec::new();
+	let mut chars = 0;
 	for (text, user) in &segments {
 		let color = match user {
 			Some(user) => role_colors
@@ -254,9 +316,20 @@ pub(super) fn overlay(
 				}),
 			None => colors.muted,
 		};
+		let avatar =
+			avatars_on && matches!(user, Some(user) if typist(state, channel, *user).is_some());
+		if let Some(user) = user
+			&& avatar
+		{
+			pictured.push((*user, chars));
+		}
 		job.append(
 			text,
-			0.0,
+			if avatar {
+				AVATAR_GAP + AVATAR_SIZE
+			} else {
+				0.0
+			},
 			egui::TextFormat {
 				font_id: egui::FontId::new(
 					TEXT_SIZE,
@@ -270,15 +343,73 @@ pub(super) fn overlay(
 				..Default::default()
 			},
 		);
+		chars += text.chars().count();
 	}
 	let galley = ui.fonts_mut(|fonts| fonts.layout_job(job));
 	let text_pos = egui::pos2(text_left, rect.center().y - galley.size().y / 2.0);
-	painter.galley(text_pos, galley, colors.muted);
+	painter.galley(text_pos, galley.clone(), colors.muted);
+	if avatars_on && let Some(extras) = &mut extras {
+		// The pictures ride the same opacity and slide as the line they belong to.
+		let opacity = egui::lerp(0.2..=1.0, shown).min(fade);
+		for (user, start) in pictured {
+			let Some(person) = typist(state, channel, user) else {
+				continue;
+			};
+			let left = text_pos.x
+				+ galley
+					.pos_from_cursor(egui::text::CCursor::new(start))
+					.left();
+			let avatar = egui::Rect::from_center_size(
+				egui::pos2(left - AVATAR_GAP - AVATAR_SIZE / 2.0, rect.center().y),
+				egui::Vec2::splat(AVATAR_SIZE),
+			);
+			let mut picture = ui.new_child(egui::UiBuilder::new().max_rect(avatar));
+			picture.set_opacity(opacity);
+			extras
+				.avatars
+				.paint_user(&mut picture, person, AVATAR_SIZE, avatar, state.demo);
+		}
+	}
 	crate::motion::slide(
 		ui,
 		mark,
 		egui::vec2(0.0, 8.0 * (1.0 - shown) + 4.0 * (1.0 - fade)),
 	);
+	// A typist's name is the person: clicking it opens their profile, as the member list and
+	// message authors do, and the pointer says so before the click.
+	if profile_names && let Some(extras) = &mut extras {
+		let mut chars = 0;
+		for (text, user) in &segments {
+			let count = text.chars().count();
+			let Some(user) = user else {
+				chars += count;
+				continue;
+			};
+			let left = text_pos.x
+				+ galley
+					.pos_from_cursor(egui::text::CCursor::new(chars))
+					.left();
+			let right = text_pos.x
+				+ galley
+					.pos_from_cursor(egui::text::CCursor::new(chars + count))
+					.left();
+			chars += count;
+			let name = egui::Rect::from_x_y_ranges(left..=right, rect.y_range()).intersect(rect);
+			if name.width() <= 0.0 {
+				continue;
+			}
+			let response = ui
+				.interact(
+					name,
+					ui.make_persistent_id(("typing-name", channel, *user)),
+					egui::Sense::click(),
+				)
+				.on_hover_cursor(egui::CursorIcon::PointingHand);
+			if let Some(person) = typist(state, channel, *user) {
+				extras.profile.person_click(ui, &response, None, person);
+			}
+		}
+	}
 	response.widget_info(|| {
 		let text: String = segments.iter().map(|(text, _)| text.as_str()).collect();
 		egui::WidgetInfo::labeled(egui::Role::Label, true, text)
@@ -478,12 +609,19 @@ mod tests {
 		);
 		let ctx = egui::Context::default();
 		let background = egui::Color32::WHITE;
-		for enabled in [false, true] {
-			let tweaks = enabled.then_some(extensions::InterfaceTweak::TypingRoleColors);
+		for (tweak, built_in) in [
+			(None, None),
+			(Some(extensions::InterfaceTweak::TypingRoleColors), None),
+			(None, Some("role-color-everywhere")),
+		] {
+			let enabled = tweak.is_some() || built_in.is_some();
 			crate::interface_tweaks::publish(
 				&ctx,
-				&std::sync::Arc::new(tweaks.into_iter().collect()),
+				&std::sync::Arc::new(tweak.into_iter().collect()),
 			);
+			let ids: std::collections::BTreeSet<String> =
+				built_in.into_iter().map(str::to_owned).collect();
+			crate::built_in_plugins::publish(&ctx, &std::sync::Arc::new(ids));
 			let mut expected = None;
 			let output = ctx.run_ui(Default::default(), |ui| {
 				let colors = crate::design::palette(ui);
@@ -494,7 +632,7 @@ mod tests {
 				};
 				expected = Some((name_color, colors.muted));
 				let rect = egui::Rect::from_min_size(ui.cursor().min, egui::vec2(350.0, 30.0));
-				overlay(ui, rect, &state, channel, now, background);
+				overlay_with(ui, rect, &state, channel, now, background, None);
 			});
 			let (name_color, muted) = expected.unwrap();
 			let job = output
@@ -534,6 +672,75 @@ mod tests {
 		assert_eq!(state.live_member_name_color(channel, id), None);
 	}
 
+	/// TypingTweaks gives each typist a picture in front of their name and opens that person's
+	/// profile when the name is clicked, the way message authors already do.
+	#[test]
+	fn typing_tweaks_pictures_the_typist_and_opens_their_profile_on_a_click() {
+		let now = Instant::now();
+		let mut state = state();
+		state.observe_typing_at(
+			Signal {
+				channel: Id(10),
+				user: Id(1),
+				timestamp: 1_000,
+			},
+			SystemTime::UNIX_EPOCH + Duration::from_secs(1_000),
+			now,
+		);
+		let ctx = egui::Context::default();
+		let ids: std::collections::BTreeSet<String> = [TYPING_TWEAKS.to_owned()].into();
+		crate::built_in_plugins::publish(&ctx, &std::sync::Arc::new(ids));
+		let mut avatars = crate::avatars::Avatars::default();
+		let mut profile = crate::profiles::ProfileSession::default();
+		let mut opened = None;
+		for pass in 0..3 {
+			// The first two frames lay the line out; the third clicks the first name.
+			let pos = egui::pos2(58.0, 100.0 - OVERLAY_HEIGHT / 2.0);
+			let press = |pressed| egui::Event::PointerButton {
+				pos,
+				button: egui::PointerButton::Primary,
+				pressed,
+				modifiers: egui::Modifiers::NONE,
+			};
+			let events = if pass == 2 {
+				vec![egui::Event::PointerMoved(pos), press(true), press(false)]
+			} else {
+				vec![]
+			};
+			let output = ctx.run_ui(
+				egui::RawInput {
+					events,
+					screen_rect: Some(egui::Rect::from_min_size(
+						egui::Pos2::ZERO,
+						egui::vec2(600.0, 100.0),
+					)),
+					..Default::default()
+				},
+				|ui| {
+					let rect = egui::Rect::from_min_size(
+						egui::pos2(0.0, 100.0 - OVERLAY_HEIGHT),
+						egui::vec2(600.0, OVERLAY_HEIGHT),
+					);
+					overlay_with(
+						ui,
+						rect,
+						&state,
+						Id(10),
+						now,
+						crate::design::palette(ui).chat,
+						Some(Extras {
+							avatars: &mut avatars,
+							profile: &mut profile,
+						}),
+					);
+				},
+			);
+			opened = profile.open_user().map(|user| user.id);
+			output.drop_without_applying_deltas();
+		}
+		assert_eq!(opened, Some(Id(1)), "the clicked name opens that person");
+	}
+
 	#[test]
 	fn bounded_names_and_expiry_render_without_idle_repaints_or_scope_leaks() {
 		let now = Instant::now();
@@ -558,10 +765,11 @@ mod tests {
 		assert!(label(&state, Id(11), now).is_none());
 		for (width, focused) in [(160.0, true), (760.0, true), (760.0, false)] {
 			let ctx = egui::Context::default();
-			// Expiry is checked without the fade-out, which only adds frames after it.
-			ctx.global_style_mut(|style| style.animation_time = 0.0);
 			let mut row_height = None;
 			for expired in [false, true] {
+				// Time keeps rising across both runs: the exit fade (1.6 s) only completes
+				// once the clock passes the moment the typing line was last seen.
+				let start = if expired { 3.7 } else { 0.0 };
 				let instant = if expired {
 					now + Duration::from_secs(11)
 				} else {
@@ -571,6 +779,7 @@ mod tests {
 					let output = ctx.run_ui(
 						egui::RawInput {
 							focused,
+							time: Some(start + pass as f64 * 0.5),
 							screen_rect: Some(egui::Rect::from_min_size(
 								egui::Pos2::ZERO,
 								egui::vec2(width, 100.0),
@@ -582,13 +791,14 @@ mod tests {
 								egui::pos2(0.0, 100.0 - OVERLAY_HEIGHT),
 								egui::vec2(width, OVERLAY_HEIGHT),
 							);
-							overlay(
+							overlay_with(
 								ui,
 								rect,
 								&state,
 								Id(10),
 								instant,
 								crate::design::palette(ui).chat,
+								None,
 							);
 							assert!(rect.width() <= width);
 							assert_eq!(*row_height.get_or_insert(rect.height()), rect.height());
@@ -599,14 +809,22 @@ mod tests {
 						matches!(&shape.shape,
                         egui::Shape::Text(text) if text.galley.job.text.contains("typing"))
 					});
-					assert_eq!(rendered, !expired);
+					assert_eq!(
+						rendered, !expired,
+						"pass={pass} width={width} expired={expired}"
+					);
 					if pass == 4 {
 						let delay = output.viewport_output[&egui::ViewportId::ROOT].repaint_delay;
 						if expired {
-							assert_eq!(delay, Duration::MAX);
+							assert_eq!(delay, Duration::MAX, "pass={pass} width={width}");
 						} else if focused {
-							// Animation frames only while the window has focus.
-							assert!(delay > Duration::ZERO && delay <= Duration::from_millis(80));
+							// Animation frames only while the window has focus. An in-progress
+							// fade may ask for the next frame immediately (0ns), which is still
+							// an animation request, unlike the idle expiry delay.
+							assert!(
+								delay <= Duration::from_millis(80),
+								"delay={delay:?} pass={pass} width={width}"
+							);
 						} else {
 							assert!(
 								delay > Duration::from_millis(80)
@@ -668,13 +886,14 @@ mod tests {
 						egui::pos2(0.0, 100.0 - OVERLAY_HEIGHT),
 						egui::vec2(400.0, OVERLAY_HEIGHT),
 					);
-					overlay(
+					overlay_with(
 						ui,
 						rect,
 						&state,
 						Id(10),
 						now,
 						crate::design::palette(ui).chat,
+						None,
 					);
 					crate::profiles::typing_badge(
 						ui,

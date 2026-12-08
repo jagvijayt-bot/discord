@@ -8,7 +8,7 @@
 <key>CFBundleIconFile</key><string>MelonDiscord.icns</string>
 <key>CFBundleIconName</key><string>MelonDiscord</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>1.2.0</string>
+<key>CFBundleShortVersionString</key><string>1.3.0</string>
 <key>LSMinimumSystemVersion</key><string>13.0</string>
 <key>NSMicrophoneUsageDescription</key><string>Melon Discord uses your microphone when you join a Discord server voice channel, start or answer a DM call, or record a voice message.</string>
 <key>NSScreenCaptureUsageDescription</key><string>Melon Discord uses screen recording permission to list and share the screen or window you select in a Discord call.</string>

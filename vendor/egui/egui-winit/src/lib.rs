@@ -1322,7 +1322,9 @@ impl State {
                     self.clipboard.set_image(&image);
                 }
                 egui::OutputCommand::OpenUrl(open_url) => {
-                    open_url_in_browser(&open_url.url);
+                    if !open_url_in_browser(&open_url.url) {
+                        log::error!("Could not open url: {}", open_url.url);
+                    }
                 }
             }
         }
@@ -1592,16 +1594,97 @@ pub fn update_viewport_info(
     viewport_info.focused = Some(window.has_focus());
 }
 
-fn open_url_in_browser(_url: &str) {
+/// Serein: the web link to hand to the OS, or `None` for anything else.
+///
+/// Only `http`/`https` links leave the app. `javascript:`, `file:`, `mailto:` and every custom
+/// app scheme are refused before they can reach a shell or browser handler.
+fn web_link(url: &str) -> Option<&str> {
+    let url = url.trim();
+    let (scheme, rest) = url.split_once(':')?;
+    let scheme_is_named = !scheme.is_empty()
+        && scheme
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'));
+    if !scheme_is_named
+        || !(scheme.eq_ignore_ascii_case("http") || scheme.eq_ignore_ascii_case("https"))
+    {
+        return None;
+    }
+    let authority = rest.strip_prefix("//")?;
+    let host = authority.split(['/', '?', '#']).next().unwrap_or_default();
+    if host.is_empty() || url.chars().any(|c| c.is_whitespace() || c.is_control()) {
+        return None;
+    }
+    Some(url)
+}
+
+/// Hands a web link to the OS browser. `true` when it was handed over.
+///
+/// A refused link or a failed open returns `false`, so the caller can report it instead of
+/// dropping the click silently.
+fn open_url_in_browser(url: &str) -> bool {
+    let Some(url) = web_link(url) else {
+        log::error!("Refusing to open a url that is not a web link: {url}");
+        return false;
+    };
+
+    #[cfg(windows)]
+    {
+        // `ShellExecuteW("open", …)` goes through the same shell association every browser,
+        // URL router and MSIX/Store app registers, unlike `webbrowser`'s lookup of "http"
+        // alone with its hand-parsed `%0`/`%1` tokens.
+        if open_with_shell(url) {
+            return true;
+        }
+        log::warn!("The shell could not open the url, falling back to the browser list.");
+    }
+
     #[cfg(feature = "webbrowser")]
-    if let Err(err) = webbrowser::open(_url) {
-        log::warn!("Failed to open url: {err}");
+    match webbrowser::open(url) {
+        Ok(()) => true,
+        Err(err) => {
+            log::error!("Failed to open url: {err}");
+            false
+        }
     }
 
     #[cfg(not(feature = "webbrowser"))]
     {
-        log::warn!("Cannot open url - feature \"links\" not enabled.");
+        log::error!("Cannot open url - feature \"links\" not enabled.");
+        false
     }
+}
+
+/// `ShellExecuteW` with the `open` verb, which resolves any registered handler.
+///
+/// The shell reports failure with a value of 32 or less rather than an error code.
+#[cfg(windows)]
+fn open_with_shell(url: &str) -> bool {
+    use windows_sys::Win32::UI::Shell::ShellExecuteW;
+    use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+
+    fn wide(text: &str) -> Vec<u16> {
+        text.encode_utf16().chain(std::iter::once(0)).collect()
+    }
+
+    let operation = wide("open");
+    let file = wide(url);
+
+    // SAFETY: Both strings are NUL-terminated UTF-16 buffers that outlive the call, and the
+    // shell accepts a null window handle, parameters and working directory.
+    #[expect(unsafe_code)]
+    let opened = unsafe {
+        ShellExecuteW(
+            std::ptr::null_mut(),
+            operation.as_ptr(),
+            file.as_ptr(),
+            std::ptr::null(),
+            std::ptr::null(),
+            SW_SHOWNORMAL,
+        )
+    };
+
+    (opened as isize) > 32
 }
 
 /// Winit sends special keys (backspace, delete, F1, …) as characters.
@@ -1664,6 +1747,47 @@ mod paste_tests {
         assert!(!is_file_reference("/tmp/a.png\n/tmp/b.png"));
         assert!(!is_file_reference("file:///tmp/shot.png\tcaption"));
         assert!(!is_file_reference(""));
+    }
+}
+
+#[cfg(test)]
+mod link_tests {
+    use super::web_link;
+
+    /// Only web links reach the OS: everything else could run code or open a local file.
+    #[test]
+    fn web_links_keep_http_and_https_and_refuse_every_other_scheme() {
+        for url in [
+            "https://example.com",
+            "http://example.com/a?b=c#d",
+            "HTTPS://Example.COM/Path",
+            " http://example.com/a ",
+        ] {
+            assert!(web_link(url).is_some(), "{url}");
+        }
+        assert_eq!(
+            web_link(" https://example.com/a "),
+            Some("https://example.com/a")
+        );
+
+        for url in [
+            "",
+            "example.com",
+            "javascript:alert(document.cookie)",
+            "JavaScript://example.com",
+            "file:///etc/passwd",
+            "mailto:someone@example.com",
+            "discord://-/channels/@me/1",
+            "https:example.com",
+            "https://",
+            "https:///path",
+            "://example.com",
+            "ht tp://example.com",
+            "https://exa mple.com",
+            "https://example.com/\u{7}",
+        ] {
+            assert!(web_link(url).is_none(), "{url}");
+        }
     }
 }
 

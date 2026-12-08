@@ -175,6 +175,132 @@ fn catalog_index(key: &str) -> Option<usize> {
 		.copied()
 }
 
+/// The opt-in plugin that pins the owner's starred emoji above the picker grid.
+pub(crate) const FAVORITE_EMOJI_FIRST: &str = "favorite-emoji-first";
+
+/// Most favorites this device keeps; starring one more drops the oldest.
+pub(crate) const MAX_FAVORITES: usize = 50;
+
+thread_local! {
+	/// Emoji the owner starred, most recently added first. A key is the catalog text of a
+	/// standard emoji or a custom emoji's id, so the list survives restarts and catalog order
+	/// changes. The pickers and message emoji details share one list; application preferences
+	/// save it through [`Picker::favorite_emoji_keys`].
+	static FAVORITE_EMOJI: std::cell::RefCell<Vec<String>> =
+		const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// Favorites saved on this device, most recent first.
+pub(crate) fn favorite_emoji() -> Vec<String> {
+	FAVORITE_EMOJI.with(|keys| keys.borrow().clone())
+}
+
+/// Restores saved favorites, dropping keys this build cannot draw.
+pub(crate) fn set_favorite_emoji(keys: Vec<String>) {
+	let keys = sanitized(keys);
+	FAVORITE_EMOJI.with(|favorites| *favorites.borrow_mut() = keys);
+}
+
+pub(crate) fn is_favorite_emoji(key: &str) -> bool {
+	FAVORITE_EMOJI.with(|keys| keys.borrow().iter().any(|entry| entry == key))
+}
+
+/// Stars or unstars `key`; returns whether it is a favorite after the call.
+pub(crate) fn toggle_favorite_emoji(key: &str) -> bool {
+	FAVORITE_EMOJI.with(|keys| {
+		let mut keys = keys.borrow_mut();
+		if let Some(position) = keys.iter().position(|entry| entry == key) {
+			keys.remove(position);
+			false
+		} else {
+			push_bounded(&mut keys, key.to_owned());
+			true
+		}
+	})
+}
+
+/// Recent-first insert: a repeated key moves to the front and the oldest favorite is evicted.
+fn push_bounded(keys: &mut Vec<String>, key: String) {
+	keys.retain(|entry| *entry != key);
+	if keys.len() == MAX_FAVORITES {
+		keys.pop();
+	}
+	keys.insert(0, key);
+}
+
+/// Saved keys as the picker can draw them: at most [`MAX_FAVORITES`], no repeats, and each one
+/// a custom emoji id or bundled catalog text.
+fn sanitized(keys: Vec<String>) -> Vec<String> {
+	let mut kept: Vec<String> = Vec::with_capacity(keys.len().min(MAX_FAVORITES));
+	for key in keys {
+		if kept.len() == MAX_FAVORITES {
+			break;
+		}
+		if favorite_is_drawable(&key) && !kept.contains(&key) {
+			kept.push(key);
+		}
+	}
+	kept
+}
+
+fn favorite_is_drawable(key: &str) -> bool {
+	key.len() <= 64 && (custom_id(key).is_some() || text_index(key).is_some())
+}
+
+/// A custom emoji id written as its decimal; a snowflake has at least ten digits.
+fn custom_id(key: &str) -> Option<Id> {
+	if key.len() < 10 {
+		return None;
+	}
+	key.parse::<u64>().ok().filter(|id| *id != 0).map(Id)
+}
+
+/// The saved key for an emoji: a custom emoji's id, or the catalog text of a standard emoji, so
+/// `❤` and `❤️` share one favorite. Text the picker cannot draw has no key.
+pub(crate) fn favorite_key(text: &str) -> Option<String> {
+	if let Some((id, end)) = crate::emoji::custom_prefix(text)
+		&& end == text.len()
+	{
+		return Some(id.0.to_string());
+	}
+	let bare = text.replace('\u{fe0f}', "");
+	standard()
+		.iter()
+		.find(|(emoji, _)| emoji.replace('\u{fe0f}', "") == bare)
+		.map(|(emoji, _)| (*emoji).to_owned())
+}
+
+/// Where a saved favorite key points in the current session.
+enum Favorite<'a> {
+	Standard(usize),
+	Custom(&'a model::Guild, &'a model::CustomEmoji),
+}
+
+fn resolve_favorite<'a>(state: &'a State, key: &str) -> Option<Favorite<'a>> {
+	if let Some(index) = text_index(key) {
+		return Some(Favorite::Standard(index));
+	}
+	let id = custom_id(key)?;
+	state
+		.custom_emoji(id)
+		.map(|(guild, emoji)| Favorite::Custom(guild, emoji))
+}
+
+/// Catalog position by exact bundled text; Discord names resolve only through [`catalog_index`].
+fn text_index(key: &str) -> Option<usize> {
+	static INDEX: OnceLock<std::collections::HashMap<&'static str, usize>> = OnceLock::new();
+	INDEX
+		.get_or_init(|| {
+			standard()
+				.iter()
+				.enumerate()
+				.map(|(position, (text, _))| (*text, position))
+				.collect()
+		})
+		.get(key)
+		.copied()
+}
+
 /// The account frecency key: a custom emoji id or, unverified, the Discord name.
 fn frecency_key(used: Used) -> Option<String> {
 	match used {
@@ -942,6 +1068,18 @@ impl Picker {
 		favorites
 	}
 
+	/// FavoriteEmojiFirst: the owner's starred emoji, newest first, for the saved preferences.
+	#[allow(dead_code)] // Called by the app preferences save in the same release.
+	pub fn favorite_emoji_keys(&self) -> Vec<String> {
+		favorite_emoji()
+	}
+
+	/// Restores saved favorites; unknown, repeated and oversized keys are dropped.
+	#[allow(dead_code)] // Called by the app preferences load in the same release.
+	pub fn set_favorite_emoji_keys(&mut self, keys: Vec<String>) {
+		set_favorite_emoji(keys);
+	}
+
 	fn images(&self) -> bool {
 		self.reaction.is_none()
 	}
@@ -1625,6 +1763,116 @@ impl Picker {
 									.layout(egui::Layout::top_down(egui::Align::Min)),
 								|ui| {
 									ui.spacing_mut().item_spacing = egui::vec2(0.0, 0.0);
+									let starred = if crate::built_in_plugins::on(
+										ui.ctx(),
+										FAVORITE_EMOJI_FIRST,
+									) {
+										favorite_emoji()
+									} else {
+										Vec::new()
+									};
+									if self.query.is_empty()
+										&& self.server.is_none()
+										&& !starred.is_empty()
+									{
+										// FavoriteEmojiFirst: the owner's stars stay pinned above the rest.
+										ui.label(
+											crate::design::semibold(
+												ui,
+												crate::i18n::translate(
+													"emoji-picker-popup-favorites",
+												),
+												12.0,
+											)
+											.color(colors.muted),
+										);
+										ui.horizontal_wrapped(|ui| {
+											for key in &starred {
+												let (custom, image, name, code, emoji, text, entry) =
+													match resolve_favorite(state, key) {
+														Some(Favorite::Custom(guild, custom)) => (
+															Some((guild, custom)),
+															avatars.custom_image(
+																ui.ctx(),
+																custom.id,
+																32.0,
+																demo,
+															),
+															custom.name.clone(),
+															format!(":{}:", custom.name),
+															model::ReactionEmoji {
+																id: Some(custom.id),
+																name: Some(custom.name.clone()),
+															},
+															custom.markup(),
+															Used::Custom(custom.id),
+														),
+														Some(Favorite::Standard(index)) => {
+															let (text, _) = standard()[index];
+															(
+																None,
+																crate::emoji::image(
+																	ui.ctx(),
+																	text,
+																	32.0,
+																),
+																text.to_owned(),
+																shortcodes()[index].clone(),
+																model::ReactionEmoji {
+																	id: None,
+																	name: Some(text.into()),
+																},
+																text.to_owned(),
+																Used::Unicode(index),
+															)
+														}
+														None => continue,
+													};
+												let enabled = self.can_pick(state, &emoji, custom);
+												let response = ui
+													.push_id(("starred", emoji.id, &name), |ui| {
+														cell(
+															ui,
+															image.clone(),
+															&code,
+															enabled,
+															&colors,
+														)
+													})
+													.inner;
+												crate::emoji::copy_markup_menu(&response, &text);
+												let response = if enabled {
+													response
+												} else {
+													response.on_hover_text(crate::i18n::translate(
+														"emoji-picker-popup-cannot-add-this-reaction-right-now",
+													))
+												};
+												if response.hovered() || response.has_focus() {
+													hovered = Some((image.clone(), name, code));
+													hovered_source = custom
+														.map(|(guild, _)| guild.name.as_str());
+												}
+												if response.clicked() && enabled {
+													self.maybe_spawn_reaction_fly(
+														ui.ctx(),
+														state,
+														&emoji,
+														response.rect.shrink(4.0),
+														egui::Rect::from_center_size(
+															trigger.rect.center(),
+															egui::Vec2::splat(18.0),
+														),
+														image.as_ref(),
+														&colors,
+													);
+													selected = Some(self.pick(state, emoji, text));
+													used = Some(entry);
+												}
+											}
+										});
+										ui.add_space(12.0);
+									}
 									if self.query.is_empty() && self.server.is_none() {
 										ui.label(
 											crate::design::semibold(
@@ -4015,6 +4263,53 @@ mod tests {
 			.collect();
 		assert_eq!(texts[..3], ["🚀", "💯", "😂"]);
 		assert_eq!(texts.iter().filter(|text| **text == "🚀").count(), 1);
+	}
+
+	#[test]
+	fn starred_favorites_stay_bounded_newest_first_and_free_of_repeats() {
+		let mut keys = Vec::new();
+		push_bounded(&mut keys, "1️⃣".to_owned());
+		push_bounded(&mut keys, "2️⃣".to_owned());
+		// Starring again moves a favorite to the front instead of duplicating it.
+		push_bounded(&mut keys, "1️⃣".to_owned());
+		assert_eq!(keys, ["1️⃣", "2️⃣"]);
+		for index in 0..MAX_FAVORITES {
+			push_bounded(&mut keys, format!("emoji-{index}"));
+		}
+		assert_eq!(keys.len(), MAX_FAVORITES);
+		assert_eq!(keys[0], format!("emoji-{}", MAX_FAVORITES - 1));
+		// The oldest star is evicted first.
+		assert!(!keys.contains(&"2️⃣".to_owned()));
+	}
+
+	#[test]
+	fn restored_favorites_drop_keys_the_picker_cannot_draw() {
+		let keys = sanitized(vec![
+			"👍".to_owned(),
+			"👍".to_owned(),
+			"0".to_owned(),
+			"not an emoji".to_owned(),
+			"x".repeat(65),
+			"123456789012345678".to_owned(),
+			// A Discord shortcode name such as `100`, not a custom emoji id.
+			"100".to_owned(),
+		]);
+		assert_eq!(keys, ["👍", "123456789012345678"]);
+	}
+
+	#[test]
+	fn favorite_keys_share_one_entry_across_presentation_and_unwrap_custom_markup() {
+		assert_eq!(favorite_key("❤"), Some("❤️".to_owned()));
+		assert_eq!(favorite_key("❤️"), Some("❤️".to_owned()));
+		assert_eq!(favorite_key("<:serein_wave:9001>"), Some("9001".to_owned()));
+		assert_eq!(
+			favorite_key("<a:serein_party:9001> trailing"),
+			None,
+			"only a whole markup token is a favorite"
+		);
+		for unknown in ["plain text", "<:x:1>", "<a:wave:not-an-id>", ""] {
+			assert_eq!(favorite_key(unknown), None, "{unknown}");
+		}
 	}
 
 	#[test]

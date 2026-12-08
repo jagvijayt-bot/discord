@@ -179,6 +179,12 @@ impl QueuedEvent {
 }
 type PickedBackground = (Vec<u8>, Arc<egui::ColorImage>);
 
+/// The background file being decoded, with the worker's result channel.
+type BackgroundDecode = (
+	PathBuf,
+	mpsc::Receiver<Result<Arc<egui::ColorImage>, String>>,
+);
+
 enum ThemePickerResult {
 	Image(Result<Option<PickedBackground>, String>),
 	Cover(Result<Option<PickedBackground>, String>),
@@ -199,6 +205,10 @@ pub struct Bridge {
 	imported: Option<InstallSource>,
 	picker: Option<mpsc::Receiver<Option<PathBuf>>>,
 	theme_picker: Option<mpsc::Receiver<ThemePickerResult>>,
+	/// The native picker open for the owner's own app background.
+	background_picker: Option<mpsc::Receiver<Option<PathBuf>>>,
+	/// The background file being decoded, with the worker's result channel.
+	background_image: Option<BackgroundDecode>,
 	theme_preview: Option<(Box<extensions::Theme>, Option<Arc<egui::ColorImage>>)>,
 	message_events: VecDeque<QueuedEvent>,
 	message_event_at: Option<Instant>,
@@ -678,6 +688,9 @@ impl Bridge {
 			.as_ref()
 			.filter(|_| state.demo || state.auth == client_core::auth::AuthState::Authenticated)
 			.map(|u| u.id.0.to_string());
+		// The app background is independent of any plugin scope, so it is served even while
+		// no account's extensions are loaded.
+		self.service_background(ctx, runtime, window);
 		if self.host.is_none() {
 			let root = if demo {
 				Some(std::env::temp_dir().join("serein-extension-demo"))
@@ -2189,20 +2202,140 @@ impl Bridge {
 		ui::design::set_extension_theme(
 			(!entries.is_empty() || self.theme_preview.is_some()).then_some(&appearance),
 		);
-		ui::design::set_background_image(
-			ctx,
-			self.theme_preview.as_ref().map_or_else(
-				|| {
-					entries
-						.iter()
-						.find(|entry| entry.active_theme)
-						.and_then(|entry| entry.background_image.clone())
-				},
-				|(_, image)| image.clone(),
-			),
-		);
+		let window_image = match &self.theme_preview {
+			// A live preview always shows the theme's own image.
+			Some((_, image)) => image.clone(),
+			// One picture at a time: the owner's background takes the window-image slot.
+			None if ui::background::style().source.is_some() => None,
+			None => entries
+				.iter()
+				.find(|entry| entry.active_theme)
+				.and_then(|entry| entry.background_image.clone()),
+		};
+		ui::background::set_window_image_claimed(window_image.is_some());
+		ui::design::set_background_image(ctx, window_image);
+		// The cover the owner picked in the theme catalog, whether or not that theme is active.
+		ui::background::receive_cover(self.cover_background());
 		ui::design::apply(ctx);
 	}
+
+	/// The decoded cover of the theme the owner chose as the app background. A theme that is
+	/// uninstalled, broken or has no cover leaves the plain backdrop instead.
+	fn cover_background(&self) -> Option<Arc<egui::ColorImage>> {
+		let ui::background::Source::ThemeCover { theme } = ui::background::style().source else {
+			return None;
+		};
+		self.installed
+			.iter()
+			.filter(|entry| entry.error.is_none() && entry.manifest.id == theme)
+			.find_map(|entry| entry.cover_image.clone())
+	}
+
+	/// Serve the owner's own background: open the picker when Settings asked, decode the chosen
+	/// file off the UI thread, and hand the pixels to the UI. One picker and one decode run at
+	/// a time, and a cancelled picker changes nothing.
+	fn service_background(
+		&mut self,
+		ctx: &egui::Context,
+		runtime: &tokio::runtime::Runtime,
+		window: &Arc<winit::window::Window>,
+	) {
+		if self.background_picker.is_none() && ui::background::take_pick_request() {
+			let (send, receive) = mpsc::sync_channel(1);
+			let dialog = platform::save::theme_background_source(window.clone());
+			let ctx = ctx.clone();
+			runtime.spawn(async move {
+				let _ = send.send(dialog.await);
+				ctx.request_repaint();
+			});
+			self.background_picker = Some(receive);
+		}
+		if let Some(receiver) = &self.background_picker {
+			match receiver.try_recv() {
+				Ok(path) => {
+					self.background_picker = None;
+					if let Some(path) = path {
+						ui::background::use_custom_image(path);
+					}
+				}
+				Err(mpsc::TryRecvError::Empty) => {}
+				Err(mpsc::TryRecvError::Disconnected) => self.background_picker = None,
+			}
+		}
+		if let Some((path, receiver)) = self.background_image.take() {
+			match receiver.try_recv() {
+				Ok(result) => ui::background::finish_load(&path, result),
+				Err(mpsc::TryRecvError::Empty) => {
+					self.background_image = Some((path, receiver));
+				}
+				Err(mpsc::TryRecvError::Disconnected) => ui::background::finish_load(
+					&path,
+					Err("The background image worker stopped; choose the image again.".into()),
+				),
+			}
+		}
+		if self.background_image.is_none()
+			&& let Some(path) = ui::background::pending_load()
+		{
+			ui::background::load_started(&path);
+			let (send, receive) = mpsc::sync_channel(1);
+			let ctx = ctx.clone();
+			let worker = path.clone();
+			runtime.spawn(async move {
+				let result = tokio::task::spawn_blocking(move || load_background_image(&worker))
+					.await
+					.unwrap_or_else(|_| Err("The background image worker was interrupted.".into()));
+				let _ = send.send(result);
+				ctx.request_repaint();
+			});
+			self.background_image = Some((path, receive));
+		}
+	}
+}
+/// Decodes the owner's own background picture. Bounded like the icon picker: a symlink, a
+/// directory, an empty file or one over [`ui::background::MAX_IMAGE_BYTES`] is refused before
+/// any pixels are allocated, so a hand-edited path cannot make the app read something else.
+fn load_background_image(path: &std::path::Path) -> Result<Arc<egui::ColorImage>, String> {
+	use std::io::Read as _;
+	let metadata = std::fs::symlink_metadata(path)
+		.map_err(|_| "The background image is no longer at that path.".to_owned())?;
+	if !metadata.is_file() || metadata.file_type().is_symlink() {
+		return Err("Choose a PNG or JPEG file.".into());
+	}
+	if metadata.len() == 0 || metadata.len() > ui::background::MAX_IMAGE_BYTES as u64 {
+		return Err("Choose an image up to 8 MB.".into());
+	}
+	let file = std::fs::File::open(path)
+		.map_err(|_| "The background image could not be opened.".to_owned())?;
+	let mut bytes = Vec::with_capacity(metadata.len() as usize);
+	file.take(ui::background::MAX_IMAGE_BYTES as u64 + 1)
+		.read_to_end(&mut bytes)
+		.map_err(|_| "The background image could not be read.".to_owned())?;
+	if bytes.len() > ui::background::MAX_IMAGE_BYTES {
+		return Err("Choose an image up to 8 MB.".into());
+	}
+	let mut reader = image::ImageReader::new(std::io::Cursor::new(&bytes))
+		.with_guessed_format()
+		.map_err(|_| "Choose a PNG or JPEG file.".to_owned())?;
+	if !matches!(
+		reader.format(),
+		Some(image::ImageFormat::Png | image::ImageFormat::Jpeg)
+	) {
+		return Err("Choose a PNG or JPEG file.".into());
+	}
+	let mut limits = image::Limits::default();
+	limits.max_image_width = Some(8192);
+	limits.max_image_height = Some(8192);
+	limits.max_alloc = Some(96 * 1024 * 1024);
+	reader.limits(limits);
+	let image = reader
+		.decode()
+		.map_err(|_| "The image is unsupported or larger than 8192 pixels per edge.".to_owned())?;
+	let rgba = image.into_rgba8();
+	Ok(Arc::new(egui::ColorImage::from_rgba_unmultiplied(
+		[rgba.width() as usize, rgba.height() as usize],
+		rgba.as_raw(),
+	)))
 }
 fn source_id(source: &InstallSource) -> &str {
 	match source {

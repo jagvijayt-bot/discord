@@ -5559,3 +5559,67 @@ translate-pending = Traduzione…
 voice-message-record = Registra messaggio vocale
 voice-message-recording = Registrazione { $seconds } s — fai clic per inviare, Esc per annullare
 voice-message-cancel = Annulla la registrazione
+
+## 1.3.0 — sfondi, galleria inclusa, compositore e plugin
+
+settings-background = Sfondo
+settings-background-image = Immagine di sfondo
+settings-background-image-description = Un'immagine dietro l'interfaccia, dalla copertina di un tema o da un tuo PNG o JPEG.
+settings-background-choose-image = Scegli immagine…
+settings-background-remove = Rimuovi
+settings-background-theme-cover = Usando la copertina di { $theme }
+settings-background-custom-image = Usando { $file }
+settings-background-none = Nessuna immagine di sfondo
+settings-background-opacity = Opacità
+settings-background-opacity-description = Quanto l'immagine traspare dietro l'interfaccia.
+settings-background-fit = Adattamento
+settings-background-fit-cover = Riempi
+settings-background-fit-contain = Adatta
+settings-background-area = Area
+settings-background-area-full-window = Tutta la finestra
+settings-background-area-chat-only = Solo chat
+settings-background-load-failed = Impossibile caricare l'immagine: { $error }
+settings-background-hint = PNG o JPEG fino a 8 MB. Si vede attraverso la trasparenza della finestra; se il file sparisce, torna la finestra normale.
+settings-background-needs-transparency = L'interfaccia è completamente opaca, quindi l'immagine resta nascosta. Attiva Liquid Glass o la trasparenza della finestra per vederla.
+settings-background-bundled = Sfondi inclusi
+settings-background-bundled-description = Scegli una delle immagini incluse in Melon.
+background-name-aurora-dusk = Aurora Dusk
+background-name-ocean-mist = Ocean Mist
+background-name-ember-fog = Ember Fog
+background-name-pastel-mesh = Pastel Mesh
+background-name-mountain-dusk = Mountain Dusk
+background-name-nebula-night = Nebula Night
+
+extensions-ui-card-body-use-cover-as-background = Usa copertina come sfondo
+extensions-ui-card-body-stop-using-cover-as-background = Smetti di usare questa copertina
+extensions-ui-card-body-use-this-theme-s-cover-behind-the-app-window = Disegna la copertina di questo tema dietro l'interfaccia, senza applicare il tema.
+theme-editor-cover-card-use-as-background = Usa come sfondo
+theme-editor-cover-card-stop-using-as-background = Smetti di usare come sfondo
+theme-editor-cover-card-use-this-cover-behind-the-app-window = Disegna la copertina di questa finestra dietro l'interfaccia.
+
+composer-silent-off = Invia in silenzio — clic destro per restare in silenzio
+composer-silent-on = Invio silenzioso — clic per inviare normalmente
+composer-silent-stay = Sempre in silenzio — clic destro per disattivare
+
+platform-indicator-desktop = Desktop
+platform-indicator-mobile = Cellulare
+platform-indicator-web = Web
+platform-indicator-offline = Offline
+
+profiles-friends-since = Amici dal { $date }
+
+emoji-picker-popup-favorites = PREFERITI
+emoji-favorite-add = Aggiungi ai preferiti
+emoji-favorite-remove = Rimuovi dai preferiti
+
+spotify-island-volume-percent = Volume { $percent }%
+spotify-island-shuffle = Casuale
+spotify-island-repeat-off = Ripeti spento
+spotify-island-repeat-all = Ripeti tutto
+spotify-island-repeat-one = Ripeti un brano
+
+member-count-rail-voice = In voce: { $count }
+member-count-rail-online = Online: { $count }
+member-count-rail-total = Membri: { $count }
+
+audio-speed = Velocità di riproduzione

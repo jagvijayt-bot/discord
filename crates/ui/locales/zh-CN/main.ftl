@@ -5567,3 +5567,67 @@ translate-pending = 正在翻译…
 voice-message-record = 录制语音消息
 voice-message-recording = 正在录音 { $seconds } 秒 — 点击发送，按 Esc 取消
 voice-message-cancel = 取消录音
+
+## 1.3.0 — 背景、内置图库、输入框与插件
+
+settings-background = 背景
+settings-background-image = 背景图片
+settings-background-image-description = 界面后方的图片，可使用主题的卡片封面或你自己的 PNG/JPEG。
+settings-background-choose-image = 选择图片…
+settings-background-remove = 移除
+settings-background-theme-cover = 正在使用 { $theme } 的封面
+settings-background-custom-image = 正在使用 { $file }
+settings-background-none = 无背景图片
+settings-background-opacity = 不透明度
+settings-background-opacity-description = 图片透过界面显示的强度。
+settings-background-fit = 填充方式
+settings-background-fit-cover = 铺满
+settings-background-fit-contain = 完整显示
+settings-background-area = 区域
+settings-background-area-full-window = 整个窗口
+settings-background-area-chat-only = 仅聊天区
+settings-background-load-failed = 无法加载此图片：{ $error }
+settings-background-hint = 最大 8 MB 的 PNG 或 JPEG。它会透过窗口透明部分显示；文件消失后会恢复普通窗口。
+settings-background-needs-transparency = 界面完全不透明，因此图片保持隐藏。开启 Liquid Glass 或窗口透明即可看到。
+settings-background-bundled = 内置背景
+settings-background-bundled-description = 选择 Melon 附带的一张图片。
+background-name-aurora-dusk = Aurora Dusk
+background-name-ocean-mist = Ocean Mist
+background-name-ember-fog = Ember Fog
+background-name-pastel-mesh = Pastel Mesh
+background-name-mountain-dusk = Mountain Dusk
+background-name-nebula-night = Nebula Night
+
+extensions-ui-card-body-use-cover-as-background = 将封面用作背景
+extensions-ui-card-body-stop-using-cover-as-background = 停止使用此封面
+extensions-ui-card-body-use-this-theme-s-cover-behind-the-app-window = 在不应用该主题的情况下，将此主题的封面绘制在界面后方。
+theme-editor-cover-card-use-as-background = 用作背景
+theme-editor-cover-card-stop-using-as-background = 停止用作背景
+theme-editor-cover-card-use-this-cover-behind-the-app-window = 将此窗口的封面绘制在界面后方。
+
+composer-silent-off = 静默发送 — 右键保持静默
+composer-silent-on = 正在静默发送 — 点击恢复普通发送
+composer-silent-stay = 一直静默 — 右键关闭
+
+platform-indicator-desktop = 桌面端
+platform-indicator-mobile = 移动端
+platform-indicator-web = 网页端
+platform-indicator-offline = 离线
+
+profiles-friends-since = { $date } 起成为好友
+
+emoji-picker-popup-favorites = 收藏
+emoji-favorite-add = 收藏
+emoji-favorite-remove = 取消收藏
+
+spotify-island-volume-percent = 音量 { $percent }%
+spotify-island-shuffle = 随机播放
+spotify-island-repeat-off = 循环关闭
+spotify-island-repeat-all = 全部循环
+spotify-island-repeat-one = 单曲循环
+
+member-count-rail-voice = 语音中：{ $count }
+member-count-rail-online = 在线：{ $count }
+member-count-rail-total = 成员：{ $count }
+
+audio-speed = 播放速度

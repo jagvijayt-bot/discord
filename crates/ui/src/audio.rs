@@ -16,6 +16,7 @@ pub enum AudioCommand {
 	Pause(bool),
 	Seek(f64),
 	Volume(f32),
+	Speed(f32),
 	Stop,
 }
 /// Where the played audio comes from; the desktop admits its source by it.
@@ -37,6 +38,8 @@ pub struct AudioUi {
 	pub command: Option<AudioCommand>,
 	pub seen: bool,
 	pub volume: f32,
+	/// Playback rate the voice-message chips ask for; one setting for every player on screen.
+	pub speed: crate::waveform::Speed,
 }
 impl Default for AudioUi {
 	fn default() -> Self {
@@ -49,6 +52,7 @@ impl Default for AudioUi {
 			command: None,
 			seen: false,
 			volume: 1.0,
+			speed: crate::waveform::Speed::default(),
 		}
 	}
 }
@@ -257,15 +261,16 @@ impl AudioUi {
 							AudioState::Playing | AudioState::Paused | AudioState::Loading
 						);
 					if voice {
-						if waveform(
+						if let Some(seek) = crate::waveform::waveform_ui(
 							ui,
 							&attachment.waveform,
 							&mut position,
 							duration,
 							can_seek,
+							state == AudioState::Playing,
 							&colors,
 						) {
-							self.command = Some(AudioCommand::Seek(position));
+							self.command = Some(AudioCommand::Seek(seek));
 						}
 					} else {
 						let seek = ui.add_enabled(
@@ -308,7 +313,15 @@ impl AudioUi {
 						.size(11.0)
 						.color(colors.muted),
 					);
-					if !voice {
+					if voice {
+						// Remaining time, then the rate chips at the card's right edge.
+						ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+							ui.spacing_mut().item_spacing.x = 2.0;
+							if crate::waveform::speed_ui(ui, &mut self.speed, true, &colors) {
+								self.command = Some(AudioCommand::Speed(self.speed.rate()));
+							}
+						});
+					} else {
 						ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
 							ui.spacing_mut().item_spacing.x = 6.0;
 							ui.spacing_mut().slider_width = 52.0;
@@ -357,92 +370,6 @@ impl AudioUi {
 		self.watch(ui, card.response.rect, message, attachment, origin);
 		card.response
 	}
-}
-fn waveform(
-	ui: &mut egui::Ui,
-	samples: &[u8],
-	position: &mut f64,
-	duration: f64,
-	enabled: bool,
-	colors: &crate::design::Palette,
-) -> bool {
-	let enabled = enabled && ui.is_enabled();
-	let (rect, response) = ui.allocate_exact_size(
-		egui::vec2(ui.available_width().max(1.0), 32.0),
-		if enabled {
-			egui::Sense::click_and_drag()
-		} else {
-			egui::Sense::hover()
-		},
-	);
-	let before = *position;
-	let mut seek = false;
-	if enabled {
-		// Dragging only previews; each seek restarts decoding, so commit on click or release.
-		if (response.clicked() || response.dragged() || response.drag_stopped())
-			&& let Some(pointer) = response.interact_pointer_pos()
-		{
-			*position =
-				f64::from(((pointer.x - rect.left()) / rect.width()).clamp(0.0, 1.0)) * duration;
-			seek = !response.dragged();
-		}
-		if response.has_focus() {
-			ui.input_mut(|input| {
-				for (key, value) in [
-					(egui::Key::ArrowLeft, *position - 1.0),
-					(egui::Key::ArrowRight, *position + 1.0),
-					(egui::Key::Home, 0.0),
-					(egui::Key::End, duration),
-				] {
-					if input.consume_key(egui::Modifiers::NONE, key) {
-						*position = value.clamp(0.0, duration);
-						seek = true;
-					}
-				}
-			});
-		}
-	}
-	let bars = ((rect.width() / 4.0).floor() as usize).clamp(1, 80);
-	for index in 0..bars {
-		let start = index * samples.len() / bars;
-		let end = ((index + 1) * samples.len() / bars)
-			.max(start + 1)
-			.min(samples.len());
-		let amplitude = samples
-			.get(start..end)
-			.and_then(|part| part.iter().max())
-			.copied()
-			.unwrap_or(0);
-		let height = 3.0 + f32::from(amplitude) / 255.0 * 25.0;
-		let x = rect.left() + (index as f32 + 0.5) * rect.width() / bars as f32;
-		let played = duration > 0.0 && (index as f64 / bars as f64) < *position / duration;
-		ui.painter().rect_filled(
-			egui::Rect::from_center_size(egui::pos2(x, rect.center().y), egui::vec2(2.0, height)),
-			1,
-			if played {
-				colors.text_strong
-			} else {
-				colors.muted.gamma_multiply(0.65)
-			},
-		);
-	}
-	if response.has_focus() {
-		ui.painter().rect_stroke(
-			rect,
-			3,
-			egui::Stroke::new(1.0, colors.accent),
-			egui::StrokeKind::Inside,
-		);
-	}
-	response.widget_info(|| {
-		egui::WidgetInfo::slider(
-			enabled && ui.is_enabled(),
-			*position,
-			crate::i18n::translate("audio-waveform-seek-voice-message"),
-		)
-	});
-	response.on_hover_text(crate::i18n::translate("audio-waveform-seek-voice-message"));
-	seek && *position != before
 }
 
 fn timestamp(seconds: f64) -> String {

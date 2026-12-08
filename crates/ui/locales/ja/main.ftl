@@ -5537,3 +5537,67 @@ translate-pending = 翻訳中…
 voice-message-record = ボイスメッセージを録音
 voice-message-recording = { $seconds } 秒録音中 — クリックで送信、Esc でキャンセル
 voice-message-cancel = 録音をキャンセル
+
+## 1.3.0 — 背景、同梱ギャラリー、入力欄とプラグイン
+
+settings-background = 背景
+settings-background-image = 背景画像
+settings-background-image-description = インターフェースの背後に表示する画像。テーマのカバーまたは自分のPNG/JPEGを使えます。
+settings-background-choose-image = 画像を選択…
+settings-background-remove = 削除
+settings-background-theme-cover = { $theme } のカバーを使用中
+settings-background-custom-image = { $file } を使用中
+settings-background-none = 背景画像なし
+settings-background-opacity = 不透明度
+settings-background-opacity-description = 画像がインターフェースを通して見える強さ。
+settings-background-fit = 表示方法
+settings-background-fit-cover = 拡大して表示
+settings-background-fit-contain = 全体を表示
+settings-background-area = 範囲
+settings-background-area-full-window = ウィンドウ全体
+settings-background-area-chat-only = チャットのみ
+settings-background-load-failed = この画像を読み込めませんでした: { $error }
+settings-background-hint = 8 MB以下のPNGまたはJPEG。ウィンドウの透明部分から見えます。ファイルが消えると通常のウィンドウに戻ります。
+settings-background-needs-transparency = インターフェースが完全に不透明なため、画像は隠れたままです。Liquid Glassまたはウィンドウ透明化をオンにすると表示されます。
+settings-background-bundled = 同梱の背景
+settings-background-bundled-description = Melonに同梱された画像から選びます。
+background-name-aurora-dusk = Aurora Dusk
+background-name-ocean-mist = Ocean Mist
+background-name-ember-fog = Ember Fog
+background-name-pastel-mesh = Pastel Mesh
+background-name-mountain-dusk = Mountain Dusk
+background-name-nebula-night = Nebula Night
+
+extensions-ui-card-body-use-cover-as-background = カバーを背景に使う
+extensions-ui-card-body-stop-using-cover-as-background = このカバーの使用をやめる
+extensions-ui-card-body-use-this-theme-s-cover-behind-the-app-window = テーマを適用せずに、このテーマのカバーをインターフェースの背後に描画します。
+theme-editor-cover-card-use-as-background = 背景に使う
+theme-editor-cover-card-stop-using-as-background = 背景としての使用をやめる
+theme-editor-cover-card-use-this-cover-behind-the-app-window = このウィンドウのカバーをインターフェースの背後に描画します。
+
+composer-silent-off = 静かに送信 — 右クリックで常に静かに
+composer-silent-on = 静かに送信されます — クリックで通常送信に戻す
+composer-silent-stay = 常に静か — 右クリックでオフ
+
+platform-indicator-desktop = デスクトップ
+platform-indicator-mobile = モバイル
+platform-indicator-web = ウェブ
+platform-indicator-offline = オフライン
+
+profiles-friends-since = { $date } から友達
+
+emoji-picker-popup-favorites = お気に入り
+emoji-favorite-add = お気に入りに追加
+emoji-favorite-remove = お気に入りから外す
+
+spotify-island-volume-percent = 音量 { $percent }%
+spotify-island-shuffle = シャッフル
+spotify-island-repeat-off = リピートオフ
+spotify-island-repeat-all = すべてリピート
+spotify-island-repeat-one = 1曲リピート
+
+member-count-rail-voice = 通話中: { $count }
+member-count-rail-online = オンライン: { $count }
+member-count-rail-total = メンバー: { $count }
+
+audio-speed = 再生速度

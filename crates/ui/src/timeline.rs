@@ -205,6 +205,10 @@ pub struct TimelineView {
 	/// Row whose menu Shift+F10 opened; it stays anchored to the row until it closes, even
 	/// after Shift is released and the More button returns.
 	keyboard_menu_row: Option<Id>,
+	/// The message menu's selection Copy row: the menu it was decided for, and whether it
+	/// shows. Pressing any row clears the chat selection, so deciding every pass would drop
+	/// the row between the press and the release and move the rows below it under the click.
+	menu_copy: Option<(egui::Id, bool)>,
 	/// RevealAllSpoilers: draws every text and media spoiler already open.
 	reveal_all_spoilers: bool,
 	text_size: f32,
@@ -2137,6 +2141,7 @@ fn message_actions(
 		)>,
 	),
 	actions: (bool, bool, bool, bool),
+	copy_row: bool,
 	selection: (
 		Option<&mut Option<Id>>,
 		Option<&mut Option<Id>>,
@@ -2199,7 +2204,7 @@ fn message_actions(
 				},
 			);
 		}
-		if crate::select::has_selection(ui.ctx())
+		if copy_row
 			&& ui
 				.button(crate::i18n::translate("timeline-message-actions-copy"))
 				.clicked()
@@ -2970,6 +2975,22 @@ impl TimelineView {
 		self.reveal_scroll = None;
 		self.present_scroll = None;
 		self.pending_reveal = None;
+	}
+	/// Whether the message menu shows its selection Copy row. The answer is taken once when the
+	/// menu opens: pressing a row clears the chat selection, and a row that vanished mid-click
+	/// would move every row below it, so the click would land on another action or none.
+	fn menu_copy_row(&mut self, ctx: &egui::Context, popup: egui::Id) -> bool {
+		// While the menu is closed the answer is decided again every pass, so Escape or another
+		// message's menu never inherits the previous one. Only one message menu can be open.
+		if let Some((decided, show)) = self.menu_copy
+			&& decided == popup
+			&& egui::Popup::is_id_open(ctx, popup)
+		{
+			return show;
+		}
+		let show = crate::select::has_selection(ctx);
+		self.menu_copy = Some((popup, show));
+		show
 	}
 	/// Opens the folded run holding `id` for the rest of this visit.
 	fn expand_fold(&mut self, id: Id) {
@@ -4393,6 +4414,21 @@ impl TimelineView {
 									colors.text_strong,
 								)
 							});
+							// PlatformIndicators: one badge beside the name, from the presence
+							// the gateway already reports for this author.
+							let platform =
+								crate::built_in_plugins::on(ui.ctx(), "platform-indicators")
+									.then(|| {
+										let (status, _, _, clients) = crate::profiles::presence(
+											state,
+											message.author.id,
+											self.channel
+												.and_then(|channel| state.channel(channel))
+												.and_then(|channel| channel.guild),
+										);
+										crate::platform_indicators::kind(status, clients)
+									})
+									.flatten();
 							let mut body_bottom = f32::NAN;
 							// Hovering the avatar underlines the author, like hovering the name.
 							let mut avatar_hot = false;
@@ -4534,6 +4570,14 @@ impl TimelineView {
 													.inner;
 												surface.keep(&tag);
 											}
+											if let Some(platform) = platform {
+												let badge = crate::platform_indicators::badge(
+													ui,
+													platform,
+													colors.muted,
+												);
+												surface.keep(&badge);
+											}
 										},
 									);
 									ui.spacing_mut().item_spacing.x = body_spacing;
@@ -4667,6 +4711,14 @@ impl TimelineView {
 														ui, tag, avatars, state.demo,
 													);
 													surface.keep(&tag);
+												}
+												if let Some(platform) = platform {
+													let badge = crate::platform_indicators::badge(
+														ui,
+														platform,
+														colors.muted,
+													);
+													surface.keep(&badge);
 												}
 												if let Some(view) = &alternative {
 													let switch = view.switch(ui);
@@ -5943,6 +5995,7 @@ impl TimelineView {
 							{
 								popup = popup.at_pointer_fixed();
 							}
+							let copy_row = self.menu_copy_row(toolbar.ctx(), popup_id);
 							message_actions(
 								popup,
 								(
@@ -5952,6 +6005,7 @@ impl TimelineView {
 									&mut self.extension_request,
 								),
 								(own, can_reply, can_edit, can_delete),
+								copy_row,
 								(
 									can_mark_read.then_some(&mut self.mark_read),
 									can_mark_unread.then_some(&mut self.mark_unread),
@@ -6396,7 +6450,18 @@ impl TimelineView {
 			strip.max.x = (strip.max.x - taken - 12.0).max(strip.min.x);
 		}
 		if let Some(channel) = typing {
-			crate::typing::overlay(ui, strip, state, channel, now, dense.to_opaque());
+			crate::typing::overlay_with(
+				ui,
+				strip,
+				state,
+				channel,
+				now,
+				dense.to_opaque(),
+				Some(crate::typing::Extras {
+					avatars: &mut *avatars,
+					profile: &mut *profile,
+				}),
+			);
 		}
 		let browsing_history = state.history_targeted
 			|| state.history_before.is_some()
@@ -7277,6 +7342,175 @@ mod tests {
 		labels
 	}
 
+	/// A settled direct conversation whose only message is the reader's own.
+	fn own_message_channel() -> State {
+		let mut state = loading_unread_channel(false);
+		state.freshness = model::Freshness::Fresh;
+		state.history_pending = false;
+		state.user = Some(model::User {
+			id: Id(2),
+			name: "Robin".into(),
+			avatar: None,
+			webhook: false,
+			kind: Default::default(),
+			discriminator: 0,
+			username: None,
+			primary_guild: None,
+			cosmetics: None,
+		});
+		state
+			.timeline
+			.insert(text_message(1), false, false)
+			.unwrap();
+		state
+	}
+
+	fn message_menu_frame(
+		ctx: &egui::Context,
+		view: &mut TimelineView,
+		state: &mut State,
+		deleting: &mut Option<(Id, Id)>,
+		events: Vec<egui::Event>,
+	) -> Vec<(String, egui::Rect)> {
+		fn collect(shape: &egui::Shape, labels: &mut Vec<(String, egui::Rect)>) {
+			match shape {
+				egui::Shape::Text(text) => {
+					labels.push((text.galley.job.text.clone(), text.visual_bounding_rect()));
+				}
+				egui::Shape::Vec(shapes) => shapes.iter().for_each(|s| collect(s, labels)),
+				_ => {}
+			}
+		}
+		let output = ctx.run_ui(
+			egui::RawInput {
+				focused: true,
+				events,
+				screen_rect: Some(egui::Rect::from_min_size(
+					egui::Pos2::ZERO,
+					egui::vec2(900.0, 600.0),
+				)),
+				..Default::default()
+			},
+			|ui| {
+				view.show(
+					ui,
+					state,
+					&mut None,
+					deleting,
+					(
+						&mut crate::avatars::Avatars::default(),
+						&mut crate::profiles::ProfileSession::default(),
+					),
+					None,
+				);
+			},
+		);
+		let mut labels = vec![];
+		for shape in &output.shapes {
+			collect(&shape.shape, &mut labels);
+		}
+		output.drop_without_applying_deltas();
+		labels
+	}
+
+	fn menu_click_at(
+		ctx: &egui::Context,
+		view: &mut TimelineView,
+		state: &mut State,
+		deleting: &mut Option<(Id, Id)>,
+		pos: egui::Pos2,
+		button: egui::PointerButton,
+	) {
+		for pressed in [true, false] {
+			message_menu_frame(
+				ctx,
+				view,
+				state,
+				deleting,
+				vec![
+					egui::Event::PointerMoved(pos),
+					egui::Event::PointerButton {
+						pos,
+						button,
+						pressed,
+						modifiers: egui::Modifiers::NONE,
+					},
+				],
+			);
+		}
+	}
+
+	#[test]
+	fn a_text_selection_does_not_move_the_message_menu_rows_under_the_click() {
+		let ctx = egui::Context::default();
+		crate::design::apply(&ctx);
+		let mut state = own_message_channel();
+		let mut view = TimelineView::default();
+		let mut deleting = None;
+		for _ in 0..3 {
+			message_menu_frame(&ctx, &mut view, &mut state, &mut deleting, vec![]);
+		}
+		let labels = message_menu_frame(&ctx, &mut view, &mut state, &mut deleting, vec![]);
+		let text = labels
+			.iter()
+			.find(|(label, _)| label.starts_with("Synthetic text"))
+			.map(|(_, rect)| rect.center())
+			.unwrap();
+		// Clicking message text leaves a selection, so the menu gains its Copy row above the
+		// other actions. Pressing a row clears that selection.
+		menu_click_at(
+			&ctx,
+			&mut view,
+			&mut state,
+			&mut deleting,
+			text,
+			egui::PointerButton::Primary,
+		);
+		assert!(crate::select::has_selection(&ctx));
+		menu_click_at(
+			&ctx,
+			&mut view,
+			&mut state,
+			&mut deleting,
+			text,
+			egui::PointerButton::Secondary,
+		);
+		let rows = message_menu_frame(&ctx, &mut view, &mut state, &mut deleting, vec![]);
+		assert!(rows.iter().any(|(label, _)| label == "Copy"));
+		let delete = rows
+			.iter()
+			.find(|(label, _)| label.starts_with("Delete message"))
+			.expect("the menu lists Delete message")
+			.1;
+		menu_click_at(
+			&ctx,
+			&mut view,
+			&mut state,
+			&mut deleting,
+			delete.center(),
+			egui::PointerButton::Primary,
+		);
+		assert_eq!(
+			deleting,
+			Some((Id(20), Id(1))),
+			"the pressed row stays under the click for the whole click"
+		);
+		// A closed menu decides again: the selection is gone, so its Copy row stays away.
+		menu_click_at(
+			&ctx,
+			&mut view,
+			&mut state,
+			&mut deleting,
+			text,
+			egui::PointerButton::Secondary,
+		);
+		let rows = message_menu_frame(&ctx, &mut view, &mut state, &mut deleting, vec![]);
+		assert!(
+			rows.iter().all(|(label, _)| label != "Copy"),
+			"a closed menu's Copy row does not carry over to the next one"
+		);
+	}
+
 	fn loading_unread_channel(cached_reply: bool) -> State {
 		let mut state = State {
 			auth: client_core::auth::AuthState::Authenticated,
@@ -7937,6 +8171,7 @@ mod tests {
 							egui::Popup::menu(&menu),
 							(&message, None, &[], &mut None),
 							(own, true, true, can_delete),
+							false,
 							(None, None, &mut reply),
 							(&mut editing, &mut edit_started),
 							&mut deleting,

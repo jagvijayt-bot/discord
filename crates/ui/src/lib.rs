@@ -41,6 +41,7 @@ mod composer_text;
 mod recovery_demo;
 #[cfg(all(debug_assertions, feature = "demo"))]
 pub use recovery_demo::check as debug_resume_send_check;
+pub mod background;
 mod built_in_plugins;
 pub mod design;
 mod embeds;
@@ -50,11 +51,16 @@ mod extension_admin_actions;
 mod extension_app;
 mod extension_server_actions;
 mod extensions_ui;
+mod member_count;
 mod performance;
+mod platform_indicators;
+mod role_colors;
 mod server_info;
+mod silent_message;
 pub mod spotify_island;
 pub mod spotify_lyrics;
 pub mod translate;
+mod waveform;
 pub use built_in_plugins::ANIMATIONS as BUILT_IN_ANIMATIONS;
 pub use built_in_plugins::MESSAGE_LOGGER as BUILT_IN_MESSAGE_LOGGER;
 pub use built_in_plugins::PERFORMANCE_OVERLAY as BUILT_IN_PERFORMANCE_OVERLAY;
@@ -366,6 +372,8 @@ pub struct MessagingUi {
 	built_in_plugins: std::sync::Arc<std::collections::BTreeSet<String>>,
 	/// Settings for the built-in Animations plugin (category switches and playback speed).
 	pub animation_settings: motion::Settings,
+	/// Composer silent-send switch, owned by the SilentMessageToggle built-in plugin.
+	pub silent: silent_message::SilentState,
 	performance: performance::Overlay,
 	/// Built-in Spotify Dynamic Island state and emitted media commands.
 	pub spotify: spotify_island::SpotifyState,
@@ -1749,6 +1757,14 @@ impl MessagingUi {
 			self.channel_cache.invalidate();
 		}
 	}
+	/// FavoriteEmojiFirst: starred emoji keys saved in the application preferences.
+	pub fn favorite_emoji_keys(&self) -> Vec<String> {
+		self.emoji_picker.favorite_emoji_keys()
+	}
+	/// Restores saved favorites, dropping keys this build cannot draw.
+	pub fn restore_favorite_emoji(&mut self, keys: Vec<String>) {
+		self.emoji_picker.set_favorite_emoji_keys(keys);
+	}
 	/// Direct messages and servers each remember whether the wide member list is open.
 	fn members_preference(&mut self, state: &State) -> &mut bool {
 		if state
@@ -2297,8 +2313,14 @@ impl MessagingUi {
 		{
 			let (online, total) = built_in_plugins::member_counts(&list.groups);
 			let text = match total {
-				Some(total) => format!("{online} online · {total} members"),
-				None => format!("{online} online"),
+				Some(total) => format!(
+					"{} · {}",
+					crate::i18n::translate_count("member-count-rail-online", online as usize, &[]),
+					crate::i18n::translate_count("member-count-rail-total", total as usize, &[]),
+				),
+				None => {
+					crate::i18n::translate_count("member-count-rail-online", online as usize, &[])
+				}
 			};
 			egui::Frame::new()
 				.inner_margin(egui::Margin::symmetric(8, 6))
@@ -2448,6 +2470,14 @@ impl MessagingUi {
 								.or_else(|| thread_rows.as_ref().and_then(|rows| rows[index].1))
 								.map(|count| format!("{name} - {count}"))
 								.unwrap_or(name);
+							let heading_colors =
+								crate::built_in_plugins::on(ui.ctx(), "role-color-everywhere")
+									.then(|| {
+										guild.and_then(|guild| {
+											crate::role_colors::heading_colors(state, guild, id)
+										})
+									})
+									.flatten();
 							let (rect, _) = ui.allocate_exact_size(
 								egui::vec2(ui.available_width(), MEMBER_ROW),
 								egui::Sense::hover(),
@@ -2467,7 +2497,7 @@ impl MessagingUi {
 										&text,
 										egui::FontId::new(12.0, design::medium_family(ui.ctx())),
 										// Group headers stay neutral; role colours belong to names.
-										None,
+										heading_colors,
 										colors.sidebar,
 										colors.text,
 										header.available_width(),
@@ -2573,10 +2603,7 @@ impl MessagingUi {
 								let role_colors = online
 									.then(|| {
 										guild.and_then(|guild| {
-											state
-												.member_roles(guild, member)
-												.1
-												.map(|role| role.colors())
+											crate::role_colors::member_colors(state, guild, member)
 										})
 									})
 									.flatten();
@@ -2628,6 +2655,21 @@ impl MessagingUi {
 													tag,
 													&mut self.avatars,
 													state.demo,
+												);
+											}
+											if let Some(platform) = crate::built_in_plugins::on(
+												ui.ctx(),
+												"platform-indicators",
+											)
+											.then(|| {
+												crate::platform_indicators::kind(status, clients)
+											})
+											.flatten()
+											{
+												crate::platform_indicators::badge(
+													ui,
+													platform,
+													colors.muted,
 												);
 											}
 										},
@@ -3874,29 +3916,34 @@ impl MessagingUi {
 		}
 		let clean_links = self.interface_tweak_on(extensions::InterfaceTweak::CleanOutgoingLinks);
 		let fake_nitro = self.built_in_on(built_in_plugins::FAKE_NITRO);
-		let fake_draft = if fake_nitro {
-			state
-				.drafts
-				.get(&channel)
-				.and_then(|draft| fake_nitro::rewrite(draft, state, channel))
-		} else {
-			None
-		};
-		let original_draft = if self.convert_emoticons || clean_links || fake_draft.is_some() {
+		let silent = self.silent;
+		let original_draft = if self.convert_emoticons || clean_links || fake_nitro || silent.active
+		{
 			let convert_emoticons = self.convert_emoticons;
-			state.drafts.get_mut(&channel).map(|draft| {
+			state.drafts.get(&channel).cloned().and_then(|draft| {
 				let mut converted = if convert_emoticons {
-					emoticons::convert(draft)
+					emoticons::convert(&draft)
 				} else {
 					draft.clone()
 				};
 				if clean_links && let Some(cleaned) = clean_links::clean(&converted) {
 					converted = cleaned;
 				}
-				if let Some(fake) = &fake_draft {
-					converted.clone_from(fake);
+				// FakeNitro rewrites the converted draft, so emoticon conversion and
+				// link cleaning are never dropped by a borrowed-emoji rewrite.
+				if fake_nitro
+					&& let Some(rewritten) = fake_nitro::rewrite(&converted, state, channel)
+				{
+					converted = rewritten;
 				}
-				std::mem::replace(draft, converted)
+				if let Some(quiet) = silent.outgoing(&converted) {
+					converted = quiet;
+				}
+				// The read above ends here; this second pass writes the stored text.
+				state
+					.drafts
+					.get_mut(&channel)
+					.map(|draft| std::mem::replace(draft, converted))
 			})
 		} else {
 			None
@@ -3925,6 +3972,7 @@ impl MessagingUi {
 			}
 			// Consume this selection once, before desktop dispatch.
 			self.stage_pending_upload(ctx, &command);
+			self.silent.sent();
 			self.timeline.follow_latest(state);
 			commands.push(command);
 		} else if let Some(original) = original_draft {
@@ -4718,6 +4766,7 @@ impl MessagingUi {
                     if !editing_here {
                         self.extensions.composer_menu(ui, state);
                         self.extensions.composer_bar(ui, state, true);
+                        silent_message::composer_bell_button(ui, &mut self.silent);
                     }
                     if let Some(attach) = attach {
                         let direct = can_attach
@@ -5327,8 +5376,23 @@ impl MessagingUi {
                                 {
                                     self.deleting = Some((*edit_channel, *message));
                                 } else if state.freshness == Freshness::Fresh
-                                    && let Some(command) = state.prepare_edit(*edit_channel, *message,
-                                        if self.convert_emoticons { emoticons::convert(content) } else { content.clone() })
+                                    && let Some(command) = state.prepare_edit(*edit_channel, *message, {
+                                        let mut edited = if self.convert_emoticons {
+                                            emoticons::convert(content)
+                                        } else {
+                                            content.clone()
+                                        };
+                                        if self.built_in_on(built_in_plugins::FAKE_NITRO)
+                                            && let Some(rewritten) = fake_nitro::rewrite(
+                                                &edited,
+                                                state,
+                                                *edit_channel,
+                                            )
+                                        {
+                                            edited = rewritten;
+                                        }
+                                        edited
+                                    })
                                 {
                                     if let Command::Edit { content: submitted, .. } = &command {
                                         self.edit_sent = Some(SubmittedEdit {
@@ -7020,6 +7084,7 @@ impl MessagingUi {
 				bottom: 0,
 			})
 			.show(ui, |ui| {
+				crate::background::paint_chat(ui, ui.available_rect_before_wrap());
 				design::paint_chat_background(ui, ui.available_rect_before_wrap());
 				// Going back slides the conversation in from the left, going forward or somewhere
 				// new from the right, like a navigation stack; anything else rises into place.
@@ -7312,6 +7377,10 @@ impl MessagingUi {
 	) -> Vec<Command> {
 		let forum_pane = selected_forum.is_some();
 		let selected_forum = selected_forum == Some(true);
+		// A link opens on the frame after its click: the confirmations in `show` run before the
+		// timeline that records it, so a pending link needs one more frame without a command.
+		let link_was_pending =
+			self.timeline.opening.is_some() || self.timeline.browser_opening.is_some();
 		if state
 			.archives
 			.as_ref()
@@ -7800,7 +7869,9 @@ impl MessagingUi {
 			&mut commands,
 		);
 		self.escape_to_present(&ctx, state, settings_open);
-		if !commands.is_empty() {
+		let link_pending =
+			self.timeline.opening.is_some() || self.timeline.browser_opening.is_some();
+		if !commands.is_empty() || (link_pending && !link_was_pending) {
 			ctx.request_repaint();
 		}
 		if let Some(gif) = self.timeline.download.gif_favorite_request.take() {

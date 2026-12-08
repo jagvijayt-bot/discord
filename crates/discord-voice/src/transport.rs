@@ -1838,7 +1838,7 @@ async fn run_stream_inner(
 					let samples=((elapsed/20_000_000) as u32).wrapping_mul(960);
 					let delta=samples.wrapping_sub(audio_samples);
 					// Back-to-back frames inside one tick still advance a full 20 ms.
-					audio_samples=if delta>=960 && delta<0x8000_0000 {samples} else {audio_samples.wrapping_add(960)};
+					audio_samples=if (960..0x8000_0000).contains(&delta) {samples} else {audio_samples.wrapping_add(960)};
 					let audio_timestamp=audio_timestamp_base.wrapping_add(audio_samples);
 					let mut header=[0;12];header[0]=0x80;header[1]=120;header[2..4].copy_from_slice(&audio_sequence.to_be_bytes());header[4..8].copy_from_slice(&audio_timestamp.to_be_bytes());header[8..12].copy_from_slice(&audio_ssrc.to_be_bytes());
 					let crypto=encryption.as_mut().ok_or("Missing stream transport key")?;

@@ -1693,6 +1693,22 @@ impl MessagingUi {
 							let direct_user = (dm_list && channel.kind == 1)
 								.then(|| channel.recipients.first())
 								.flatten();
+							// PlatformIndicators: the direct recipient's active client, beside
+							// their name. Off when the plugin is off, so the row is unchanged.
+							let platform = (direct_user.is_some()
+								&& dm_list
+								&& channel.kind == 1
+								&& crate::built_in_plugins::on(ui.ctx(), "platform-indicators"))
+							.then(|| {
+								direct_user.and_then(|user| {
+									let (status, _, _, clients) =
+										crate::profiles::presence(state, user.id, None);
+									let status =
+										crate::profiles::shown_status(state, user.id, status);
+									crate::platform_indicators::kind(status, clients)
+								})
+							})
+							.flatten();
 							// User Voice Show owns every voice indicator, so its switch also
 							// keeps the badge, its extra row height and the jump out of here.
 							let voice_show = crate::built_in_plugins::on(
@@ -1731,7 +1747,8 @@ impl MessagingUi {
 												.filter(|_| !self.avatars.cosmetics.hide_clan_tags);
 											let trailing =
 												crate::profiles::server_tag_width(ui, server_tag)
-													+ if server_tag.is_some() { 5.0 } else { 0.0 };
+													+ if server_tag.is_some() { 5.0 } else { 0.0 }
+													+ if platform.is_some() { 19.0 } else { 0.0 };
 											crate::name_styles::in_row(hovered, || {
 												crate::account_badge::name(
 													ui,
@@ -1743,6 +1760,13 @@ impl MessagingUi {
 													trailing,
 												)
 											});
+											if let Some(platform) = platform {
+												crate::platform_indicators::badge(
+													ui,
+													platform,
+													colors.muted,
+												);
+											}
 											if let Some(tag) = server_tag {
 												crate::profiles::server_tag(
 													ui,
@@ -3167,10 +3191,18 @@ mod tests {
 		}
 		assert!(view.channel_preferences.category_collapsed(Id(4)));
 		assert_eq!(state.selected, Some(Id(8)));
-		ctx.run_ui(egui::RawInput::default(), |ui| {
-			assert!(view.channel_list(ui, &mut state).is_none());
-		})
-		.drop_without_applying_deltas();
+		for time in [0.5, 1.0] {
+			ctx.run_ui(
+				egui::RawInput {
+					time: Some(time),
+					..Default::default()
+				},
+				|ui| {
+					assert!(view.channel_list(ui, &mut state).is_none());
+				},
+			)
+			.drop_without_applying_deltas();
+		}
 		assert!(matches!(
 			view.channel_cache.rows.as_slice(),
 			[CachedRow::Category(_, 1)]

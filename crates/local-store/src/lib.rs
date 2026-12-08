@@ -98,6 +98,10 @@ pub struct AppPreferences {
 	pub text_sizes: model::TextSizes,
 	/// Keep custom emoji that need Nitro out of suggestions and lock them in the picker.
 	pub hide_nitro_emojis: bool,
+	/// FavoriteEmojiFirst: starred emoji keys (bundled catalog text or a custom emoji id),
+	/// newest first.
+	#[serde(default)]
+	pub favorite_emoji: Vec<String>,
 	/// Device-local opt-in; older saved preferences deserialize with conversion off.
 	pub convert_emoticons: bool,
 	/// Hide visible rows authored by blocked users without changing account relationships.
@@ -196,6 +200,18 @@ pub struct AppPreferences {
 	/// Spotify synced lyrics (lrclib.net): opt-in switch and placement. Absent in older
 	/// preferences, which keep lyrics off. Track metadata is never stored.
 	pub lyrics: LyricsPreferences,
+	/// Installed theme whose card cover is drawn behind the interface, by theme id. Absent in
+	/// older preferences, which keep the plain backdrop.
+	#[serde(default)]
+	pub theme_cover_background: Option<String>,
+	/// The owner's own background picture and how it is drawn. Absent in older preferences,
+	/// which therefore have no image.
+	#[serde(default)]
+	pub background: BackgroundPreferences,
+	/// BCP 47 target language of the Translate plugin. Absent in older preferences, which
+	/// translate to English.
+	#[serde(default)]
+	pub translate_target_language: Option<String>,
 }
 
 /// Persisted style choices for the built-in Spotify Dynamic Island plugin.
@@ -285,6 +301,71 @@ impl LyricsPreferences {
 		self.position <= Self::MAX_POSITION
 	}
 }
+
+/// Persisted app background: the owner's own picture and how it is placed. A theme cover is
+/// carried separately in [`AppPreferences::theme_cover_background`].
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct BackgroundPreferences {
+	/// Full path of the chosen PNG or JPEG; empty when the owner chose none.
+	pub image_path: String,
+	/// Bundled wallpaper name, when the owner picked one that ships with Melon.
+	pub bundled: Option<String>,
+	/// Opacity percentage in `0..=100`.
+	pub opacity: u8,
+	pub fit: BackgroundFit,
+	pub area: BackgroundArea,
+}
+
+impl Default for BackgroundPreferences {
+	fn default() -> Self {
+		Self {
+			image_path: String::new(),
+			bundled: None,
+			opacity: 35,
+			fit: BackgroundFit::Cover,
+			area: BackgroundArea::FullWindow,
+		}
+	}
+}
+
+impl BackgroundPreferences {
+	/// Longest path kept, so one device preference stays small.
+	pub const MAX_PATH_LEN: usize = 1024;
+	/// Longest bundled name kept, so one device preference stays small.
+	pub const MAX_BUNDLED_LEN: usize = 64;
+
+	pub fn is_valid(&self) -> bool {
+		self.image_path.len() <= Self::MAX_PATH_LEN
+			&& self
+				.bundled
+				.as_ref()
+				.is_none_or(|name| name.len() <= Self::MAX_BUNDLED_LEN)
+			&& self.opacity <= 100
+	}
+}
+
+/// How a background picture fills the area it was given.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BackgroundFit {
+	/// Fill the area, cropping the overflow.
+	#[default]
+	Cover,
+	/// Show the whole picture, leaving the backdrop around it.
+	Contain,
+}
+
+/// What the background picture is drawn behind.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BackgroundArea {
+	/// The whole window, under the rail and every panel.
+	#[default]
+	FullWindow,
+	/// Only the conversation, the way a theme's message-list image works.
+	ChatOnly,
+}
 impl Default for AppPreferences {
 	fn default() -> Self {
 		Self {
@@ -297,6 +378,7 @@ impl Default for AppPreferences {
 			show_hidden_channels: false,
 			text_sizes: model::TextSizes::default(),
 			hide_nitro_emojis: false,
+			favorite_emoji: Vec::new(),
 			convert_emoticons: false,
 			hide_blocked_messages: false,
 			hide_ignored_messages: false,
@@ -343,6 +425,9 @@ impl Default for AppPreferences {
 			animations: Some(AnimationPreferences::default()),
 			spotify_island: Some(SpotifyIslandPreferences::default()),
 			lyrics: LyricsPreferences::default(),
+			theme_cover_background: None,
+			background: BackgroundPreferences::default(),
+			translate_target_language: None,
 		}
 	}
 }
@@ -373,6 +458,25 @@ impl AppPreferences {
 			})
 			&& self.animations.is_none_or(AnimationPreferences::is_valid)
 			&& self.lyrics.is_valid()
+			&& self.background.is_valid()
+			&& self.favorite_emoji.len() <= 50
+			&& self
+				.favorite_emoji
+				.iter()
+				.all(|key| !key.is_empty() && key.len() <= 64)
+			&& self.theme_cover_background.as_ref().is_none_or(|id| {
+				!id.is_empty() && id.len() <= 128 && id.bytes().all(|byte| !byte.is_ascii_control())
+			})
+			&& self
+				.translate_target_language
+				.as_ref()
+				.is_none_or(|tag| {
+					!tag.is_empty()
+						&& tag.len() <= 35
+						&& tag
+							.bytes()
+							.all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+				})
 			&& self
 				.grouped_plugins
 				.iter()
@@ -2720,6 +2824,61 @@ mod tests {
 			assert_eq!(store.app_preferences().unwrap().convert_emoticons, enabled);
 		}
 		std::fs::remove_dir_all(root).unwrap();
+	}
+
+	#[test]
+	fn background_and_translate_preferences_default_and_round_trip() {
+		// Preferences written before these settings existed keep the plain backdrop.
+		let legacy: AppPreferences = serde_json::from_str("{}").unwrap();
+		assert_eq!(legacy.theme_cover_background, None);
+		assert_eq!(legacy.background, BackgroundPreferences::default());
+		assert_eq!(legacy.background.opacity, 35);
+		assert_eq!(legacy.background.fit, BackgroundFit::Cover);
+		assert_eq!(legacy.background.area, BackgroundArea::FullWindow);
+		assert_eq!(legacy.translate_target_language, None);
+		// One saved field fills the rest of the struct with defaults.
+		let partial: BackgroundPreferences = serde_json::from_str(r#"{"fit":"contain"}"#).unwrap();
+		assert_eq!(partial.fit, BackgroundFit::Contain);
+		assert_eq!(partial.opacity, 35);
+		let lower: BackgroundPreferences = serde_json::from_str(
+			r#"{"image_path":"/tmp/a.png","opacity":80,"fit":"cover","area":"chat_only"}"#,
+		)
+		.unwrap();
+		assert_eq!(lower.area, BackgroundArea::ChatOnly);
+		assert_eq!(lower.opacity, 80);
+
+		let store = LocalStore::initialize(Connection::open_in_memory().unwrap()).unwrap();
+		assert_eq!(store.app_preferences().unwrap(), AppPreferences::default());
+		let saved = AppPreferences {
+			theme_cover_background: Some("synthetic.theme".into()),
+			background: BackgroundPreferences {
+				image_path: "/tmp/wall paper.png".into(),
+				bundled: None,
+				opacity: 100,
+				fit: BackgroundFit::Contain,
+				area: BackgroundArea::ChatOnly,
+			},
+			translate_target_language: Some("pt-BR".into()),
+			..Default::default()
+		};
+		store.save_app_preferences(&saved).unwrap();
+		assert_eq!(store.app_preferences().unwrap(), saved);
+		// Out-of-range values and unbounded text are refused, never truncated.
+		let mut invalid = saved.clone();
+		invalid.background.opacity = 101;
+		assert!(store.save_app_preferences(&invalid).is_err());
+		invalid.background = BackgroundPreferences {
+			image_path: "x".repeat(BackgroundPreferences::MAX_PATH_LEN + 1),
+			..Default::default()
+		};
+		assert!(store.save_app_preferences(&invalid).is_err());
+		invalid.background = BackgroundPreferences::default();
+		invalid.theme_cover_background = Some(String::new());
+		assert!(store.save_app_preferences(&invalid).is_err());
+		invalid.theme_cover_background = None;
+		invalid.translate_target_language = Some("pt BR".into());
+		assert!(store.save_app_preferences(&invalid).is_err());
+		assert_eq!(store.app_preferences().unwrap(), saved);
 	}
 
 	#[test]

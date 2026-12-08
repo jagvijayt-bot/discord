@@ -1663,8 +1663,8 @@ pub fn eval_fly_arc(
 		egui::lerp(from.width()..=to.width(), smooth),
 		egui::lerp(from.height()..=to.height(), smooth),
 	);
-	let boost = 1.0
-		+ (peak_scale - 1.0).max(0.0) * (std::f32::consts::PI * t).sin().max(0.0).powf(0.85);
+	let boost =
+		1.0 + (peak_scale - 1.0).max(0.0) * (std::f32::consts::PI * t).sin().max(0.0).powf(0.85);
 	let size = base_size * boost;
 	let dir = if delta.x >= 0.0 { 1.0 } else { -1.0 };
 	let angle = dir * max_tilt * (std::f32::consts::PI * t).sin() * (1.0 - 0.35 * t);

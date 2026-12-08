@@ -372,9 +372,8 @@ mod tests {
 		let mut time = 0.0;
 		let mut pop = PopIn::SETTLED;
 		let mut value = 0.0;
-		for _ in 0..2 {
-			time += 1.0 / 60.0;
-			let output = ctx.run_ui(
+		let mut frame = |time: f64| {
+			ctx.run_ui(
 				RawInput {
 					time: Some(time),
 					..Default::default()
@@ -395,14 +394,22 @@ mod tests {
 						0.3,
 					);
 				},
+			)
+		};
+		// The first passes settle the context itself (font atlas) and each asks for the next;
+		// once those have drained, reduced motion must stop scheduling frames.
+		for _ in 0..3 {
+			time += 1.0 / 60.0;
+			frame(time).drop_without_applying_deltas();
+		}
+		for _ in 0..2 {
+			time += 1.0 / 60.0;
+			let output = frame(time);
+			assert_eq!(
+				repaint_delay(&output),
+				Duration::MAX,
+				"reduced motion must not schedule frames"
 			);
-			if time > 0.02 {
-				assert_eq!(
-					repaint_delay(&output),
-					Duration::MAX,
-					"reduced motion must not schedule frames"
-				);
-			}
 			output.drop_without_applying_deltas();
 		}
 		assert!(!pop.animating);

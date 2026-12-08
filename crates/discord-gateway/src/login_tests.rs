@@ -26,6 +26,14 @@ async fn login(users: Vec<Value>, guilds: Vec<Value>, supplemental: Option<Value
 	login_metadata(users, guilds, supplemental, json!({}), Default::default()).await;
 }
 
+/// How long a synthetic login may take before it counts as hung.
+///
+/// This is a liveness bound, not a throughput budget: a login of this size finishes in a few
+/// hundred milliseconds, but a loaded CI runner (many test binaries at once, no free CPU, swap)
+/// can be far slower, and a missed close frame used to burn the whole deadline in reconnect
+/// backoff. Leave enough room that contention alone can never fail a healthy login.
+const LOGIN_DEADLINE: Duration = Duration::from_secs(120);
+
 async fn login_metadata(
 	users: Vec<Value>,
 	guilds: Vec<Value>,
@@ -33,7 +41,7 @@ async fn login_metadata(
 	metadata: Value,
 	warnings: model::account::Warnings,
 ) {
-	timeout(Duration::from_secs(30), async {
+	timeout(LOGIN_DEADLINE, async {
 		let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
 		let endpoint = format!("ws://{}/", listener.local_addr().unwrap());
 		let ready = AtomicBool::new(false);
@@ -90,6 +98,14 @@ async fn login_metadata(
 				}))
 				.await
 				.unwrap();
+			// Stay in the close handshake instead of dropping the socket right away: the client
+			// answers with its own close frame, and dropping with that unread resets the
+			// connection, which can discard the 4004 close frame the client needs to see. A
+			// healthy client replies at once, so this only costs a bounded wait.
+			let _ = timeout(Duration::from_secs(5), async {
+				while let Some(Ok(_)) = socket.next().await {}
+			})
+			.await;
 		};
 		let client = run_inner(
 			Arc::new(

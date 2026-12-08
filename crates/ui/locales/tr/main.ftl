@@ -5537,3 +5537,67 @@ translate-pending = Çevriliyor…
 voice-message-record = Sesli mesaj kaydet
 voice-message-recording = { $seconds } sn kaydediliyor — göndermek için tıklayın, iptal için Esc
 voice-message-cancel = Kaydı iptal et
+
+## 1.3.0 — arka planlar, dahili galeri, besteci ve eklentiler
+
+settings-background = Arka plan
+settings-background-image = Arka plan görseli
+settings-background-image-description = Arayüzün arkasında, bir temanın kapağından veya kendi PNG/JPEG dosyandan bir görsel.
+settings-background-choose-image = Görsel seç…
+settings-background-remove = Kaldır
+settings-background-theme-cover = { $theme } temasının kapağı kullanılıyor
+settings-background-custom-image = { $file } kullanılıyor
+settings-background-none = Arka plan görseli yok
+settings-background-opacity = Opaklık
+settings-background-opacity-description = Görselin arayüzden ne kadar göründüğü.
+settings-background-fit = Sığdırma
+settings-background-fit-cover = Kapla
+settings-background-fit-contain = Sığdır
+settings-background-area = Alan
+settings-background-area-full-window = Tüm pencere
+settings-background-area-chat-only = Yalnızca sohbet
+settings-background-load-failed = Bu görsel yüklenemedi: { $error }
+settings-background-hint = En fazla 8 MB PNG veya JPEG. Pencere saydamlığından görünür; dosya kaybolursa normal pencere geri gelir.
+settings-background-needs-transparency = Arayüz tamamen opak, bu yüzden görsel gizli kalıyor. Görmek için Liquid Glass veya pencere saydamlığını aç.
+settings-background-bundled = Dahili arka planlar
+settings-background-bundled-description = Melon ile gelen görsellerden birini seç.
+background-name-aurora-dusk = Aurora Dusk
+background-name-ocean-mist = Ocean Mist
+background-name-ember-fog = Ember Fog
+background-name-pastel-mesh = Pastel Mesh
+background-name-mountain-dusk = Mountain Dusk
+background-name-nebula-night = Nebula Night
+
+extensions-ui-card-body-use-cover-as-background = Kapağı arka plan olarak kullan
+extensions-ui-card-body-stop-using-cover-as-background = Bu kapağı kullanmayı bırak
+extensions-ui-card-body-use-this-theme-s-cover-behind-the-app-window = Bu temanın kapağını temayı uygulamadan arayüzün arkasına çizer.
+theme-editor-cover-card-use-as-background = Arka plan olarak kullan
+theme-editor-cover-card-stop-using-as-background = Arka plan olarak kullanmayı bırak
+theme-editor-cover-card-use-this-cover-behind-the-app-window = Bu pencerenin kapağını arayüzün arkasına çizer.
+
+composer-silent-off = Sessiz gönder — sürekli sessiz için sağ tık
+composer-silent-on = Sessiz gönderiliyor — normal göndermek için tıkla
+composer-silent-stay = Sürekli sessiz — kapatmak için sağ tık
+
+platform-indicator-desktop = Masaüstü
+platform-indicator-mobile = Mobil
+platform-indicator-web = Web
+platform-indicator-offline = Çevrimdışı
+
+profiles-friends-since = { $date } tarihinden beri arkadaşsınız
+
+emoji-picker-popup-favorites = FAVORİLER
+emoji-favorite-add = Favoriye ekle
+emoji-favorite-remove = Favoriden çıkar
+
+spotify-island-volume-percent = Ses { $percent }%
+spotify-island-shuffle = Karıştır
+spotify-island-repeat-off = Tekrar kapalı
+spotify-island-repeat-all = Tümünü tekrarla
+spotify-island-repeat-one = Birini tekrarla
+
+member-count-rail-voice = Seste: { $count }
+member-count-rail-online = Çevrimiçi: { $count }
+member-count-rail-total = Üyeler: { $count }
+
+audio-speed = Oynatma hızı

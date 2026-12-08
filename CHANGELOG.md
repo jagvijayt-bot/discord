@@ -8,6 +8,35 @@ as `-nightly.1`.
 
 ## [Unreleased]
 
+## [1.3.0] — 2026-12-08
+
+### Added
+
+- **App backgrounds:** a Settings → Appearance background group with your own PNG/JPEG (up to 8 MB, opacity, Cover/Contain, Full window/Chat only), "Use cover as background" on theme cards and the Theme Editor's cover card, and a gallery of 6 bundled wallpapers.
+- **10 built-in plugin additions/upgrades** (all 15 Fluent catalogs updated):
+  - **PlatformIndicators:** Desktop / Mobile / Web badges in DM rows, member-list rows, and message headers.
+  - **RoleColorEverywhere:** role colors on names, @mentions, typing-bar names, member-list names, and role-group headings.
+  - **TypingTweaks:** typist avatars, role-colored names, clickable names that open profiles.
+  - **SilentMessageToggle:** composer bell that prefixes `@silent` (SUPPRESS_NOTIFICATIONS) with a right-click "stay silent" sticky mode.
+  - **FriendsSince:** "Friends since …" on profile cards.
+  - **ViewIcons:** full-resolution avatar/banner viewer with copy-media-link from profile cards and user menus.
+  - **FavoriteEmojiFirst:** pinned Favorites section at the top of the emoji picker.
+  - **MemberCount v2:** voice / online / total counts on the server rail hover card and a localized member-list header.
+  - **SpotifyControls v2:** click-to-scrub seek, volume, shuffle and repeat (macOS, Windows GSMTC, Linux playerctl).
+  - **FakeNitro parity:** Discord-accurate code-span rules when rewriting borrowed emoji, the rewrite applies to message edits too, and emoticon conversion / link cleaning are no longer dropped when it runs.
+- **Voice message waveform player:** the 256-bucket waveform renders with a played/unplayed split, click-and-drag scrubbing, arrow-key seek, and 1× / 1.5× / 2× playback speed.
+- **Translate target language persists** across restarts.
+
+### Fixed
+
+- **External links opened nothing on Windows** for Opera GX, Arc, Zen, MSIX/Store browsers and URL routers: the vendored `webbrowser` lookup was replaced with `ShellExecuteW` (with `webbrowser` fallback) behind a strict http/https scheme gate.
+- **Link confirmations froze until the next input event:** a repaint is now requested the frame the opening state changes.
+- **Deleting (and editing) messages often took 2–3 tries:** the message menu's Copy row was decided from the live text selection every frame, so pressing any row cleared the selection, removed the Copy row, and slid every row under the pointer mid-click. The Copy row is now decided once when the menu opens.
+- **One arrow press jumped two tabs** in pill tabs (egui 0.34 also moves focus itself).
+- **Gateway login tests flaked under load:** the synthetic server dropped the socket before reading the client's close reply, so the connection reset discarded the 4004 close frame and the client looped through its reconnect backoff. The handshake now drains the reply; login tests pass consistently.
+- **CI formatting failures on Windows:** `.gitattributes` now pins `eol=lf` for code/text files and the formatting job strips stray CRLFs, so `cargo fmt --check` passes on every platform.
+- **Headless test fixes:** Liquid Glass idle-repaint and cursor-sheen tests (design), reduced-motion settling (ui_fx), first-frame fade-in (voice), and the typing-bar and collapsed-category timing tests.
+
 ## [1.2.0] — 2026-12-07
 
 ### Added

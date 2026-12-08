@@ -5612,3 +5612,67 @@ translate-pending = Đang dịch…
 voice-message-record = Ghi tin nhắn thoại
 voice-message-recording = Đang ghi { $seconds } giây — nhấp để gửi, Esc để hủy
 voice-message-cancel = Hủy ghi âm
+
+## 1.3.0 — nền, thư viện có sẵn, ô soạn thảo và plugin
+
+settings-background = Nền
+settings-background-image = Ảnh nền
+settings-background-image-description = Một hình ảnh phía sau giao diện, từ ảnh bìa của chủ đề hoặc tệp PNG/JPEG của bạn.
+settings-background-choose-image = Chọn ảnh…
+settings-background-remove = Gỡ bỏ
+settings-background-theme-cover = Đang dùng ảnh bìa của { $theme }
+settings-background-custom-image = Đang dùng { $file }
+settings-background-none = Không có ảnh nền
+settings-background-opacity = Độ mờ đục
+settings-background-opacity-description = Mức độ ảnh hiện xuyên qua giao diện.
+settings-background-fit = Vừa khít
+settings-background-fit-cover = Phủ kín
+settings-background-fit-contain = Vừa toàn bộ
+settings-background-area = Khu vực
+settings-background-area-full-window = Toàn cửa sổ
+settings-background-area-chat-only = Chỉ khu trò chuyện
+settings-background-load-failed = Không tải được ảnh này: { $error }
+settings-background-hint = PNG hoặc JPEG tối đa 8 MB. Ảnh hiện qua phần trong suốt của cửa sổ; nếu tệp biến mất, cửa sổ bình thường sẽ trở lại.
+settings-background-needs-transparency = Giao diện hoàn toàn đục nên ảnh vẫn bị ẩn. Hãy bật Liquid Glass hoặc độ trong suốt cửa sổ để xem.
+settings-background-bundled = Nền có sẵn
+settings-background-bundled-description = Chọn một trong các ảnh đi kèm Melon.
+background-name-aurora-dusk = Aurora Dusk
+background-name-ocean-mist = Ocean Mist
+background-name-ember-fog = Ember Fog
+background-name-pastel-mesh = Pastel Mesh
+background-name-mountain-dusk = Mountain Dusk
+background-name-nebula-night = Nebula Night
+
+extensions-ui-card-body-use-cover-as-background = Dùng ảnh bìa làm nền
+extensions-ui-card-body-stop-using-cover-as-background = Ngừng dùng ảnh bìa này
+extensions-ui-card-body-use-this-theme-s-cover-behind-the-app-window = Vẽ ảnh bìa của chủ đề này phía sau giao diện mà không áp dụng chủ đề.
+theme-editor-cover-card-use-as-background = Dùng làm nền
+theme-editor-cover-card-stop-using-as-background = Ngừng dùng làm nền
+theme-editor-cover-card-use-this-cover-behind-the-app-window = Vẽ ảnh bìa của cửa sổ này phía sau giao diện.
+
+composer-silent-off = Gửi im lặng — nhấp phải để luôn im lặng
+composer-silent-on = Đang gửi im lặng — nhấp để gửi bình thường
+composer-silent-stay = Luôn im lặng — nhấp phải để tắt
+
+platform-indicator-desktop = Máy tính
+platform-indicator-mobile = Điện thoại
+platform-indicator-web = Web
+platform-indicator-offline = Ngoại tuyến
+
+profiles-friends-since = Bạn bè từ { $date }
+
+emoji-picker-popup-favorites = YÊU THÍCH
+emoji-favorite-add = Thêm vào yêu thích
+emoji-favorite-remove = Bỏ yêu thích
+
+spotify-island-volume-percent = Âm lượng { $percent }%
+spotify-island-shuffle = Trộn bài
+spotify-island-repeat-off = Tắt lặp lại
+spotify-island-repeat-all = Lặp tất cả
+spotify-island-repeat-one = Lặp một bài
+
+member-count-rail-voice = Đang trong thoại: { $count }
+member-count-rail-online = Trực tuyến: { $count }
+member-count-rail-total = Thành viên: { $count }
+
+audio-speed = Tốc độ phát

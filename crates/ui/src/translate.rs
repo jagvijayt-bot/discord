@@ -58,6 +58,14 @@ impl Default for TranslateState {
 }
 
 impl TranslateState {
+	/// Seed the saved target language on start. An absent tag, or one this build no longer
+	/// offers, keeps English rather than sending messages to an unknown language.
+	pub fn seed_target_language(&mut self, stored: Option<&str>) {
+		if let Some(tag) = stored.filter(|tag| TARGET_LANGUAGES.contains(tag)) {
+			self.target_language = tag.to_owned();
+		}
+	}
+
 	/// Cache a finished translation, replacing any earlier result for the message and evicting
 	/// the oldest entries until both the item and byte caps hold.
 	pub fn insert(
@@ -178,5 +186,23 @@ pub fn settings_ui(ui: &mut egui::Ui, state: &mut TranslateState, language: Lang
 	.clicked()
 	{
 		state.clear_requested = true;
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	#[test]
+	fn a_saved_target_language_is_seeded_only_when_it_is_offered() {
+		let mut state = TranslateState::default();
+		assert_eq!(state.target_language, "en");
+		state.seed_target_language(Some("pt-BR"));
+		assert_eq!(state.target_language, "pt-BR");
+		// A language this build no longer offers, or a hand-edited value, keeps the choice.
+		for absent in [Some("xx-not-offered"), Some(""), None] {
+			state.seed_target_language(absent);
+			assert_eq!(state.target_language, "pt-BR");
+		}
 	}
 }

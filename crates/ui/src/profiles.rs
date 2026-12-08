@@ -10,6 +10,17 @@ use client_core::{State, profile::ProfileView};
 use egui::{Color32, CornerRadius, Pos2, Rect, RichText, Stroke, UiBuilder, Vec2, pos2, vec2};
 use model::{Id, User};
 
+/// Built-in plugin ids this module checks; the switches live in [`crate::built_in_plugins`].
+pub(crate) const FRIENDS_SINCE: &str = "friends-since";
+pub(crate) const VIEW_ICONS: &str = "view-icons";
+
+/// Which profile image a menu asked the card to open full size.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ViewIcon {
+	Avatar,
+	Banner,
+}
+
 /// Voice presence follows the person across views, using only known, visible calls.
 pub(crate) fn voice_users(state: &State) -> std::collections::BTreeSet<Id> {
 	if !state.gateway_connected {
@@ -351,6 +362,45 @@ pub enum Action {
 	EditStatus,
 	/// The trash can on the account's own status bubble.
 	ClearStatus,
+}
+
+/// The full-resolution avatar the viewer opens, with how the loader counts its pixels.
+fn avatar_media(
+	data: Option<&model::UserProfile>,
+	user: &User,
+) -> (model::EmbedMedia, crate::attachments::PixelGrid) {
+	const VIEW_EDGE: u32 = 2048;
+	let mut url = data.map_or(user, |data| &data.user).avatar_url();
+	// A server avatar wins over the account's own, as on the card.
+	if let Some(data) = data
+		&& let Some(member) = data.guild.as_ref()
+		&& let Some(hash) = member
+			.avatar
+			.as_deref()
+			.filter(|hash| model::valid_avatar_hash(hash))
+	{
+		let ext = if hash.starts_with("a_") { "gif" } else { "png" };
+		url = format!(
+			"https://cdn.discordapp.com/guilds/{}/users/{}/avatars/{hash}.{ext}?size=128",
+			member.guild, data.user.id
+		);
+	}
+	// A known avatar size lets the viewer size the image before it decodes.
+	let grid = if url.contains("size=128") {
+		url = url.replace("size=128", &format!("size={VIEW_EDGE}"));
+		crate::attachments::PixelGrid::Declared
+	} else {
+		crate::attachments::PixelGrid::Decoded
+	};
+	(
+		model::EmbedMedia {
+			url: Some(url),
+			width: VIEW_EDGE,
+			height: VIEW_EDGE,
+			..Default::default()
+		},
+		grid,
+	)
 }
 
 /// Shared Rich Presence card for member profiles and the account preview.
@@ -2042,6 +2092,49 @@ fn section(ui: &mut egui::Ui, theme: &Theme, count: &mut usize, text: &str, full
 		ui.add_space(2.0);
 	}
 }
+
+/// The friendship start date for display, or `None` when it is unknown or unreadable.
+fn friends_since_date(since: Option<i64>) -> Option<String> {
+	since.and_then(local_date)
+}
+
+/// The friendship start: the usual titled section, or the FriendsSince plugin's one sentence.
+fn friends_since(
+	ui: &mut egui::Ui,
+	theme: &Theme,
+	count: &mut usize,
+	since: Option<i64>,
+	full: bool,
+	body: f32,
+) {
+	let Some(date) = friends_since_date(since) else {
+		return;
+	};
+	if crate::built_in_plugins::on(ui.ctx(), FRIENDS_SINCE) {
+		if *count > 0 {
+			ui.add_space(if full { 18.0 } else { 10.0 });
+		}
+		*count += 1;
+		ui.horizontal(|ui| {
+			ui.spacing_mut().item_spacing.x = 6.0;
+			icons::inline(ui, Icon::People, 16.0, theme.muted);
+			ui.label(
+				RichText::new(crate::i18n::translate_args(
+					"profiles-friends-since",
+					&[("date", &date)],
+				))
+				.size(body),
+			);
+		});
+		return;
+	}
+	section(ui, theme, count, "profiles-show-friends-since", full);
+	ui.horizontal(|ui| {
+		ui.spacing_mut().item_spacing.x = 6.0;
+		icons::inline(ui, Icon::People, 16.0, theme.muted);
+		ui.label(RichText::new(date).size(body));
+	});
+}
 /// Stand-ins for the sections every profile that is not private lists, laid out like [`section`]
 /// and the row under it: Member Since with its date row and, when `note` is shown, the private
 /// note. About Me, roles and connections depend on the profile, so they are not sketched.
@@ -3237,6 +3330,8 @@ pub struct ProfileSession {
 	/// card runs before the viewer, so without it the viewer's click-away press and Escape would
 	/// also dismiss the card beneath.
 	pub(crate) viewer_open: bool,
+	/// A full-resolution image picked from a menu, opened by the card's next draw.
+	view_icon: Option<(Id, ViewIcon)>,
 	open: Option<User>,
 	anchor: Option<(Id, Pos2)>,
 	trigger: Option<Rect>,
@@ -3272,6 +3367,7 @@ impl ProfileSession {
 		self.message_ime = false;
 		self.bio_identity = None;
 		self.bio_revealed = 0;
+		self.view_icon = None;
 	}
 
 	fn reconcile_card_input(&mut self, generation: u64, user: Id) {
@@ -3332,6 +3428,13 @@ impl ProfileSession {
 	pub fn open_full(&mut self, user: User) {
 		self.command_open(user);
 		self.full = true;
+	}
+
+	/// Opens `user`'s card and has its next draw hand `icon` to the full-size viewer, as from
+	/// the ViewIcons plugin's menu rows.
+	pub fn open_view_icon(&mut self, user: User, icon: ViewIcon) {
+		self.command_open(user.clone());
+		self.view_icon = Some((user.id, icon));
 	}
 
 	/// Whether the open card should read its private note now; true once per card.
@@ -4201,7 +4304,10 @@ fn card_view(
 				}
 			});
 			let image_avatar = full || user.webhook;
-			let label = crate::i18n::translate(if image_avatar {
+			// ViewIcons also turns the compact card's avatar into the picture's one-click viewer.
+			let view_icons = crate::built_in_plugins::on(ui.ctx(), VIEW_ICONS);
+			let opens_image = image_avatar || view_icons;
+			let label = crate::i18n::translate(if opens_image {
 				"profiles-show-view-profile-picture"
 			} else {
 				"profiles-view-full-profile"
@@ -4209,45 +4315,20 @@ fn card_view(
 			response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
 			if !pointer_on_presence {
 				response = response
-					.on_hover_cursor(if image_avatar {
+					.on_hover_cursor(if opens_image {
 						egui::CursorIcon::ZoomIn
 					} else {
 						egui::CursorIcon::PointingHand
 					})
 					.on_hover_text(label);
 			}
-			if response.clicked() && !pointer_on_presence && !image_avatar {
+			if response.clicked() && !pointer_on_presence && !opens_image {
 				expand = true;
 			} else if response.clicked() && !pointer_on_presence {
 				crate::motion::zoom_from(ui.ctx(), avatar_rect);
-				const AVATAR_VIEW_EDGE: u32 = 2048;
-				let mut url = data.map_or(user, |data| &data.user).avatar_url();
-				if let Some(data) = data
-					&& let Some(member) = data.guild.as_ref()
-					&& let Some(hash) = member
-						.avatar
-						.as_deref()
-						.filter(|hash| model::valid_avatar_hash(hash))
-				{
-					let ext = if hash.starts_with("a_") { "gif" } else { "png" };
-					url = format!(
-						"https://cdn.discordapp.com/guilds/{}/users/{}/avatars/{hash}.{ext}?size=128",
-						member.guild, data.user.id
-					);
-				}
-				let grid = if url.contains("size=128") {
-					url = url.replace("size=128", &format!("size={AVATAR_VIEW_EDGE}"));
-					crate::attachments::PixelGrid::Declared
-				} else {
-					crate::attachments::PixelGrid::Decoded
-				};
+				let (media, grid) = avatar_media(data, user);
 				action = Some(Action::Avatar {
-					media: model::EmbedMedia {
-						url: Some(url),
-						width: AVATAR_VIEW_EDGE,
-						height: AVATAR_VIEW_EDGE,
-						..Default::default()
-					},
+					media,
 					points: avatar_size,
 					grid,
 				});
@@ -4844,22 +4925,14 @@ fn card_view(
 											}
 										});
 									}
-									if let Some(since) =
-										state.friend_since(user.id).and_then(local_date)
-									{
-										section(
-											ui,
-											&theme,
-											&mut sections,
-											"profiles-show-friends-since",
-											full,
-										);
-										ui.horizontal(|ui| {
-											ui.spacing_mut().item_spacing.x = 6.0;
-											icons::inline(ui, Icon::People, 16.0, theme.muted);
-											ui.label(RichText::new(since).size(body));
-										});
-									}
+									friends_since(
+										ui,
+										&theme,
+										&mut sections,
+										state.friend_since(user.id),
+										full,
+										body,
+									);
 									if full && !data.connections.is_empty() {
 										section(
 											ui,
@@ -5212,6 +5285,36 @@ fn card_view(
 	};
 	session.full_tab = full_tab;
 	action = action.or(panel_action);
+	// ViewIcons rows hand an image to the same viewer a click on the avatar or banner opens,
+	// now that the card they belong to has drawn.
+	if action.is_none()
+		&& let Some((target, icon)) = session.view_icon
+		&& target == user.id
+	{
+		let pending = match icon {
+			ViewIcon::Avatar => {
+				let (media, grid) = avatar_media(data, user);
+				Some(Action::Avatar {
+					media,
+					points: avatar_size,
+					grid,
+				})
+			}
+			ViewIcon::Banner => data.and_then(|data| data.banner_url()).map(|url| {
+				Action::Banner(model::EmbedMedia {
+					url: Some(url),
+					width: 2048,
+					height: 1024,
+					..Default::default()
+				})
+			}),
+		};
+		// A banner can arrive with the profile still loading; keep the request until it does.
+		if pending.is_some() {
+			session.view_icon = None;
+		}
+		action = pending;
+	}
 	if close {
 		action = Some(Action::Close);
 	}
@@ -5606,6 +5709,155 @@ mod tests {
 		assert_eq!(shown_theme_colors(&ctx, &profile), profile.theme_colors);
 		tweaks(&ctx, &[extensions::InterfaceTweak::PlainProfiles]);
 		assert_eq!(shown_theme_colors(&ctx, &profile), None);
+	}
+
+	/// Checks the viewer the FriendsSince and ViewIcons blocks share: server avatars rewrite to
+	/// the largest CDN size and keep a member avatar ahead of the account's own.
+	#[test]
+	fn avatar_viewer_uses_the_member_avatar_at_the_largest_size() {
+		let user = test_support::message(1, Id(10)).author;
+		let (media, grid) = avatar_media(None, &user);
+		assert_eq!(grid, crate::attachments::PixelGrid::Decoded);
+		assert_eq!((media.width, media.height), (2048, 2048));
+		assert!(
+			!media.url.as_deref().unwrap().contains("size="),
+			"the default avatar has no size to rewrite"
+		);
+
+		let mut avatar_user = user.clone();
+		avatar_user.avatar = Some("a".repeat(32));
+		let (media, grid) = avatar_media(None, &avatar_user);
+		assert_eq!(grid, crate::attachments::PixelGrid::Declared);
+		assert!(media.url.as_deref().unwrap().ends_with("?size=2048"));
+
+		let mut profile = synthetic(&avatar_user, Some(Id(10)));
+		profile.guild = Some(model::GuildProfile {
+			guild: Id(10),
+			roles: vec![],
+			nick: None,
+			avatar: Some("b".repeat(32)),
+			banner: None,
+			bio: String::new(),
+			pronouns: String::new(),
+			joined_at: None,
+		});
+		let (media, grid) = avatar_media(Some(&profile), &avatar_user);
+		assert_eq!(grid, crate::attachments::PixelGrid::Declared);
+		let url = media.url.as_deref().unwrap();
+		assert!(url.contains("/guilds/10/users/"), "{url}");
+		assert!(url.ends_with("?size=2048"), "{url}");
+	}
+
+	/// A missing or out-of-range friendship start shows no date instead of a wrong one.
+	#[test]
+	fn friends_since_date_ignores_unknown_and_unreadable_starts() {
+		assert_eq!(friends_since_date(None), None);
+		assert_eq!(friends_since_date(Some(i64::MAX)), None);
+		assert_eq!(friends_since_date(Some(0)).as_deref(), Some("1970-01-01"));
+	}
+
+	/// The ViewIcons switch changes the compact card's avatar click from expanding the profile
+	/// to handing the picture to the full-size viewer; off leaves the old behaviour.
+	#[test]
+	fn view_icons_switch_turns_the_compact_avatar_into_the_picture_viewer() {
+		for on in [false, true] {
+			let ctx = egui::Context::default();
+			ctx.enable_accesskit();
+			if on {
+				crate::built_in_plugins::publish(
+					&ctx,
+					&std::sync::Arc::new([VIEW_ICONS.to_owned()].into()),
+				);
+			}
+			let state = test_support::demo_state();
+			let mut user = test_support::message(1, Id(22)).author;
+			user.avatar = Some("a".repeat(32));
+			let view = ProfileView {
+				user: user.id,
+				guild: None,
+				request: 0,
+				loading: false,
+				error: None,
+				data: Some(synthetic(&user, None)),
+			};
+			let mut session = ProfileSession::default();
+			let mut avatars = Avatars::default();
+			let mut action: Option<Action> = None;
+			let mut frame = |events| {
+				let mut picked = None;
+				let output = ctx.run_ui(input(vec2(1200.0, 800.0), events), |ui| {
+					picked = show_with_session(
+						ui,
+						&user,
+						Some(&view),
+						&state,
+						&mut avatars,
+						&mut None,
+						&mut FormatCache::default(),
+						false,
+						pos2(300.0, 100.0),
+						&mut session,
+					);
+				});
+				action = picked.or(action.take());
+				output
+			};
+			for _ in 0..3 {
+				frame(vec![]).drop_without_applying_deltas();
+			}
+			let output = frame(vec![]);
+			let label = if on {
+				"View profile picture"
+			} else {
+				"View Full Profile"
+			};
+			let bounds = output
+				.platform_output
+				.accesskit_update
+				.as_ref()
+				.unwrap()
+				.nodes
+				.iter()
+				.find_map(|(_, node)| {
+					(node.label() == Some(label))
+						.then(|| node.bounds())
+						.flatten()
+				})
+				.unwrap_or_else(|| panic!("{label} remains reachable"));
+			let target = pos2(
+				((bounds.x0 + bounds.x1) * 0.5) as f32,
+				((bounds.y0 + bounds.y1) * 0.5) as f32,
+			);
+			output.drop_without_applying_deltas();
+			for pressed in [true, false] {
+				frame(vec![
+					egui::Event::PointerMoved(target),
+					egui::Event::PointerButton {
+						pos: target,
+						button: egui::PointerButton::Primary,
+						pressed,
+						modifiers: egui::Modifiers::NONE,
+					},
+				])
+				.drop_without_applying_deltas();
+			}
+			assert_eq!(
+				session.full, !on,
+				"off expands the card; on opens the picture over the compact card"
+			);
+			if on {
+				match action {
+					Some(Action::Avatar { media, .. }) => assert!(
+						media.url.as_deref().unwrap().ends_with("?size=2048"),
+						"{:?}",
+						media.url
+					),
+					_ => panic!("expected the avatar viewer"),
+				}
+			} else {
+				assert!(action.is_none());
+			}
+		}
 	}
 
 	/// Checks that the expanded-roles tweak lists every role instead of a `+N` overflow chip.

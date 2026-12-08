@@ -7221,6 +7221,7 @@ impl eframe::App for Desktop {
 			)
 		});
 		ui::design::paint_backdrop(&ctx);
+		ui::background::paint(&ctx);
 		// A history page loading while browsing must not refuse a paste or drop.
 		let upload_allowed = self.state.user.is_some()
 			&& self.state.gateway_connected
@@ -7697,6 +7698,7 @@ impl eframe::App for Desktop {
 						self.audio.seek(Duration::from_secs_f64(seconds))
 					}
 					ui::AudioCommand::Volume(volume) => self.audio.volume(volume),
+					ui::AudioCommand::Speed(rate) => self.audio.speed(rate),
 					ui::AudioCommand::Stop => self.audio.stop(),
 				}
 			}

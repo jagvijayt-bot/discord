@@ -1422,6 +1422,57 @@ impl ExtensionUi {
 				{
 					self.open_preview(ui.ctx(), entry);
 				}
+				// A cover can become the app background right from the card, without applying
+				// the theme. Only installed themes have a card cover to resolve again on start.
+				if entry.enabled {
+					let using = matches!(
+						crate::background::style().source,
+						crate::background::Source::ThemeCover { theme }
+							if theme == entry.manifest.id
+					);
+					let label = crate::i18n::translate(if using {
+						"extensions-ui-card-body-stop-using-cover-as-background"
+					} else {
+						"extensions-ui-card-body-use-cover-as-background"
+					});
+					let (fill, text) = if using {
+						(colors.accent, colors.accent_text)
+					} else {
+						(colors.raised, colors.text_strong)
+					};
+					let galley = ui.painter().layout_no_wrap(
+						label.clone(),
+						egui::FontId::proportional(12.0),
+						text,
+					);
+					let size = egui::vec2(galley.size().x + 18.0, 24.0);
+					let chip = egui::Rect::from_min_size(
+						egui::pos2(rect.left() + 8.0, rect.bottom() - size.y - 8.0),
+						size,
+					);
+					let clicked = ui
+						.put(
+							chip,
+							egui::Button::new(egui::RichText::new(label).size(12.0).color(text))
+								.fill(fill)
+								.stroke(egui::Stroke::new(1.0, colors.border))
+								.corner_radius(12),
+						)
+						.on_hover_text(crate::i18n::translate(
+							"extensions-ui-card-body-use-this-theme-s-cover-behind-the-app-window",
+						))
+						.clicked();
+					if clicked {
+						if using {
+							crate::background::clear();
+						} else {
+							crate::background::use_theme_cover(
+								&entry.manifest.id,
+								entry.cover_image.clone(),
+							);
+						}
+					}
+				}
 				return;
 			}
 		}

@@ -357,7 +357,13 @@ fn guild_voice(
 impl MessagingUi {
 	fn guild_rail_name(&mut self, response: &egui::Response, state: &State, guild: &model::Guild) {
 		let voice = guild_voice(state, guild.id, false);
-		if voice.clone().next().is_none() {
+		let counts =
+			if crate::built_in_plugins::on(&response.ctx, crate::built_in_plugins::MEMBER_COUNT) {
+				crate::member_count::rail_summary(state, guild.id).lines()
+			} else {
+				Vec::new()
+			};
+		if voice.clone().next().is_none() && counts.is_empty() {
 			design::rail_name(response, &guild.name);
 			return;
 		}
@@ -381,6 +387,13 @@ impl MessagingUi {
 			.show(|ui| {
 				ui.spacing_mut().item_spacing = egui::vec2(4.0, 4.0);
 				ui.label(design::semibold(ui, &guild.name, 14.0));
+				for line in &counts {
+					ui.label(
+						egui::RichText::new(line)
+							.size(11.0)
+							.color(design::palette(ui).muted),
+					);
+				}
 				for (icon, streaming) in [(Icon::Speaker, false), (Icon::ScreenShare, true)] {
 					let entries = guild_voice(state, guild.id, streaming);
 					if entries.clone().next().is_none() {

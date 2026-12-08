@@ -20,13 +20,44 @@ const COMPACT_HEIGHT: f32 = 28.0;
 const COMPACT_MIN_WIDTH: f32 = 174.0;
 const COMPACT_MAX_WIDTH: f32 = 248.0;
 const EXPANDED_WIDTH: f32 = 316.0;
-const EXPANDED_HEIGHT: f32 = 114.0;
+const EXPANDED_HEIGHT: f32 = 146.0;
 const STATUS_PILL_HEIGHT: f32 = 26.0;
 const STATUS_PILL_MIN_WIDTH: f32 = 132.0;
 const STATUS_PILL_MAX_WIDTH: f32 = 232.0;
 const HOVER_GRACE_SECS: f64 = 0.34;
 const SEEK_HOLD_SECS: f64 = 1.10;
 const SPOTIFY_GREEN: Color32 = Color32::from_rgb(30, 215, 96);
+
+/// Repeat state cycled by the island's repeat button.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum RepeatMode {
+	#[default]
+	Off,
+	/// Repeat the whole queue or context.
+	All,
+	/// Repeat the current track.
+	One,
+}
+
+impl RepeatMode {
+	/// The next state in the button's off -> all -> one cycle.
+	pub(crate) fn next(self) -> Self {
+		match self {
+			Self::Off => Self::All,
+			Self::All => Self::One,
+			Self::One => Self::Off,
+		}
+	}
+
+	/// Tooltip naming the state the button is currently in.
+	fn key(self) -> &'static str {
+		match self {
+			Self::Off => "spotify-island-repeat-off",
+			Self::All => "spotify-island-repeat-all",
+			Self::One => "spotify-island-repeat-one",
+		}
+	}
+}
 
 /// Media control command emitted by the Dynamic Island UI for the desktop bridge.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -36,6 +67,10 @@ pub enum SpotifyCommand {
 	Previous,
 	/// Target playback position in milliseconds.
 	Seek(u64),
+	/// Playback volume as a whole percentage, 0..=100.
+	SetVolume(u8),
+	SetShuffle(bool),
+	SetRepeat(RepeatMode),
 }
 
 /// Optional non-media status shown as a sleek compact pill when no track is playing.
@@ -286,6 +321,12 @@ pub struct SpotifyState {
 	drag_progress: f32,
 	seek_hold: Option<(f32, f64)>,
 	last_track_key: String,
+	/// Volume shown by the expanded card's slider and sent on release, 0..=100.
+	volume: u8,
+	/// Optimistic shuffle state; the players expose no read-back for it here.
+	shuffle: bool,
+	/// Optimistic repeat state, cycled by the repeat button.
+	repeat: RepeatMode,
 	/// Style choices from Settings > Plugins > Spotify Dynamic Island.
 	pub settings: Settings,
 	/// The previous track and artwork, kept for the track-change crossfade.
@@ -314,6 +355,9 @@ impl Default for SpotifyState {
 			drag_progress: 0.0,
 			seek_hold: None,
 			last_track_key: String::new(),
+			volume: 100,
+			shuffle: false,
+			repeat: RepeatMode::Off,
 			settings: Settings::default(),
 			transition: None,
 			last_shown_track: None,
@@ -349,6 +393,9 @@ impl SpotifyState {
 		self.pending_command = None;
 		self.transition = None;
 		self.last_shown_track = None;
+		self.volume = 100;
+		self.shuffle = false;
+		self.repeat = RepeatMode::Off;
 	}
 
 	/// Takes the latest user media command emitted by the Dynamic Island controls.
@@ -428,6 +475,9 @@ impl SpotifyState {
 				self.demo_position_ms = ms.min(dur);
 				self.demo_updated_at = Some(now);
 			}
+			SpotifyCommand::SetVolume(volume) => self.volume = volume.min(100),
+			SpotifyCommand::SetShuffle(on) => self.shuffle = on,
+			SpotifyCommand::SetRepeat(mode) => self.repeat = mode,
 		}
 	}
 
@@ -436,6 +486,15 @@ impl SpotifyState {
 			self.apply_demo_command(cmd, now);
 		} else {
 			// Apply optimistic local feedback so controls feel instant while GSMTC catches up.
+			match cmd {
+				SpotifyCommand::SetVolume(volume) => self.volume = volume.min(100),
+				SpotifyCommand::SetShuffle(on) => self.shuffle = on,
+				SpotifyCommand::SetRepeat(mode) => self.repeat = mode,
+				SpotifyCommand::TogglePlayPause
+				| SpotifyCommand::Next
+				| SpotifyCommand::Previous
+				| SpotifyCommand::Seek(_) => {}
+			}
 			if let Some(track) = self.track.as_mut() {
 				match cmd {
 					SpotifyCommand::TogglePlayPause => {
@@ -453,6 +512,9 @@ impl SpotifyState {
 						track.updated_at = Some(now);
 					}
 					SpotifyCommand::Next | SpotifyCommand::Previous => {}
+					SpotifyCommand::SetVolume(_)
+					| SpotifyCommand::SetShuffle(_)
+					| SpotifyCommand::SetRepeat(_) => {}
 				}
 			}
 			self.pending_command = Some(cmd);
@@ -1069,14 +1131,14 @@ impl SpotifyState {
 				}
 			} else if seek_resp.drag_stopped() && self.dragging_seek {
 				self.dragging_seek = false;
-				let seek_ms = (self.drag_progress as f64 * track.duration_ms as f64).round() as u64;
+				let seek_ms = seek_target(self.drag_progress, track.duration_ms);
 				self.seek_hold = Some((self.drag_progress, now + SEEK_HOLD_SECS));
 				cmd = Some(SpotifyCommand::Seek(seek_ms));
 			} else if seek_resp.clicked()
 				&& let Some(pos) = seek_resp.interact_pointer_pos()
 			{
 				let target = clamp_progress((pos.x - bar_left) / bar_w);
-				let seek_ms = (target as f64 * track.duration_ms as f64).round() as u64;
+				let seek_ms = seek_target(target, track.duration_ms);
 				self.seek_hold = Some((target, now + SEEK_HOLD_SECS));
 				cmd = Some(SpotifyCommand::Seek(seek_ms));
 			}
@@ -1128,7 +1190,7 @@ impl SpotifyState {
 		ctx.data_mut(|data| data.insert_temp(progress_state_id, (shown_progress, now)));
 
 		let shown_ms = if self.dragging_seek || self.seek_hold.is_some() {
-			(target_progress as f64 * track.duration_ms as f64).round() as u64
+			seek_target(target_progress, track.duration_ms)
 		} else {
 			track.interpolated_position_ms(now_instant)
 		};
@@ -1311,6 +1373,63 @@ impl SpotifyState {
 			cmd = Some(SpotifyCommand::Next);
 		}
 
+		// --- Bottom Row: Shuffle, Volume and Repeat ---
+		let option_y = rect.top() + 124.5 + slide_y * 0.3;
+		// Shuffle and repeat sit at the row's ends; the volume slider fills between them.
+		let shuffle_rect =
+			Rect::from_center_size(pos2(rect.left() + 21.0, option_y), vec2(24.0, 20.0));
+		let shuffle_tooltip = crate::i18n::translate("spotify-island-shuffle");
+		if let Some(clicked) = paint_option_button(
+			ui,
+			clipped,
+			Id::unique("spotify-island-shuffle"),
+			shuffle_rect,
+			alpha,
+			self.shuffle,
+			accent,
+			&shuffle_tooltip,
+			palette,
+			paint_shuffle_icon,
+		) && clicked
+		{
+			cmd = Some(SpotifyCommand::SetShuffle(!self.shuffle));
+		}
+
+		let repeat = self.repeat;
+		let repeat_rect =
+			Rect::from_center_size(pos2(rect.right() - 21.0, option_y), vec2(24.0, 20.0));
+		let repeat_tooltip = crate::i18n::translate(repeat.key());
+		if let Some(clicked) = paint_option_button(
+			ui,
+			clipped,
+			Id::unique("spotify-island-repeat"),
+			repeat_rect,
+			alpha,
+			repeat != RepeatMode::Off,
+			accent,
+			&repeat_tooltip,
+			palette,
+			|painter, inner, color| {
+				paint_repeat_icon(painter, inner, color, repeat == RepeatMode::One);
+			},
+		) && clicked
+		{
+			cmd = Some(SpotifyCommand::SetRepeat(repeat.next()));
+		}
+
+		if let Some(volume) = paint_volume_slider(
+			ui,
+			clipped,
+			rect,
+			option_y,
+			&mut self.volume,
+			alpha,
+			accent,
+			palette,
+		) {
+			cmd = Some(SpotifyCommand::SetVolume(volume));
+		}
+
 		let lyrics_h = crate::spotify_lyrics::island_extra_height(ctx);
 		if lyrics_h > 0.0 {
 			let top = rect.top() + EXPANDED_HEIGHT - 2.0;
@@ -1439,6 +1558,25 @@ pub(crate) fn clamp_progress(value: f32) -> f32 {
 	} else {
 		0.0
 	}
+}
+
+/// Maps a click or drag at `fraction` of the progress bar to a seek target in milliseconds.
+/// Out-of-range and non-finite fractions clamp to the bar's ends; an unknown duration seeks
+/// to zero.
+pub(crate) fn seek_fraction_to_ms(fraction: f32, duration_ms: u64) -> i64 {
+	let duration = duration_ms.min(i64::MAX as u64) as f64;
+	let ms = (f64::from(clamp_progress(fraction)) * duration).round();
+	ms as i64
+}
+
+/// [`seek_fraction_to_ms`] as a non-negative command target.
+fn seek_target(fraction: f32, duration_ms: u64) -> u64 {
+	u64::try_from(seek_fraction_to_ms(fraction, duration_ms)).unwrap_or(0)
+}
+
+/// The whole percentage for a volume slider fraction, clamped to `0..=100`.
+pub(crate) fn volume_from_fraction(fraction: f32) -> u8 {
+	(clamp_progress(fraction) * 100.0).round() as u8
 }
 
 /// Formats milliseconds as `m:ss` (or `h:mm:ss` for tracks >= 1 hour).
@@ -1877,6 +2015,202 @@ fn paint_transport_button(
 	resp.map(|r| r.on_hover_text(tooltip).clicked())
 }
 
+/// A small on/off playback option button, dim when off and accent-lit when on.
+#[allow(clippy::too_many_arguments)]
+fn paint_option_button(
+	ui: &egui::Ui,
+	clipped: &egui::Painter,
+	id: Id,
+	rect: Rect,
+	alpha: f32,
+	active: bool,
+	accent: Color32,
+	tooltip: &str,
+	palette: design::Palette,
+	draw_icon: impl FnOnce(&egui::Painter, Rect, Color32),
+) -> Option<bool> {
+	let ctx = ui.ctx();
+	let resp = if alpha > 0.55 {
+		Some(ui.interact(rect, id, Sense::click()))
+	} else {
+		None
+	};
+	let hovered = resp.as_ref().is_some_and(|r| r.hovered());
+	let press = resp
+		.as_ref()
+		.map_or(0.0, |r| motion::press(ui, motion::Fx::Hover, r));
+	if hovered {
+		ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
+	}
+	let hover_k = motion::state(ui, motion::Fx::Hover, id.with("hover"), hovered, 0.18);
+	let scale = (1.0 + 0.05 * hover_k) * (1.0 - 0.08 * press);
+	if hover_k > 0.02 {
+		clipped.rect_filled(
+			rect,
+			rect.height() * 0.5,
+			palette.hover.gamma_multiply(hover_k * alpha),
+		);
+	}
+	if active {
+		clipped.circle_filled(
+			rect.center(),
+			rect.height() * 0.34,
+			accent.gamma_multiply(0.20 * alpha),
+		);
+	}
+	let color = if active { accent } else { palette.text }.gamma_multiply(alpha);
+	draw_icon(
+		clipped,
+		Rect::from_center_size(rect.center(), rect.size() * scale * 0.58),
+		color,
+	);
+	resp.map(|r| r.on_hover_text(tooltip).clicked())
+}
+
+fn paint_shuffle_icon(painter: &egui::Painter, rect: Rect, color: Color32) {
+	let stroke = Stroke::new(1.4, color);
+	let (left, right) = (rect.left(), rect.right());
+	let (top, bottom) = (rect.top(), rect.bottom());
+	// Two crossing arrows, the classic shuffle mark.
+	painter.line_segment([pos2(left, top), pos2(right, bottom)], stroke);
+	painter.line_segment([pos2(left, bottom), pos2(right, top)], stroke);
+	for y in [top, bottom] {
+		painter.add(Shape::convex_polygon(
+			vec![
+				pos2(right + 1.0, y),
+				pos2(right - 3.0, y - 2.5),
+				pos2(right - 3.0, y + 2.5),
+			],
+			color,
+			Stroke::NONE,
+		));
+	}
+}
+
+fn paint_repeat_icon(painter: &egui::Painter, rect: Rect, color: Color32, one: bool) {
+	let center = rect.center();
+	let radius = rect.width().min(rect.height()) * 0.42;
+	let start = -0.55_f32;
+	let sweep = std::f32::consts::TAU * 0.82;
+	let mut points = Vec::with_capacity(21);
+	for step in 0..=20 {
+		let angle = start + sweep * step as f32 / 20.0;
+		points.push(pos2(
+			center.x + radius * angle.cos(),
+			center.y + radius * angle.sin(),
+		));
+	}
+	painter.add(Shape::line(points, Stroke::new(1.3, color)));
+	// Arrowhead at the arc's start, pointing along the sweep.
+	let tip = pos2(
+		center.x + radius * start.cos(),
+		center.y + radius * start.sin(),
+	);
+	painter.add(Shape::convex_polygon(
+		vec![
+			pos2(tip.x - 2.6, tip.y - 1.4),
+			pos2(tip.x + 2.6, tip.y - 1.4),
+			pos2(tip.x, tip.y + 2.6),
+		],
+		color,
+		Stroke::NONE,
+	));
+	if one {
+		painter.text(
+			center,
+			Align2::CENTER_CENTER,
+			"1",
+			FontId::proportional(9.0),
+			color,
+		);
+	}
+}
+
+/// Draws the speaker glyph and volume bar, keeping the level while dragging and returning a
+/// command target once the pointer is released.
+#[allow(clippy::too_many_arguments)]
+fn paint_volume_slider(
+	ui: &egui::Ui,
+	clipped: &egui::Painter,
+	rect: Rect,
+	center_y: f32,
+	volume: &mut u8,
+	alpha: f32,
+	accent: Color32,
+	palette: design::Palette,
+) -> Option<u8> {
+	let ctx = ui.ctx();
+	icons::paint(
+		clipped,
+		icons::Icon::Speaker,
+		Rect::from_center_size(pos2(rect.left() + 42.0, center_y), Vec2::splat(13.0)),
+		palette.muted.gamma_multiply(alpha),
+	);
+	let bar_left = rect.left() + 53.0;
+	let bar_right = rect.right() - 53.0;
+	let bar_w = (bar_right - bar_left).max(30.0);
+	let hit = Rect::from_min_max(
+		pos2(bar_left - 4.0, center_y - 8.0),
+		pos2(bar_right + 4.0, center_y + 8.0),
+	);
+	let mut emit = None;
+	let mut hovered = false;
+	if alpha > 0.55 {
+		let resp = ui.interact(
+			hit,
+			Id::unique("spotify-island-volume"),
+			Sense::click_and_drag(),
+		);
+		hovered = resp.hovered() || resp.dragged();
+		if resp.hovered() || resp.dragged() {
+			ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
+		}
+		if resp.drag_started() || resp.dragged() {
+			if let Some(pos) = resp.interact_pointer_pos() {
+				*volume = volume_from_fraction((pos.x - bar_left) / bar_w);
+			}
+		} else if resp.drag_stopped() || resp.clicked() {
+			// One command per gesture: dragging must not flood the media worker.
+			emit = Some(*volume);
+		}
+		let label = crate::i18n::translate_args(
+			"spotify-island-volume-percent",
+			&[("percent", volume.to_string().as_str())],
+		);
+		resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Slider, true, label.clone()));
+		resp.on_hover_text(&label);
+	}
+	let hover_k = motion::state(
+		ui,
+		motion::Fx::Hover,
+		Id::unique("spotify-island-volume-hover"),
+		hovered,
+		0.18,
+	);
+	let fill = f32::from(*volume) / 100.0;
+	let track = Rect::from_min_max(
+		pos2(bar_left, center_y - 1.5),
+		pos2(bar_right, center_y + 1.5),
+	);
+	clipped.rect_filled(track, 1.5, palette.border.gamma_multiply(alpha));
+	let fill_right = bar_left + (bar_right - bar_left) * fill;
+	if fill_right > bar_left {
+		clipped.rect_filled(
+			Rect::from_min_max(track.min, pos2(fill_right, track.max.y)),
+			1.5,
+			accent.gamma_multiply(alpha),
+		);
+	}
+	if hover_k > 0.03 {
+		clipped.circle_filled(
+			pos2(fill_right.clamp(bar_left, bar_right), center_y),
+			3.5,
+			palette.text_strong.gamma_multiply(alpha),
+		);
+	}
+	emit
+}
+
 fn paint_skip_icon(
 	painter: &egui::Painter,
 	center: Pos2,
@@ -2103,6 +2437,52 @@ mod tests {
 		};
 		assert_eq!(paused.interpolated_position_ms(now), 95_000);
 		assert!((paused.progress(now) - 0.95).abs() < 1e-4);
+	}
+
+	#[test]
+	fn seek_fractions_map_to_clamped_milliseconds() {
+		assert_eq!(seek_fraction_to_ms(0.0, 200_000), 0);
+		assert_eq!(seek_fraction_to_ms(0.5, 200_000), 100_000);
+		assert_eq!(seek_fraction_to_ms(0.333, 1_000), 333);
+		assert_eq!(seek_fraction_to_ms(-0.5, 200_000), 0);
+		assert_eq!(seek_fraction_to_ms(1.5, 200_000), 200_000);
+		assert_eq!(seek_fraction_to_ms(f32::NAN, 200_000), 0);
+		assert_eq!(seek_fraction_to_ms(0.5, 0), 0);
+		assert_eq!(seek_target(2.0, 200_000), 200_000);
+	}
+
+	#[test]
+	fn volume_fractions_clamp_to_whole_percentages() {
+		assert_eq!(volume_from_fraction(0.0), 0);
+		assert_eq!(volume_from_fraction(0.555), 56);
+		assert_eq!(volume_from_fraction(1.0), 100);
+		assert_eq!(volume_from_fraction(-3.0), 0);
+		assert_eq!(volume_from_fraction(9.0), 100);
+		assert_eq!(volume_from_fraction(f32::NAN), 0);
+	}
+
+	#[test]
+	fn repeat_button_cycles_and_option_commands_clamp() {
+		assert_eq!(
+			[
+				RepeatMode::Off.next(),
+				RepeatMode::All.next(),
+				RepeatMode::One.next(),
+			],
+			[RepeatMode::All, RepeatMode::One, RepeatMode::Off]
+		);
+		let mut state = SpotifyState {
+			demo_mode: true,
+			..SpotifyState::default()
+		};
+		let now = Instant::now();
+		state.emit_command(SpotifyCommand::SetVolume(150), now);
+		state.emit_command(SpotifyCommand::SetShuffle(true), now);
+		state.emit_command(SpotifyCommand::SetRepeat(RepeatMode::One), now);
+		assert_eq!(
+			(state.volume, state.shuffle, state.repeat),
+			(100, true, RepeatMode::One)
+		);
 	}
 
 	#[test]

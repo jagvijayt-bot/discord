@@ -157,7 +157,7 @@ impl Page {
 				"network bypass proxy socks socks5 socks5h http https authentication password goodbyedpi dpi sni fragmentation cloudflare warp doh dns environment system"
 			}
 			Self::Appearance => {
-				"appearance customization font typography import ttf otf primary accent hex window effects transparency blur liquid glass glassy frosted acrylic mica aurora gradient names cosmetics decorations theme dark light system mode zoom scale layout sidebar width people members member list reset colour color preset"
+				"appearance customization font typography import ttf otf primary accent hex window effects transparency blur liquid glass glassy frosted acrylic mica aurora gradient names cosmetics decorations theme dark light system mode zoom scale layout sidebar width people members member list reset colour color preset background wallpaper image picture cover photo fit opacity"
 			}
 			Self::Chat => {
 				"chat messages media reading animate animated gifs autoplay hide image links confirm confirmation external browser smooth scrolling scroll speed motion trackpad wheel hidden channels channel list reset emoji emojis nitro fake suggestions autocomplete locked emoticons chat box automatically convert"
@@ -1493,7 +1493,183 @@ impl MessagingUi {
 			},
 		);
 		self.cosmetic_settings(ui);
+		self.background_settings(ui);
 		self.layout_settings(ui, demo);
+	}
+
+	/// The app background: a theme's card cover or the owner's own picture, and where it shows.
+	fn background_settings(&mut self, ui: &mut egui::Ui) {
+		design::group(ui, &crate::i18n::translate("settings-background"), |ui| {
+			let colors = design::palette(ui);
+			let style = crate::background::style();
+			let has_image = style.source.is_some();
+			design::row(
+				ui,
+				"settings-background-image",
+				Some("settings-background-image-description"),
+				|ui| {
+					if design::text_action(
+						ui,
+						&crate::i18n::translate("settings-background-choose-image"),
+					)
+					.clicked()
+					{
+						crate::background::request_pick();
+					}
+					if has_image
+						&& design::text_action(
+							ui,
+							&crate::i18n::translate("settings-background-remove"),
+						)
+						.clicked()
+					{
+						crate::background::clear();
+					}
+				},
+			);
+			let current = match &style.source {
+				crate::background::Source::ThemeCover { theme } => crate::i18n::translate_args(
+					"settings-background-theme-cover",
+					&[("theme", theme)],
+				),
+				crate::background::Source::CustomImage { path } => {
+					let name = path
+						.file_name()
+						.map_or_else(|| path.to_string_lossy(), |name| name.to_string_lossy());
+					crate::i18n::translate_args(
+						"settings-background-custom-image",
+						&[("file", &name)],
+					)
+				}
+				crate::background::Source::Bundled { name } => crate::background::BUNDLED
+					.iter()
+					.find(|(bundled, _, _)| bundled == name)
+					.map(|(_, key, _)| crate::i18n::translate(key))
+					.unwrap_or_else(|| name.clone()),
+				crate::background::Source::None => {
+					crate::i18n::translate("settings-background-none")
+				}
+			};
+			ui.label(egui::RichText::new(current).size(12.0).color(colors.muted));
+			// Bundled wallpapers: one click makes the picture the background.
+			ui.add_space(6.0);
+			ui.label(
+				design::semibold(
+					ui,
+					crate::i18n::translate("settings-background-bundled"),
+					13.0,
+				)
+				.color(colors.text),
+			);
+			design::hint(
+				ui,
+				&crate::i18n::translate("settings-background-bundled-description"),
+			);
+			let chosen = match &style.source {
+				crate::background::Source::Bundled { name } => Some(name.as_str()),
+				_ => None,
+			};
+			ui.horizontal_wrapped(|ui| {
+				for (name, key, _) in crate::background::BUNDLED {
+					let label = crate::i18n::translate(key);
+					ui.vertical(|ui| {
+						ui.spacing_mut().item_spacing.y = 3.0;
+						let preview = crate::background::bundled_preview(name).map(|image| {
+							ui.ctx().load_texture(
+								format!("bundled-preview-{name}"),
+								image,
+								egui::TextureOptions::LINEAR,
+							)
+						});
+						let button = if let Some(texture) = preview {
+							ui.add(
+								egui::Button::image((texture.id(), egui::vec2(88.0, 49.5)))
+									.frame(true)
+									.selected(chosen == Some(*name)),
+							)
+						} else {
+							ui.add_enabled(
+								false,
+								egui::Button::new(RichText::new(label.clone()).size(12.0)),
+							)
+						};
+						if button.clicked() {
+							crate::background::use_bundled(name);
+						}
+						ui.add(
+							egui::Label::new(RichText::new(label).size(11.0).color(colors.muted))
+								.truncate(),
+						);
+					});
+				}
+			});
+			if has_image {
+				design::card_divider(ui);
+				let mut opacity = (style.opacity() * 100.0).round() as u8;
+				if design::slider_row(
+					ui,
+					"settings-background-opacity",
+					Some("settings-background-opacity-description"),
+					&mut opacity,
+					0..=100,
+					"%",
+				)
+				.changed()
+				{
+					let mut next = crate::background::style();
+					next.opacity = f32::from(opacity) / 100.0;
+					crate::background::set_style(next);
+				}
+				let mut fit = style.fit;
+				design::row(ui, "settings-background-fit", None, |ui| {
+					for option in crate::background::Fit::ALL {
+						ui.selectable_value(
+							&mut fit,
+							option,
+							egui::RichText::new(crate::i18n::translate(option.key())).size(14.0),
+						);
+					}
+				});
+				if fit != style.fit {
+					let mut next = crate::background::style();
+					next.fit = fit;
+					crate::background::set_style(next);
+				}
+				let mut area = style.area;
+				design::row(ui, "settings-background-area", None, |ui| {
+					for option in crate::background::Area::ALL {
+						ui.selectable_value(
+							&mut area,
+							option,
+							egui::RichText::new(crate::i18n::translate(option.key())).size(14.0),
+						);
+					}
+				});
+				if area != style.area {
+					let mut next = crate::background::style();
+					next.area = area;
+					crate::background::set_style(next);
+				}
+			}
+			if let Some(error) = crate::background::load_error() {
+				ui.label(
+					egui::RichText::new(crate::i18n::translate_args(
+						"settings-background-load-failed",
+						&[("error", &error)],
+					))
+					.size(12.0)
+					.color(colors.danger),
+				);
+			}
+			design::hint(ui, &crate::i18n::translate("settings-background-hint"));
+			// Opaque surfaces hide the picture entirely, so say why nothing changed.
+			if !design::window_effects().0 {
+				design::hint(
+					ui,
+					&crate::i18n::translate("settings-background-needs-transparency"),
+				);
+			}
+		});
 	}
 
 	/// Primary colour picker with its reset; shared by Settings > Appearance and setup.

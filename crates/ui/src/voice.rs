@@ -7873,20 +7873,28 @@ mod tests {
 			};
 		}
 		let entries = stage_participants(&state, channel);
-		let output = ctx.run_ui(
-			egui::RawInput {
-				screen_rect: Some(egui::Rect::from_min_size(
-					egui::Pos2::ZERO,
-					egui::vec2(900.0, 480.0),
-				)),
-				..Default::default()
-			},
-			|ui| messaging.participant_tiles(ui, &state, channel, &entries, false),
-		);
-		let painted = textures.each_ref().map(|texture| output.shapes.iter().any(|shape| {
-			matches!(&shape.shape, egui::Shape::Rect(rect) if rect.brush.as_ref().is_some_and(|brush| brush.fill_texture_id == texture.id()))
-		}));
-		output.drop_without_applying_deltas();
+		// Tiles fade and scale in over the first ~0.1 s of their life, and the first pass also
+		// settles the context, so let those frames run before reading the painted grid.
+		let mut painted = [false; 2];
+		for frame in 0..30 {
+			let output = ctx.run_ui(
+				egui::RawInput {
+					screen_rect: Some(egui::Rect::from_min_size(
+						egui::Pos2::ZERO,
+						egui::vec2(900.0, 480.0),
+					)),
+					time: Some(f64::from(frame) / 60.0),
+					..Default::default()
+				},
+				|ui| messaging.participant_tiles(ui, &state, channel, &entries, false),
+			);
+			painted = textures.each_ref().map(|texture| {
+				output.shapes.iter().any(|shape| {
+					matches!(&shape.shape, egui::Shape::Rect(rect) if rect.fill_texture_id() == texture.id())
+				})
+			});
+			output.drop_without_applying_deltas();
+		}
 		assert_eq!(painted, [true, true]);
 
 		messaging.watch_request = Some(WatchRequest::Stop(Id(2)));

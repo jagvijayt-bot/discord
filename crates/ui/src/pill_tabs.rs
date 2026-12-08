@@ -344,6 +344,12 @@ fn pick(
 	} else {
 		None
 	};
+	if next || previous || first || last {
+		// egui answers the same keys with a focus move of its own, applied after this pass.
+		// The strip already moved focus to the tab it picked, so cancel that pending move:
+		// otherwise one press would jump two tabs and the pill would lag a tab behind focus.
+		ui.memory_mut(|memory| memory.move_focus(egui::FocusDirection::None));
+	}
 	if let Some(target) = target.filter(|target| tabs[*target].enabled) {
 		ui.memory_mut(|memory| memory.request_focus(id.with(("tab", target))));
 		if selected != Some(target) {

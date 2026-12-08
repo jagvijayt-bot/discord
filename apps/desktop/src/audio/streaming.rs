@@ -92,7 +92,9 @@ impl Playback {
 				output[0] = T::from_sample(stereo[0]);
 				output[1] = T::from_sample(stereo[1]);
 			}
-			let step = f64::from(self.rate) / f64::from(output_rate);
+			// The resampler steps through source frames; a higher rate replays them faster.
+			let rate = f64::from(f32::from_bits(gate.speed.load(Ordering::Acquire)));
+			let step = f64::from(self.rate) / f64::from(output_rate) * rate;
 			self.phase += step;
 			self.position += step;
 			gate.position_frames

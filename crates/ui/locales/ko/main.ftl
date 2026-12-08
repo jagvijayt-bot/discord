@@ -5575,3 +5575,67 @@ translate-pending = 번역 중…
 voice-message-record = 음성 메시지 녹음
 voice-message-recording = { $seconds }초 녹음 중 — 클릭하여 보내고, Esc로 취소
 voice-message-cancel = 녹음 취소
+
+## 1.3.0 — 배경, 내장 갤러리, 입력창과 플러그인
+
+settings-background = 배경
+settings-background-image = 배경 이미지
+settings-background-image-description = 테마 카드 커버나 내 PNG/JPEG로 인터페이스 뒤에 깔리는 이미지입니다.
+settings-background-choose-image = 이미지 선택…
+settings-background-remove = 제거
+settings-background-theme-cover = { $theme } 커버 사용 중
+settings-background-custom-image = { $file } 사용 중
+settings-background-none = 배경 이미지 없음
+settings-background-opacity = 불투명도
+settings-background-opacity-description = 인터페이스 뒤로 이미지가 보이는 정도입니다.
+settings-background-fit = 맞춤
+settings-background-fit-cover = 채우기
+settings-background-fit-contain = 전체 보기
+settings-background-area = 영역
+settings-background-area-full-window = 전체 창
+settings-background-area-chat-only = 채팅만
+settings-background-load-failed = 이 이미지를 불러오지 못했습니다: { $error }
+settings-background-hint = 최대 8MB PNG 또는 JPEG. 창 투명도를 통해 보이며, 파일이 사라지면 일반 창으로 돌아갑니다.
+settings-background-needs-transparency = 인터페이스가 완전히 불투명해서 이미지가 숨겨져 있습니다. Liquid Glass 또는 창 투명도를 켜면 보입니다.
+settings-background-bundled = 기본 제공 배경
+settings-background-bundled-description = Melon에 포함된 이미지 중 하나를 고릅니다.
+background-name-aurora-dusk = Aurora Dusk
+background-name-ocean-mist = Ocean Mist
+background-name-ember-fog = Ember Fog
+background-name-pastel-mesh = Pastel Mesh
+background-name-mountain-dusk = Mountain Dusk
+background-name-nebula-night = Nebula Night
+
+extensions-ui-card-body-use-cover-as-background = 커버를 배경으로 사용
+extensions-ui-card-body-stop-using-cover-as-background = 이 커버 사용 중지
+extensions-ui-card-body-use-this-theme-s-cover-behind-the-app-window = 테마를 적용하지 않고 이 테마의 커버를 인터페이스 뒤에 그립니다.
+theme-editor-cover-card-use-as-background = 배경으로 사용
+theme-editor-cover-card-stop-using-as-background = 배경으로 사용 중지
+theme-editor-cover-card-use-this-cover-behind-the-app-window = 이 창의 커버를 인터페이스 뒤에 그립니다.
+
+composer-silent-off = 조용히 보내기 — 계속 조용히 하려면 오른쪽 클릭
+composer-silent-on = 조용히 보냅니다 — 일반으로 보내려면 클릭
+composer-silent-stay = 항상 조용히 — 끄려면 오른쪽 클릭
+
+platform-indicator-desktop = 데스크톱
+platform-indicator-mobile = 모바일
+platform-indicator-web = 웹
+platform-indicator-offline = 오프라인
+
+profiles-friends-since = { $date }부터 친구
+
+emoji-picker-popup-favorites = 즐겨찾기
+emoji-favorite-add = 즐겨찾기에 추가
+emoji-favorite-remove = 즐겨찾기에서 제거
+
+spotify-island-volume-percent = 음량 { $percent }%
+spotify-island-shuffle = 셔플
+spotify-island-repeat-off = 반복 끔
+spotify-island-repeat-all = 전체 반복
+spotify-island-repeat-one = 한 곡 반복
+
+member-count-rail-voice = 음성 채널: { $count }
+member-count-rail-online = 온라인: { $count }
+member-count-rail-total = 멤버: { $count }
+
+audio-speed = 재생 속도

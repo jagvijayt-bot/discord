@@ -55,6 +55,7 @@ struct Gate {
 	generation: AtomicU64,
 	paused: AtomicBool,
 	volume: AtomicU32,
+	speed: AtomicU32,
 	seek_millis: AtomicU64,
 	position_frames: AtomicU64,
 	failed: AtomicBool,
@@ -69,6 +70,7 @@ impl Default for Gate {
 			generation: AtomicU64::new(0),
 			paused: AtomicBool::new(false),
 			volume: AtomicU32::new(1.0f32.to_bits()),
+			speed: AtomicU32::new(1.0f32.to_bits()),
 			seek_millis: AtomicU64::new(NO_SEEK),
 			position_frames: AtomicU64::new(0),
 			failed: AtomicBool::new(false),
@@ -203,6 +205,7 @@ impl Audio {
 		let generation = self.gate.generation.fetch_add(1, Ordering::AcqRel) + 1;
 		self.gate.clear_downloads();
 		self.gate.paused.store(false, Ordering::Release);
+		self.gate.speed.store(1.0f32.to_bits(), Ordering::Release);
 		self.gate.seek_millis.store(NO_SEEK, Ordering::Release);
 		self.gate.sample_rate.store(0, Ordering::Release);
 		self.status = Status {
@@ -281,6 +284,14 @@ impl Audio {
 			self.gate
 				.volume
 				.store(volume.clamp(0.0, 1.0).to_bits(), Ordering::Release);
+		}
+	}
+	/// Playback rate for the current clip: 1.0 is normal, up to 2.0 speeds the voice up.
+	pub fn speed(&mut self, rate: f32) {
+		if rate.is_finite() {
+			self.gate
+				.speed
+				.store(rate.clamp(1.0, 2.0).to_bits(), Ordering::Release);
 		}
 	}
 	pub fn stop(&mut self) {

@@ -238,6 +238,32 @@ pub(super) fn contents(
 		profile.open_full(user.clone());
 		ui.close();
 	}
+	// ViewIcons: the menu opens the same full-size viewer the card's avatar and banner use.
+	if !user.webhook && crate::built_in_plugins::on(ui.ctx(), crate::profiles::VIEW_ICONS) {
+		if ui
+			.button(crate::i18n::translate("profiles-show-view-profile-picture"))
+			.clicked()
+		{
+			profile.open_view_icon(user.clone(), crate::profiles::ViewIcon::Avatar);
+			ui.close();
+		}
+		let banner = state
+			.profile
+			.as_ref()
+			.filter(|view| view.user == user.id)
+			.and_then(|view| view.data.as_ref())
+			.or_else(|| state.known_profile(user.id))
+			.and_then(|profile| profile.banner_url())
+			.is_some();
+		if banner
+			&& ui
+				.button(crate::i18n::translate("profiles-show-view-banner"))
+				.clicked()
+		{
+			profile.open_view_icon(user.clone(), crate::profiles::ViewIcon::Banner);
+			ui.close();
+		}
+	}
 	if !user.webhook
 		&& let Some(channel) = state.selected
 	{

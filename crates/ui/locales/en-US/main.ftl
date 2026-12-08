@@ -5632,3 +5632,78 @@ translate-pending = Translating…
 voice-message-record = Record voice message
 voice-message-recording = Recording { $seconds }s — click to send, Esc to cancel
 voice-message-cancel = Cancel recording
+
+## 1.3.0 — backgrounds, bundled gallery, composer & plugins
+
+# Settings > Appearance > Background
+settings-background = Background
+settings-background-image = Background image
+settings-background-image-description = A picture behind the interface, from a theme's card cover or your own PNG or JPEG.
+settings-background-choose-image = Choose image…
+settings-background-remove = Remove
+settings-background-theme-cover = Using the cover of { $theme }
+settings-background-custom-image = Using { $file }
+settings-background-none = No background image
+settings-background-opacity = Opacity
+settings-background-opacity-description = How strongly the picture shows through the interface.
+settings-background-fit = Fit
+settings-background-fit-cover = Cover
+settings-background-fit-contain = Contain
+settings-background-area = Area
+settings-background-area-full-window = Full window
+settings-background-area-chat-only = Chat only
+settings-background-load-failed = This image could not be loaded: { $error }
+settings-background-hint = PNG or JPEG up to 8 MB. It shows through the window transparency; if the file disappears, the normal window shows instead.
+settings-background-needs-transparency = The interface is fully opaque, so this picture stays hidden. Turn on Liquid Glass or Window transparency to see it.
+settings-background-bundled = Bundled backgrounds
+settings-background-bundled-description = Pick one of the pictures that ship with Melon.
+background-name-aurora-dusk = Aurora Dusk
+background-name-ocean-mist = Ocean Mist
+background-name-ember-fog = Ember Fog
+background-name-pastel-mesh = Pastel Mesh
+background-name-mountain-dusk = Mountain Dusk
+background-name-nebula-night = Nebula Night
+
+# Theme catalog card
+extensions-ui-card-body-use-cover-as-background = Use cover as background
+extensions-ui-card-body-stop-using-cover-as-background = Stop using this cover
+extensions-ui-card-body-use-this-theme-s-cover-behind-the-app-window = Draw this theme's cover behind the interface, without applying the theme.
+
+# Theme editor cover card
+theme-editor-cover-card-use-as-background = Use as background
+theme-editor-cover-card-stop-using-as-background = Stop using as background
+theme-editor-cover-card-use-this-cover-behind-the-app-window = Draw this window's cover behind the interface.
+
+# Composer silent send
+composer-silent-off = Send quietly — right-click to stay silent
+composer-silent-on = Sending quietly — click to send normally
+composer-silent-stay = Staying silent — right-click to turn it off
+
+# Platform indicators
+platform-indicator-desktop = Desktop
+platform-indicator-mobile = Mobile
+platform-indicator-web = Web
+platform-indicator-offline = Offline
+
+# Profiles: FriendsSince
+profiles-friends-since = Friends since { $date }
+
+# Emoji picker favorites
+emoji-picker-popup-favorites = FAVORITES
+emoji-favorite-add = Favorite
+emoji-favorite-remove = Unfavorite
+
+# Spotify island controls
+spotify-island-volume-percent = Volume { $percent }%
+spotify-island-shuffle = Shuffle
+spotify-island-repeat-off = Repeat off
+spotify-island-repeat-all = Repeat all
+spotify-island-repeat-one = Repeat one
+
+# Member count rail card
+member-count-rail-voice = In voice: { $count }
+member-count-rail-online = Online: { $count }
+member-count-rail-total = Members: { $count }
+
+# Voice message waveform
+audio-speed = Playback speed

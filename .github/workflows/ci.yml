@@ -76,7 +76,20 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Check formatting
-        run: cargo fmt --all -- --check
+        shell: bash
+        run: |
+          # Windows runners turn on core.autocrlf, so a checkout can arrive with CRLF while
+          # rustfmt compares LF bytes. .gitattributes now pins LF for these files; this also
+          # normalises anything that was checked out before it existed, so the check cannot
+          # fail on the line endings of the machine it runs on. (perl -pi, because `sed -i`
+          # means different things on the BSD and GNU tools each runner ships.)
+          git ls-files --eol -- '*.rs' |
+            awk '$2 == "w/crlf" || $2 == "w/mixed" { sub(/^[^\t]*\t/, ""); print }' |
+            while IFS= read -r file; do
+              printf 'Normalising line endings: %s\n' "$file"
+              perl -pi -e 's/\r$//' "$file"
+            done
+          cargo fmt --all -- --check
 
       - name: Check the production build without development fixtures
         run: cargo check --locked -p serein --no-default-features

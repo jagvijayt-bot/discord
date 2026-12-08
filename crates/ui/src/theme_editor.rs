@@ -1102,6 +1102,37 @@ impl ThemeEditor {
 							self.cover_thumbnail = None;
 							*changed = true;
 						}
+						if self.cover.is_some() {
+							// The draft's own cover can sit behind the app while it is edited.
+							let using = matches!(
+								crate::background::style().source,
+								crate::background::Source::ThemeCover { theme }
+									if theme == self.package.manifest.id
+							);
+							if dialog::action(
+								ui,
+								if using {
+									"theme-editor-cover-card-stop-using-as-background"
+								} else {
+									"theme-editor-cover-card-use-as-background"
+								},
+								dialog::Action::Neutral,
+							)
+							.on_hover_text(crate::i18n::translate(
+								"theme-editor-cover-card-use-this-cover-behind-the-app-window",
+							))
+							.clicked()
+							{
+								if using {
+									crate::background::clear();
+								} else {
+									crate::background::use_theme_cover(
+										&self.package.manifest.id,
+										self.cover.clone(),
+									);
+								}
+							}
+						}
 					});
 				});
 			});

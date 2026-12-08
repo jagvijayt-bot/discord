@@ -269,18 +269,40 @@ pub(crate) fn reaction_markup(emoji: &model::ReactionEmoji) -> Option<String> {
 	}
 }
 
-/// The `copy_emoji_markup` tweak's context menu on an emoji picker cell: copies `markup`.
+/// The `copy_emoji_markup` tweak and the FavoriteEmojiFirst plugin's items on an emoji picker
+/// cell. `markup` is the message form: `<:name:id>` for a custom emoji, the character otherwise.
 pub(crate) fn copy_markup_menu(response: &egui::Response, markup: &str) {
-	if !crate::interface_tweaks::on(&response.ctx, extensions::InterfaceTweak::CopyEmojiMarkup) {
+	let copy =
+		crate::interface_tweaks::on(&response.ctx, extensions::InterfaceTweak::CopyEmojiMarkup);
+	let favorite =
+		if crate::built_in_plugins::on(&response.ctx, crate::emoji_picker::FAVORITE_EMOJI_FIRST) {
+			crate::emoji_picker::favorite_key(markup)
+		} else {
+			None
+		};
+	if !copy && favorite.is_none() {
 		return;
 	}
 	egui::Popup::context_menu(response).show(|ui| {
-		if ui
-			.button(crate::i18n::translate("emoji-copy-markup"))
-			.clicked()
+		if copy
+			&& ui
+				.button(crate::i18n::translate("emoji-copy-markup"))
+				.clicked()
 		{
 			ui.ctx().copy_text(markup.to_owned());
 			ui.close();
+		}
+		if let Some(key) = favorite.as_deref() {
+			let saved = crate::emoji_picker::is_favorite_emoji(key);
+			let label = if saved {
+				"emoji-favorite-remove"
+			} else {
+				"emoji-favorite-add"
+			};
+			if ui.button(crate::i18n::translate(label)).clicked() {
+				crate::emoji_picker::toggle_favorite_emoji(key);
+				ui.close();
+			}
 		}
 	});
 }

@@ -4349,12 +4349,19 @@ mod sign_in_widget_tests {
 			focused: true,
 			..Default::default()
 		};
-		// First frame settles initial context state; second idle frame must not schedule repaints.
-		ctx.run_ui(input.clone(), |ui| {
-			paint_backdrop(ui.ctx());
-		})
-		.drop_without_applying_deltas();
-		input.time = Some(0.5);
+		// The first passes settle initial context state (font atlas, first layout) and each one
+		// asks for the next; only once those have drained must an idle frame stay still.
+		let mut idle_frame = |time: f64| {
+			input.time = Some(time);
+			let output = ctx.run_ui(input.clone(), |ui| {
+				paint_backdrop(ui.ctx());
+			});
+			output.drop_without_applying_deltas();
+		};
+		for frame in 1..=3 {
+			idle_frame(0.25 * f64::from(frame));
+		}
+		input.time = Some(1.0);
 		let output = ctx.run_ui(input.clone(), |ui| {
 			paint_backdrop(ui.ctx());
 		});
@@ -4383,7 +4390,7 @@ mod sign_in_widget_tests {
 
 		// Windows 10 fallback (no native backdrop): aurora mesh renders fully opaque.
 		set_native_backdrop_active(false);
-		input.time = Some(1.0);
+		input.time = Some(1.5);
 		let fallback = ctx.run_ui(input, |ui| {
 			paint_backdrop(ui.ctx());
 		});
@@ -4433,8 +4440,19 @@ mod sign_in_widget_tests {
 				egui::vec2(600.0, 400.0),
 			)),
 			focused: true,
-			events: vec![egui::Event::PointerMoved(egui::pos2(120.0, 60.0))],
 			..Default::default()
+		};
+		let card_rect = std::cell::Cell::new(egui::Rect::NOTHING);
+		let show_card = |ctx: &egui::Context, input: egui::RawInput| {
+			ctx.run_ui(input, |ui| {
+				egui::CentralPanel::default().show(ui, |ui| {
+					card(ui, |ui| {
+						ui.label("Glass card");
+						// The card's content rect: always inside the card the sheen follows.
+						card_rect.set(ui.min_rect());
+					});
+				});
+			})
 		};
 
 		// Off: no glass meshes even while hovering over a card.
@@ -4442,13 +4460,11 @@ mod sign_in_widget_tests {
 		set_native_backdrop_active(false);
 		set_window_effects(false, 15, 50);
 		apply(&ctx);
-		let off = ctx.run_ui(input.clone(), |ui| {
-			egui::CentralPanel::default().show(ui, |ui| {
-				card(ui, |ui| {
-					ui.label("Glass card");
-				});
-			});
-		});
+		show_card(&ctx, input.clone()).drop_without_applying_deltas();
+		let card_rect = card_rect.get();
+		assert!(card_rect.area() > 0.0, "the card has a laid-out rect");
+		input.events = vec![egui::Event::PointerMoved(card_rect.center())];
+		let off = show_card(&ctx, input.clone());
 		assert_eq!(mesh_count(&off.shapes), 0);
 		off.drop_without_applying_deltas();
 
@@ -4457,26 +4473,17 @@ mod sign_in_widget_tests {
 		set_native_backdrop_active(true);
 		set_window_effects(true, 15, 50);
 		apply(&ctx);
-		input.time = Some(0.25);
-		ctx.run_ui(input.clone(), |ui| {
-			egui::CentralPanel::default().show(ui, |ui| {
-				card(ui, |ui| {
-					ui.label("Glass card");
-				});
-			});
-		})
-		.drop_without_applying_deltas();
+		input.events.clear();
+		// A few still frames with the pointer parked: the first ones settle the font atlas and
+		// hover state and may ask for the next frame, after which hovering must cost nothing.
+		for frame in 1..=4 {
+			input.time = Some(0.25 + 0.25 * f64::from(frame));
+			show_card(&ctx, input.clone()).drop_without_applying_deltas();
+		}
 
 		// Same pointer position (stationary): still renders sheen and requests zero idle repaints.
-		input.time = Some(0.5);
-		input.events.clear();
-		let hovered = ctx.run_ui(input.clone(), |ui| {
-			egui::CentralPanel::default().show(ui, |ui| {
-				card(ui, |ui| {
-					ui.label("Glass card");
-				});
-			});
-		});
+		input.time = Some(1.5);
+		let hovered = show_card(&ctx, input.clone());
 		let delay = hovered
 			.viewport_output
 			.get(&egui::ViewportId::ROOT)
@@ -4493,15 +4500,9 @@ mod sign_in_widget_tests {
 		hovered.drop_without_applying_deltas();
 
 		// Move pointer outside the card: sheen disappears cleanly.
-		input.time = Some(0.75);
+		input.time = Some(2.0);
 		input.events = vec![egui::Event::PointerMoved(egui::pos2(550.0, 360.0))];
-		let unhovered = ctx.run_ui(input, |ui| {
-			egui::CentralPanel::default().show(ui, |ui| {
-				card(ui, |ui| {
-					ui.label("Glass card");
-				});
-			});
-		});
+		let unhovered = show_card(&ctx, input);
 		assert_eq!(mesh_count(&unhovered.shapes), 0);
 		unhovered.drop_without_applying_deltas();
 	}

@@ -1,2 +1,15 @@
 # Release packages are hash-addressed artifacts; never rewrite their line endings.
 *.serein-extension -text
+
+# The tree is authored with LF and tools compare exact bytes: rustfmt --check fails on a
+# Windows checkout that core.autocrlf turned into CRLF. Pin LF for everything those tools
+# read, so every platform gets the same bytes. (Binary assets keep their own endings.)
+*.rs    text eol=lf
+*.ftl   text eol=lf
+*.toml  text eol=lf
+*.md    text eol=lf
+*.yml   text eol=lf
+*.yaml  text eol=lf
+*.json  text eol=lf
+*.nix   text eol=lf
+*.sh    text eol=lf

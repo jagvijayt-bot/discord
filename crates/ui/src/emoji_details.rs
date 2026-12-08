@@ -166,6 +166,38 @@ pub(crate) fn show(
 							.wrap(),
 						);
 					}
+					if crate::built_in_plugins::on(ui.ctx(), emoji_picker::FAVORITE_EMOJI_FIRST)
+						&& let Some(key) = emoji_picker::favorite_key(text)
+					{
+						// FavoriteEmojiFirst: star the emoji here as well as in the picker.
+						ui.add_space(4.0);
+						let saved = emoji_picker::is_favorite_emoji(&key);
+						let label = crate::i18n::translate(if saved {
+							"emoji-favorite-remove"
+						} else {
+							"emoji-favorite-add"
+						});
+						ui.horizontal(|ui| {
+							ui.spacing_mut().item_spacing.x = 4.0;
+							if crate::icons::toggle(
+								ui,
+								crate::icons::Icon::Star,
+								22.0,
+								saved,
+								&label,
+							)
+							.clicked()
+							{
+								emoji_picker::toggle_favorite_emoji(&key);
+							}
+							ui.add(
+								egui::Label::new(
+									egui::RichText::new(label).size(12.0).color(colors.muted),
+								)
+								.truncate(),
+							);
+						});
+					}
 				});
 			});
 		});

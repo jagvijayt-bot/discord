@@ -346,6 +346,7 @@ function Wait-Op($op, [Type]$type) {
   $task.Result
 }
 [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager, Windows.Media.Control, ContentType = WindowsRuntime] | Out-Null
+[Windows.Media.Playback.MediaPlaybackAutoRepeatMode, Windows.Media.Playback, ContentType = WindowsRuntime] | Out-Null
 [Windows.Storage.Streams.IRandomAccessStreamWithContentType, Windows.Storage.Streams, ContentType = WindowsRuntime] | Out-Null
 $asStream = [System.IO.WindowsRuntimeStreamExtensions].GetMethods() | Where-Object {
   $_.Name -eq 'AsStreamForRead' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IInputStream'
@@ -444,6 +445,19 @@ while ($true) {
             if ($ms -lt 0) { $ms = 0 }
             Wait-Op ($s.TryChangePlaybackPositionAsync([long]($ms * 10000))) ([bool]) | Out-Null
           }
+          elseif ($line.StartsWith('SHUFFLE ')) {
+            $on = ($line.Substring(8) -eq 'ON')
+            Wait-Op ($s.TryChangeShuffleActiveAsync($on)) ([bool]) | Out-Null
+          }
+          elseif ($line.StartsWith('REPEAT ')) {
+            $none = [Windows.Media.Playback.MediaPlaybackAutoRepeatMode]::None
+            $list = [Windows.Media.Playback.MediaPlaybackAutoRepeatMode]::List
+            $track = [Windows.Media.Playback.MediaPlaybackAutoRepeatMode]::Track
+            $mode = $none
+            if ($line.Substring(7) -eq 'ALL') { $mode = $list }
+            elseif ($line.Substring(7) -eq 'ONE') { $mode = $track }
+            Wait-Op ($s.TryChangeAutoRepeatModeAsync($mode)) ([bool]) | Out-Null
+          }
         }
       } catch { }
       $cmdTask = $stdinReader.ReadLineAsync()
@@ -527,7 +541,23 @@ while ($true) {
 										ui::SpotifyCommand::Next => "NEXT\n".to_owned(),
 										ui::SpotifyCommand::Previous => "PREV\n".to_owned(),
 										ui::SpotifyCommand::Seek(ms) => format!("SEEK {ms}\n"),
+										// GSMTC has no per-session volume; the slider stays local.
+										ui::SpotifyCommand::SetVolume(_) => String::new(),
+										ui::SpotifyCommand::SetShuffle(on) => {
+											format!("SHUFFLE {}\n", if on { "ON" } else { "OFF" })
+										}
+										ui::SpotifyCommand::SetRepeat(mode) => format!(
+											"REPEAT {}\n",
+											match mode {
+												ui::spotify_island::RepeatMode::Off => "OFF",
+												ui::spotify_island::RepeatMode::All => "ALL",
+												ui::spotify_island::RepeatMode::One => "ONE",
+											}
+										),
 									};
+									if line.is_empty() {
+										continue;
+									}
 									if stdin.write_all(line.as_bytes()).is_err()
 										|| stdin.flush().is_err()
 									{
@@ -911,6 +941,18 @@ JSON.stringify(out);
 			ui::SpotifyCommand::Seek(ms) => {
 				format!("pick.playerPosition = {:.2};", ms as f64 / 1000.0)
 			}
+			// Spotify's dictionary reads `sound volume` as a whole percentage.
+			ui::SpotifyCommand::SetVolume(percent) => {
+				format!("pick.soundVolume = {};", percent.min(100))
+			}
+			ui::SpotifyCommand::SetShuffle(on) => format!("pick.shuffleEnabled = {on};"),
+			ui::SpotifyCommand::SetRepeat(mode) => {
+				let on = !matches!(mode, ui::spotify_island::RepeatMode::Off);
+				// Spotify's dictionary uses `repeating`; Music.app spells it `repeatingEnabled`.
+				format!(
+					"try {{ pick.repeating = {on}; }} catch (e) {{ try {{ pick.repeatingEnabled = {on}; }} catch (e2) {{}} }}"
+				)
+			}
 		};
 		let script = format!(
 			"let pick = null; for (const n of ['Spotify', 'Music']) {{ try {{ const a = Application(n); if (!a.running()) continue; const s = String(a.playerState()); if (s === 'playing') {{ pick = a; break; }} if (s !== 'stopped' && !pick) pick = a; }} catch (e) {{}} }} if (pick) {{ try {{ {action} }} catch (e) {{}} }}"
@@ -1047,6 +1089,29 @@ mod platform_bridge {
 				"spotify,%any".into(),
 				"position".into(),
 				format!("{:.2}", ms as f64 / 1000.0),
+			],
+			ui::SpotifyCommand::SetVolume(percent) => vec![
+				"-p".into(),
+				"spotify,%any".into(),
+				"volume".into(),
+				format!("{:.2}", f64::from(percent.min(100)) / 100.0),
+			],
+			ui::SpotifyCommand::SetShuffle(on) => vec![
+				"-p".into(),
+				"spotify,%any".into(),
+				"shuffle".into(),
+				if on { "on" } else { "off" }.into(),
+			],
+			ui::SpotifyCommand::SetRepeat(mode) => vec![
+				"-p".into(),
+				"spotify,%any".into(),
+				"loop".into(),
+				match mode {
+					ui::spotify_island::RepeatMode::Off => "None",
+					ui::spotify_island::RepeatMode::All => "Playlist",
+					ui::spotify_island::RepeatMode::One => "Track",
+				}
+				.into(),
 			],
 		};
 		let _ = Command::new("playerctl")

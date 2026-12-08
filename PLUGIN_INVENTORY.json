@@ -2902,9 +2902,9 @@
       ],
       "default_enabled": null,
       "internal": false,
-      "serein_equivalent": null,
-      "status": "Excluded",
-      "limitation": "Bypasses paid Nitro emoji, sticker, theme and stream-quality entitlements."
+      "serein_equivalent": "Built-in FakeNitro (default on): borrowed emoji and stickers send as an image or named link without Nitro, stream quality is unrestricted, and borrowed-artwork rewriting now matches Discord's code-span rules (crates/ui/src/fake_nitro.rs, crates/ui/src/emoticons.rs).",
+      "status": "Existing equivalent",
+      "limitation": "Nitro themes, hyperlink sending and the emojiSize/stickerSize/transform options are not implemented."
     },
     {
       "id": "fake-profile-themes",
@@ -4636,9 +4636,9 @@
       ],
       "default_enabled": null,
       "internal": false,
-      "serein_equivalent": "The built-in MemberCount control displays online and total counts in the member list.",
-      "status": "Partially compatible",
-      "limitation": "Voice activity counts and the server tooltip are pending."
+      "serein_equivalent": "The built-in MemberCount control shows online and total counts in the member list and a voice/online/total card on the server rail hover (crates/ui/src/member_count.rs, crates/ui/src/guild_folders.rs).",
+      "status": "Existing equivalent",
+      "limitation": null
     },
     {
       "id": "mention-avatars",
@@ -4910,9 +4910,9 @@
       ],
       "default_enabled": null,
       "internal": false,
-      "serein_equivalent": "The built-in MessageLogger control shows deleted messages and up to eight prior versions of edited messages in the session.",
-      "status": "Partially compatible",
-      "limitation": "Revision search, export and persistence across sessions are pending."
+      "serein_equivalent": "The built-in MessageLogger control shows deleted messages, up to eight prior edited versions, one-click text/history copying, and session-local search matches (crates/ui/src/timeline.rs, crates/ui/src/search.rs).",
+      "status": "Existing equivalent",
+      "limitation": "Export and persistence across sessions are pending."
     },
     {
       "id": "message-logger-enhanced",
@@ -6418,9 +6418,9 @@
       ],
       "default_enabled": null,
       "internal": false,
-      "serein_equivalent": "Presence badges paint mobile, desktop and web glyphs in crates/ui/src/profiles.rs (PlatformBadge); VR is not represented.",
-      "status": "Partially compatible",
-      "limitation": "One glyph per avatar by priority; no VR, multiple simultaneous icons or message decorations."
+      "serein_equivalent": "Built-in PlatformIndicators shows a Desktop, Mobile or Web badge beside direct-message rows, member-list rows and message headers (crates/ui/src/platform_indicators.rs, crates/ui/src/categories.rs).",
+      "status": "Existing equivalent",
+      "limitation": "One glyph per name by priority; no VR, no profile-card badges or per-surface toggles."
     },
     {
       "id": "polish-wording",
@@ -6805,8 +6805,8 @@
       ],
       "default_enabled": null,
       "internal": false,
-      "serein_equivalent": null,
-      "status": "Not started",
+      "serein_equivalent": "Built-in Read All Notifications adds a pinned Mark All Read rail tile that clears every unread server and direct message (crates/ui/src/notifications.rs).",
+      "status": "Existing equivalent",
       "limitation": null
     },
     {
@@ -6865,8 +6865,8 @@
       ],
       "default_enabled": null,
       "internal": false,
-      "serein_equivalent": null,
-      "status": "Not started",
+      "serein_equivalent": "Built-in Relationship Notifier (opt-in) alerts in chat when someone unfriends you or removes you from a group or server, telling GUILD_DELETE outages apart from real removals (crates/discord-gateway, crates/client-core).",
+      "status": "Existing equivalent",
       "limitation": null
     },
     {
@@ -7198,9 +7198,9 @@
       ],
       "default_enabled": null,
       "internal": false,
-      "serein_equivalent": "Role colours reach names, mentions, typing and the voice roster through crates/ui/src/role_names.rs, crates/ui/src/markdown.rs and crates/ui/src/typing.rs.",
-      "status": "Partially compatible",
-      "limitation": "No reactor/poll name colours or whole-message tint; member-list group headers stay neutral."
+      "serein_equivalent": "Built-in RoleColorEverywhere colours names, mentions, typing-bar names, member-list names and role-group headings by the top role colour (crates/ui/src/role_colors.rs, crates/ui/src/role_names.rs). Voice roster rows keep their existing role colours.",
+      "status": "Existing equivalent",
+      "limitation": "No reactor/poll name colours or whole-message tint."
     },
     {
       "id": "rpc-editor",
@@ -7633,9 +7633,9 @@
       ],
       "default_enabled": null,
       "internal": false,
-      "serein_equivalent": null,
-      "status": "Excluded",
-      "limitation": "Reveals channels the account cannot access by bypassing permission checks."
+      "serein_equivalent": "Built-in ShowHiddenChannels lists channels the account cannot open (Settings > Chat toggle), with a lock mark and a read-only preview of the topic and allowed roles, never bypassing permission checks (crates/ui/src/channel_marks.rs).",
+      "status": "Existing equivalent",
+      "limitation": null
     },
     {
       "id": "show-hidden-things",
@@ -7938,9 +7938,9 @@
       ],
       "default_enabled": null,
       "internal": false,
-      "serein_equivalent": "The composer recognises @silent and the send path sets SUPPRESS_NOTIFICATIONS (crates/model/src/message_options.rs, crates/discord-api/src/lib.rs).",
-      "status": "Partially compatible",
-      "limitation": "Prefix and composer indicator only; no chat-bar toggle button."
+      "serein_equivalent": "Built-in SilentMessageToggle adds a composer bell that prefixes @silent (turned into SUPPRESS_NOTIFICATIONS), with a right-click 'stay silent' sticky mode (crates/ui/src/silent_message.rs).",
+      "status": "Existing equivalent",
+      "limitation": null
     },
     {
       "id": "silent-typing",
@@ -8137,9 +8137,9 @@
       ],
       "default_enabled": null,
       "internal": false,
-      "serein_equivalent": "Linked Spotify activity is read and shown from presence (apps/desktop/src/spotify.rs); playback controls are not implemented.",
-      "status": "Partially compatible",
-      "limitation": "Activity display only; no play/pause/seek controls."
+      "serein_equivalent": "The built-in Spotify Dynamic Island plays, pauses, skips, seeks (click-to-scrub), and sets volume, shuffle and repeat on macOS, Windows and Linux (crates/ui/src/spotify_island.rs, apps/desktop/src/spotify.rs).",
+      "status": "Existing equivalent",
+      "limitation": "Volume is a no-op on Windows (GSMTC has no per-session volume), and repeat-one is not representable on macOS."
     },
     {
       "id": "spotify-crack",
@@ -8763,9 +8763,9 @@
       ],
       "default_enabled": null,
       "internal": false,
-      "serein_equivalent": null,
-      "status": "Excluded",
-      "limitation": "Sends message text to Google/DeepL/Kagi translation APIs."
+      "serein_equivalent": "Built-in Translate (opt-in): inline message translation through translate.googleapis.com with a target-language selector, original/translated toggle, memory-only cache, and the target language now persisted across restarts (crates/ui/src/translate.rs, apps/desktop/src/translate.rs).",
+      "status": "Existing equivalent",
+      "limitation": "Sends only the chosen message text to Google's endpoint; no DeepL/Kagi or automatic mode."
     },
     {
       "id": "translate-plus",
@@ -8882,9 +8882,9 @@
       ],
       "default_enabled": null,
       "internal": false,
-      "serein_equivalent": "Typing names can take their top role colour through InterfaceTweak::TypingRoleColors (crates/ui/src/typing.rs, extensions/sdk/src/interface_tweaks.rs).",
-      "status": "Partially compatible",
-      "limitation": "Role colours only; no avatars or alternative multi-typist formatting."
+      "serein_equivalent": "Built-in TypingTweaks shows each typist's avatar, colours names by top role, and makes names clickable to open the profile (crates/ui/src/typing.rs).",
+      "status": "Existing equivalent",
+      "limitation": "Alternative multi-typist formatting styles are not implemented."
     },
     {
       "id": "unindent",
@@ -9130,8 +9130,8 @@
       ],
       "default_enabled": null,
       "internal": false,
-      "serein_equivalent": null,
-      "status": "Not started",
+      "serein_equivalent": "Built-in User Voice Show (default on) shows voice badges across profiles, member lists and DM rows and joins a channel from a clicked DM badge (crates/ui/src/profiles.rs, crates/ui/src/categories.rs).",
+      "status": "Existing equivalent",
       "limitation": null
     },
     {
@@ -9403,8 +9403,8 @@
       ],
       "default_enabled": null,
       "internal": false,
-      "serein_equivalent": null,
-      "status": "Not started",
+      "serein_equivalent": "Built-in ViewIcons: profile-card avatar clicks open the full-resolution viewer, and user menus gain View profile picture / View banner rows with a copy-media-link action (crates/ui/src/profiles.rs, crates/ui/src/user_menu.rs).",
+      "status": "Existing equivalent",
       "limitation": null
     },
     {

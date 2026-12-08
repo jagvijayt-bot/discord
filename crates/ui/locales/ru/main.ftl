@@ -5603,3 +5603,67 @@ translate-pending = Перевод…
 voice-message-record = Записать голосовое сообщение
 voice-message-recording = Запись { $seconds } с — нажмите, чтобы отправить, Esc для отмены
 voice-message-cancel = Отменить запись
+
+## 1.3.0 — фоны, встроенная галерея, редактор и плагины
+
+settings-background = Фон
+settings-background-image = Фоновое изображение
+settings-background-image-description = Картинка за интерфейсом — обложка темы или ваш PNG/JPEG.
+settings-background-choose-image = Выбрать изображение…
+settings-background-remove = Убрать
+settings-background-theme-cover = Используется обложка темы { $theme }
+settings-background-custom-image = Используется { $file }
+settings-background-none = Без фонового изображения
+settings-background-opacity = Непрозрачность
+settings-background-opacity-description = Насколько сильно картинка просвечивает через интерфейс.
+settings-background-fit = Подгонка
+settings-background-fit-cover = Заполнить
+settings-background-fit-contain = Вписать
+settings-background-area = Область
+settings-background-area-full-window = Всё окно
+settings-background-area-chat-only = Только чат
+settings-background-load-failed = Не удалось загрузить изображение: { $error }
+settings-background-hint = PNG или JPEG до 8 МБ. Видно сквозь прозрачность окна; если файл исчезнет, снова покажется обычное окно.
+settings-background-needs-transparency = Интерфейс полностью непрозрачен, поэтому картинка скрыта. Включите Liquid Glass или прозрачность окна, чтобы увидеть её.
+settings-background-bundled = Встроенные фоны
+settings-background-bundled-description = Выберите одну из картинок, входящих в Melon.
+background-name-aurora-dusk = Aurora Dusk
+background-name-ocean-mist = Ocean Mist
+background-name-ember-fog = Ember Fog
+background-name-pastel-mesh = Pastel Mesh
+background-name-mountain-dusk = Mountain Dusk
+background-name-nebula-night = Nebula Night
+
+extensions-ui-card-body-use-cover-as-background = Использовать обложку как фон
+extensions-ui-card-body-stop-using-cover-as-background = Перестать использовать эту обложку
+extensions-ui-card-body-use-this-theme-s-cover-behind-the-app-window = Показывать обложку этой темы за интерфейсом, не применяя тему.
+theme-editor-cover-card-use-as-background = Использовать как фон
+theme-editor-cover-card-stop-using-as-background = Перестать использовать как фон
+theme-editor-cover-card-use-this-cover-behind-the-app-window = Показывать обложку этого окна за интерфейсом.
+
+composer-silent-off = Отправить тихо — ПКМ, чтобы оставаться тихим
+composer-silent-on = Отправка тихая — клик для обычной отправки
+composer-silent-stay = Всегда тихо — ПКМ, чтобы выключить
+
+platform-indicator-desktop = Компьютер
+platform-indicator-mobile = Телефон
+platform-indicator-web = Веб
+platform-indicator-offline = Не в сети
+
+profiles-friends-since = Друзья с { $date }
+
+emoji-picker-popup-favorites = ИЗБРАННОЕ
+emoji-favorite-add = В избранное
+emoji-favorite-remove = Убрать из избранного
+
+spotify-island-volume-percent = Громкость { $percent }%
+spotify-island-shuffle = Перемешать
+spotify-island-repeat-off = Повтор выкл.
+spotify-island-repeat-all = Повторять всё
+spotify-island-repeat-one = Повторять один
+
+member-count-rail-voice = В голосовых: { $count }
+member-count-rail-online = В сети: { $count }
+member-count-rail-total = Участников: { $count }
+
+audio-speed = Скорость воспроизведения

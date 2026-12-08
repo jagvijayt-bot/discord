@@ -102,6 +102,7 @@ impl Settings {
 	}
 	/// Marks changed, valid device preferences for asynchronous persistence.
 	pub fn observe(&mut self, ui: &ui::MessagingUi) {
+		let background = ui::background::style();
 		let value = AppPreferences {
 			window_geometry: self.current.window_geometry,
 			language: ui.language.preference().map(str::to_owned),
@@ -112,6 +113,7 @@ impl Settings {
 			show_hidden_channels: ui.show_hidden_channels,
 			text_sizes: ui.text_sizes,
 			hide_nitro_emojis: ui.hide_nitro_emojis,
+			favorite_emoji: ui.favorite_emoji_keys(),
 			convert_emoticons: ui.convert_emoticons,
 			hide_blocked_messages: ui.hide_blocked_messages,
 			hide_ignored_messages: ui.hide_ignored_messages,
@@ -198,6 +200,16 @@ impl Settings {
 			} else {
 				stored_lyrics(ui.spotify_lyrics)
 			},
+			// The cover choice and the window picture are one setting: whichever source is
+			// live now is the one written back.
+			theme_cover_background: match &background.source {
+				ui::background::Source::ThemeCover { theme } => Some(theme.clone()),
+				_ => None,
+			},
+			background: stored_background(&background),
+			translate_target_language: (ui.translate.target_language
+				!= ui::translate::TARGET_LANGUAGES[0])
+				.then(|| ui.translate.target_language.clone()),
 		};
 		if value != self.current {
 			self.state.touched = true;
@@ -225,6 +237,7 @@ impl Settings {
 		ui.hide_ignored_messages = value.hide_ignored_messages;
 		ui.hide_chat_server_tags = value.hide_chat_server_tags;
 		ui.preload_on_hover = value.preload_on_hover;
+		ui.restore_favorite_emoji(value.favorite_emoji.clone());
 		ui.auto_idle = value.auto_idle;
 		ui.hide_title_bar = value.hide_title_bar;
 		ui.message_requests_collapsed = value.message_requests_collapsed;
@@ -284,6 +297,73 @@ impl Settings {
 		// Unreadable preferences fall back to defaults; never nag with setup on every launch.
 		ui.setup_pending = self.loaded && !value.setup_done;
 		ui::local_time::set_format(ui.time_format, ui.language);
+		ui.translate
+			.seed_target_language(value.translate_target_language.as_deref());
+		ui::background::set_style(background_style(value));
+	}
+}
+
+/// The saved background choices as the UI paints them. A theme cover wins over a file when a
+/// hand-edited file sets both, because the theme card is the more deliberate choice.
+fn background_style(value: &AppPreferences) -> ui::background::BackgroundStyle {
+	let source = match (
+		&value.theme_cover_background,
+		value.background.image_path.as_str(),
+		value.background.bundled.as_deref(),
+	) {
+		(Some(theme), _, _) if !theme.is_empty() => ui::background::Source::ThemeCover {
+			theme: theme.clone(),
+		},
+		(_, path, _) if !path.is_empty() => {
+			ui::background::Source::CustomImage { path: path.into() }
+		}
+		(_, _, Some(bundled))
+			if ui::background::BUNDLED
+				.iter()
+				.any(|(name, _, _)| *name == bundled) =>
+		{
+			ui::background::Source::Bundled {
+				name: bundled.to_owned(),
+			}
+		}
+		_ => ui::background::Source::None,
+	};
+	ui::background::BackgroundStyle {
+		source,
+		opacity: f32::from(value.background.opacity.min(100)) / 100.0,
+		fit: match value.background.fit {
+			local_store::BackgroundFit::Cover => ui::background::Fit::Cover,
+			local_store::BackgroundFit::Contain => ui::background::Fit::Contain,
+		},
+		area: match value.background.area {
+			local_store::BackgroundArea::FullWindow => ui::background::Area::FullWindow,
+			local_store::BackgroundArea::ChatOnly => ui::background::Area::ChatOnly,
+		},
+	}
+}
+
+/// The live background choices in the bounded form one preference row keeps.
+fn stored_background(
+	background: &ui::background::BackgroundStyle,
+) -> local_store::BackgroundPreferences {
+	local_store::BackgroundPreferences {
+		image_path: match &background.source {
+			ui::background::Source::CustomImage { path } => path.to_string_lossy().into_owned(),
+			_ => String::new(),
+		},
+		bundled: match &background.source {
+			ui::background::Source::Bundled { name } => Some(name.clone()),
+			_ => None,
+		},
+		opacity: (background.opacity() * 100.0).round() as u8,
+		fit: match background.fit {
+			ui::background::Fit::Cover => local_store::BackgroundFit::Cover,
+			ui::background::Fit::Contain => local_store::BackgroundFit::Contain,
+		},
+		area: match background.area {
+			ui::background::Area::FullWindow => local_store::BackgroundArea::FullWindow,
+			ui::background::Area::ChatOnly => local_store::BackgroundArea::ChatOnly,
+		},
 	}
 }
 
@@ -999,6 +1079,54 @@ mod tests {
 		assert!(settings.current.hide_blocked_messages);
 		assert!(!settings.current.hide_ignored_messages);
 		assert!(settings.state.dirty);
+	}
+
+	#[test]
+	fn saved_background_and_translate_language_seed_and_survive_observe() {
+		let mut settings = Settings {
+			loaded: true,
+			..Default::default()
+		};
+		settings.current.background = local_store::BackgroundPreferences {
+			image_path: "/tmp/wall.png".into(),
+			bundled: None,
+			opacity: 80,
+			fit: local_store::BackgroundFit::Contain,
+			area: local_store::BackgroundArea::ChatOnly,
+		};
+		settings.current.translate_target_language = Some("de".into());
+		let mut ui = ui::MessagingUi::default();
+		settings.apply(&mut ui);
+		assert_eq!(ui.translate.target_language, "de");
+		assert_eq!(
+			ui::background::style().source,
+			ui::background::Source::CustomImage {
+				path: "/tmp/wall.png".into()
+			}
+		);
+		assert_eq!(ui::background::style().fit, ui::background::Fit::Contain);
+		assert_eq!(ui::background::style().area, ui::background::Area::ChatOnly);
+		settings.observe(&ui);
+		assert!(!settings.state.dirty);
+		assert_eq!(settings.current.background.opacity, 80);
+		assert_eq!(
+			settings.current.translate_target_language.as_deref(),
+			Some("de")
+		);
+
+		// A theme cover replaces the file, and clearing it leaves no picture at all.
+		ui::background::use_theme_cover("synthetic.theme", None);
+		settings.observe(&ui);
+		assert_eq!(
+			settings.current.theme_cover_background.as_deref(),
+			Some("synthetic.theme")
+		);
+		assert!(settings.current.background.image_path.is_empty());
+		ui::background::clear();
+		ui.translate.seed_target_language(Some("en"));
+		settings.observe(&ui);
+		assert_eq!(settings.current.theme_cover_background, None);
+		assert_eq!(settings.current.translate_target_language, None);
 	}
 
 	#[test]

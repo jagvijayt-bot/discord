@@ -77,6 +77,7 @@ impl Plugin {
 		Some(match self.id {
 			ALWAYS_ANIMATE | ANIMATIONS => Icon::Sparkle,
 			"always-expand-roles" | "role-color-everywhere" => Icon::Crown,
+			"friends-since" => Icon::People,
 			"anonymise-file-names" => Icon::File,
 			"better-folders" => Icon::Folder,
 			"better-gif-picker" => Icon::Gif,
@@ -98,15 +99,18 @@ impl Plugin {
 			PARTY_MODE => Icon::Fire,
 			PERFORMANCE_OVERLAY => Icon::ChartBar,
 			PERMISSIONS_VIEWER => Icon::Lock,
+			"platform-indicators" => Icon::Television,
 			READ_ALL_NOTIFICATIONS_BUTTON => Icon::Check,
 			RELATIONSHIP_NOTIFIER => Icon::Bell,
 			"reverse-image-search" => Icon::Image,
 			SERVER_INFO => Icon::Servers,
 			SHOW_HIDDEN_CHANNELS => Icon::Hash,
+			"silent-message-toggle" => Icon::Bell,
 			SPOTIFY_ISLAND => Icon::Spotify,
 			TRANSLATE => Icon::Globe,
 			"typing-tweaks" => Icon::Pencil,
 			USER_VOICE_SHOW => Icon::Speaker,
+			"view-icons" => Icon::Image,
 			VOICE_CHAT_DOUBLE_CLICK => Icon::Speaker,
 			_ => return None,
 		})
@@ -223,6 +227,18 @@ const PLUGINS: &[Plugin] = &[
 		kind: Kind::Native,
 	},
 	Plugin {
+		id: "friends-since",
+		name: "FriendsSince",
+		description: "Show the date you became friends on profile cards.",
+		kind: Kind::Native,
+	},
+	Plugin {
+		id: "favorite-emoji-first",
+		name: "FavoriteEmojiFirst",
+		description: "Pin the emoji you star at the top of the picker. Saved on this device, at most 50.",
+		kind: Kind::Native,
+	},
+	Plugin {
 		id: "forum-list-view",
 		name: "ForumListView",
 		description: "Open forums as a list instead of a gallery.",
@@ -319,6 +335,12 @@ const PLUGINS: &[Plugin] = &[
 		kind: Kind::Native,
 	},
 	Plugin {
+		id: "platform-indicators",
+		name: "PlatformIndicators",
+		description: "Show a Desktop, Mobile or Web badge beside direct messages' names.",
+		kind: Kind::Native,
+	},
+	Plugin {
 		id: READ_ALL_NOTIFICATIONS_BUTTON,
 		name: "Read All Notifications",
 		description: "Adds Mark All Read to the inbox, so every unread server and direct message clears in one click.",
@@ -373,6 +395,12 @@ const PLUGINS: &[Plugin] = &[
 		kind: Kind::Tweak(T::SilentTyping),
 	},
 	Plugin {
+		id: "silent-message-toggle",
+		name: "SilentMessageToggle",
+		description: "Send messages without notifications from the composer bell.",
+		kind: Kind::Native,
+	},
+	Plugin {
 		id: SPOTIFY_ISLAND,
 		name: "Spotify Dynamic Island",
 		description: "Live Spotify now-playing Dynamic Island with play/pause, skip, seek, and album art.",
@@ -400,6 +428,12 @@ const PLUGINS: &[Plugin] = &[
 		id: VOICE_CHAT_DOUBLE_CLICK,
 		name: "Voice Chat Double Click",
 		description: "Double-click someone in a voice channel: start a direct call when you're alone, or open their profile otherwise.",
+		kind: Kind::Native,
+	},
+	Plugin {
+		id: "view-icons",
+		name: "ViewIcons",
+		description: "Open full-size profile pictures and banners from a profile card or user menu.",
 		kind: Kind::Native,
 	},
 ];
