@@ -188,7 +188,7 @@ mod tests {
 		(api, served)
 	}
 	async fn send(api: &DiscordApi, channel: u64) -> Option<Failure> {
-		api.send_message(model::Id(channel), "synthetic", "n", None, None, None)
+		api.send_message(model::Id(channel), "synthetic", "n", None, None, None, 0)
 			.await
 			.err()
 	}

@@ -108,6 +108,7 @@ impl DiscordApi {
 			None => Patch::Null,
 		};
 		Ok(Some(ChannelPatch {
+			topic: Patch::Absent,
 			user_limit: Patch::Absent,
 			bitrate: Patch::Absent,
 			slowmode: Patch::Absent,

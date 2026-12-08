@@ -219,6 +219,9 @@ pub struct ChannelDto {
 	pub position: i32,
 	#[serde(default)]
 	pub name: Option<String>,
+	/// Documented topic text; bounded to [`model::MAX_CHANNEL_TOPIC`] bytes when read.
+	#[serde(default)]
+	pub topic: Option<String>,
 	#[serde(rename = "type")]
 	pub kind: u8,
 	/// An unreadable recipient is dropped without losing the conversation.
@@ -330,6 +333,7 @@ impl ChannelDto {
 					tag_setting: self.default_tag_setting,
 				},
 			),
+			topic: topic(self.topic),
 			kind: self.kind,
 			recipients,
 			member_list_id: None,
@@ -355,6 +359,27 @@ fn bitrate(bits: u32) -> Option<u32> {
 fn slowmode(seconds: u32) -> u16 {
 	seconds.min(21600) as u16
 }
+/// Optional topic text: control characters are dropped and an oversized value is cut on a UTF-8
+/// boundary to [`model::MAX_CHANNEL_TOPIC`] bytes instead of failing the whole channel.
+fn topic(value: Option<String>) -> String {
+	value.map_or_else(String::new, |mut value| {
+		value.retain(|c| !c.is_control() || c == '\n');
+		let mut end = value.len().min(model::MAX_CHANNEL_TOPIC);
+		while !value.is_char_boundary(end) {
+			end -= 1;
+		}
+		value.truncate(end);
+		value
+	})
+}
+/// A channel update's topic keeps absent, null and value distinct while applying the same bound.
+fn patched_topic(value: Patch<String>) -> Patch<String> {
+	match value {
+		Patch::Value(value) => Patch::Value(topic(Some(value))),
+		Patch::Null => Patch::Null,
+		Patch::Absent => Patch::Absent,
+	}
+}
 #[derive(Deserialize)]
 pub struct ChannelPatchDto {
 	#[serde(default)]
@@ -364,6 +389,8 @@ pub struct ChannelPatchDto {
 	pub id: Id,
 	#[serde(default)]
 	pub name: Patch<String>,
+	#[serde(default)]
+	pub topic: Patch<String>,
 	#[serde(default)]
 	pub parent_id: Patch<Id>,
 	#[serde(default)]
@@ -468,6 +495,7 @@ impl ChannelPatchDto {
 			last_message: self.last_message_id,
 			id: self.id,
 			name: self.name,
+			topic: patched_topic(self.topic),
 			parent_id: self.parent_id,
 			position: self.position,
 			tags: forum::patched_tags(
@@ -640,6 +668,9 @@ mod channel_tests {
 }
 #[derive(Deserialize)]
 pub struct GuildDto {
+	/// `GUILD_DELETE` flags a temporary outage; a plain delete (kick or ban) leaves it false.
+	#[serde(default)]
+	pub unavailable: bool,
 	#[serde(default)]
 	pub default_message_notifications: Patch<u8>,
 	#[serde(default)]

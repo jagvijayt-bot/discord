@@ -48,6 +48,7 @@ mod polls_demo;
 mod post_menu_demo;
 mod proxy_auth;
 mod reading_settings;
+mod recorder;
 mod registered_games;
 #[cfg(feature = "demo")]
 mod rendering_demo;
@@ -65,6 +66,7 @@ mod spotify_lyrics;
 mod startup;
 mod sticker_upload;
 mod toggle_setting;
+mod translate;
 mod tray_window;
 mod updater;
 mod uploads;
@@ -518,13 +520,17 @@ fn main() -> eframe::Result {
 	}
 	// Native GPU/window capabilities are selected before the first window exists.
 	// The storage worker takes over this connection, so a launch opens the store only once.
-	let store = (!demo).then(local_store::LocalStore::open_default);
-	let preferences = match &store {
-		Some(Ok(store)) => store.app_preferences(),
-		Some(Err(error)) => Err(*error),
+	let opened_store = (!demo).then(local_store::LocalStore::open_default_recovering);
+	let preferences = match &opened_store {
+		Some((Ok(store), _)) => store.app_preferences(),
+		Some((Err(error), _)) => Err(*error),
 		None => Ok(local_store::AppPreferences::default()),
 	};
-	let store = store.and_then(Result::ok);
+	let (store, store_recovery) = match opened_store {
+		Some((Ok(store), recovery)) => (Some(store), recovery),
+		Some((Err(_), recovery)) => (None, recovery),
+		None => (None, None),
+	};
 	// The owner's saved log level takes effect before the window, so an early defect leaves a
 	// trace instead of a description that has to be reconstructed afterwards.
 	let log_directory = local_store::data_dir().ok().map(|root| root.join("logs"));
@@ -660,6 +666,7 @@ fn main() -> eframe::Result {
 				transparency_available,
 				preferences,
 				store,
+				store_recovery,
 			)?;
 			let wake = cc.egui_ctx.clone();
 			instance.listen(
@@ -1139,6 +1146,17 @@ struct Desktop {
 	/// Local media bridge for the built-in Spotify Dynamic Island plugin.
 	spotify_bridge: spotify::SpotifyBridge,
 	lyrics_bridge: spotify_lyrics::LyricsBridge,
+	/// One-shot notice when a corrupt local store was quarantined at startup.
+	store_recovery_notice: Option<String>,
+	/// Active microphone recorder for Discord voice messages.
+	voice_recorder: recorder::VoiceRecorder,
+	/// Opt-in inline translation HTTP bridge (session-only, off by default).
+	translate_bridge: translate::TranslateBridge,
+	/// Bounded map of original message texts for in-flight inline translation requests.
+	translate_originals: std::collections::BTreeMap<model::Id, String>,
+	/// Deduplication ledger for RelationshipNotifier alerts in the current session generation.
+	relationship_notified: std::collections::BTreeSet<(u8, model::Id)>,
+	relationship_generation: u64,
 	/// Synthetic stream/camera textures the demo view borrows by id.
 	_demo_textures: Vec<egui::TextureHandle>,
 	/// Offline fixture flags start (and optionally pause) the demo attachment without input.
@@ -1801,6 +1819,7 @@ impl Desktop {
 		transparency_available: bool,
 		preferences: Result<local_store::AppPreferences, local_store::StoreError>,
 		local_store: Option<local_store::LocalStore>,
+		store_recovery: Option<local_store::StoreRecovery>,
 	) -> Result<Self, Box<dyn std::error::Error + Send + Sync>> {
 		ui::fonts::install(&cc.egui_ctx);
 		ui::emoji::install(&cc.egui_ctx)?;
@@ -2930,6 +2949,17 @@ impl Desktop {
 			updater: updater::Updater::new(demo),
 			spotify_bridge: spotify::SpotifyBridge::default(),
 			lyrics_bridge: spotify_lyrics::LyricsBridge::default(),
+			store_recovery_notice: store_recovery.map(|r| {
+				ui::i18n::translate_args(
+					"storage-recovered-corrupt-notice",
+					&[("file", &r.quarantined_name)],
+				)
+			}),
+			voice_recorder: recorder::VoiceRecorder::new(),
+			translate_bridge: translate::TranslateBridge::default(),
+			translate_originals: std::collections::BTreeMap::new(),
+			relationship_notified: std::collections::BTreeSet::new(),
+			relationship_generation: 0,
 			game_activity,
 			game_mentions: Default::default(),
 			registered_games: if demo {
@@ -4439,6 +4469,7 @@ impl Desktop {
 							slowmode: Patch::Absent,
 							id: channel,
 							name: name.map_or(Patch::Absent, Patch::Value),
+							topic: Patch::Absent,
 							icon: match icon {
 								Patch::Absent => self
 									.state
@@ -4600,10 +4631,10 @@ impl Desktop {
 					Event::ThreadPreview {
 						thread,
 						request,
-						result: Ok(client_core::thread_previews::Loaded {
+						result: Ok(Box::new(client_core::thread_previews::Loaded {
 							channel,
 							last: Some(message),
-						}),
+						})),
 					}
 				}
 				Command::CreatePost {
@@ -4627,6 +4658,7 @@ impl Desktop {
 							parent_id: Some(parent),
 							position: 0,
 							name: title,
+							topic: String::new(),
 							icon: None,
 							kind: 11,
 							recipients: vec![],
@@ -4682,6 +4714,7 @@ impl Desktop {
 							parent_id: Some(parent),
 							position: 0,
 							name: format!("Synthetic archived thread {id}"),
+							topic: String::new(),
 							icon: None,
 							kind: if kind == Kind::Public {
 								public_kind
@@ -5902,7 +5935,66 @@ impl Desktop {
 			{
 				self.forget_cached_account();
 			}
+			let relationship_alert = if event.generation == self.state.generation
+				&& !self.state.demo
+				&& self
+					.messaging
+					.built_in_on(ui::BUILT_IN_RELATIONSHIP_NOTIFIER)
+			{
+				match &event.event {
+					Event::UserAction(client_core::user_actions::Event::Friend {
+						user,
+						friend: false,
+						..
+					}) if !user_action_was_pending => self.state.friend(*user).map(|prior| {
+						(
+							(1u8, *user),
+							ui::i18n::translate_args(
+								"relationship-notifier-unfriended",
+								&[("user", &prior.name)],
+							),
+						)
+					}),
+					Event::RecipientRemoved { channel, user }
+						if self.state.user.as_ref().is_some_and(|u| u.id == *user) =>
+					{
+						self.state.channel(*channel).map(|ch| {
+							let name = self.state.conversation_name(ch);
+							(
+								(2u8, *channel),
+								ui::i18n::translate_args(
+									"relationship-notifier-group-removed",
+									&[("channel", name)],
+								),
+							)
+						})
+					}
+					Event::GuildRemoved {
+						guild,
+						unavailable: false,
+					} => self.state.guild(*guild).map(|g| {
+						(
+							(3u8, *guild),
+							ui::i18n::translate_args(
+								"relationship-notifier-guild-removed",
+								&[("server", &g.name)],
+							),
+						)
+					}),
+					_ => None,
+				}
+			} else {
+				None
+			};
 			self.state.apply(event);
+			if let Some((dedup_key, text)) = relationship_alert {
+				if self.relationship_notified.len() >= 256 {
+					self.relationship_notified.pop_first();
+				}
+				if self.relationship_notified.insert(dedup_key) {
+					self.messaging.toasts.push(ui::design::Level::Warning, text);
+				}
+			}
 			if let Some(message) = takeover_notice {
 				self.messaging
 					.toasts
@@ -6475,10 +6567,9 @@ impl eframe::App for Desktop {
 			&& self.window.is_visible() == Some(true)
 			&& self.window.is_minimized() != Some(true)
 			&& !self.plugin_size.active()
+			&& !app_settings::restore_collapsed_window(&self.window, target)
 		{
-			if !app_settings::restore_collapsed_window(&self.window, target) {
-				self.startup_window_size = None;
-			}
+			self.startup_window_size = None;
 		}
 		// Only this frame's sample may schedule the next placement wake.
 		self.geometry_rest.begin_frame();
@@ -7226,6 +7317,41 @@ impl eframe::App for Desktop {
 		}) {
 			self.uploads.cancel_transfer();
 		}
+		if self.relationship_generation != self.state.generation {
+			self.relationship_generation = self.state.generation;
+			self.relationship_notified.clear();
+			self.translate_bridge.clear();
+			self.translate_originals.clear();
+			self.voice_recorder.cancel();
+		}
+		if let Some(notice) = self.store_recovery_notice.take() {
+			self.messaging
+				.toasts
+				.push(ui::design::Level::Warning, notice);
+		}
+		if let Some(recorded) = self.voice_recorder.poll_auto_finish() {
+			match discord_api::upload::Source::voice_message(
+				recorded.ogg_bytes,
+				recorded.duration,
+				recorded.waveform,
+			) {
+				Ok(source) => {
+					if let Err(error) = self.uploads.select_voice(
+						self.state.generation,
+						recorded.channel,
+						source,
+						&self.runtime,
+						&ctx,
+					) {
+						self.messaging.toasts.push(ui::design::Level::Error, error);
+					}
+				}
+				Err(error) => {
+					self.messaging.toasts.push(ui::design::Level::Error, error);
+				}
+			}
+		}
+		self.messaging.voice_recording = self.voice_recorder.status();
 		if let Some(command) = self.uploads.image_send(&mut self.state, can_attach)
 			&& !self.state.demo
 		{
@@ -7423,6 +7549,7 @@ impl eframe::App for Desktop {
 			self.state.demo || self.fixture_only,
 			&ctx,
 			&mut self.messaging.spotify,
+			&self.runtime,
 		);
 		self.lyrics_bridge.sync(
 			spotify_enabled,
@@ -7764,6 +7891,96 @@ impl eframe::App for Desktop {
 						ui::design::Level::Error,
 						"Wait for the current paste to finish",
 					);
+				}
+			}
+			if std::mem::take(&mut self.messaging.voice_record_cancel) {
+				self.voice_recorder.cancel();
+				self.messaging.voice_recording = None;
+			}
+			if std::mem::take(&mut self.messaging.voice_record_requested) && !self.state.demo {
+				if self.voice_recorder.status().is_some() {
+					if let Some(recorded) = self.voice_recorder.finish() {
+						match discord_api::upload::Source::voice_message(
+							recorded.ogg_bytes,
+							recorded.duration,
+							recorded.waveform,
+						) {
+							Ok(source) => {
+								if let Err(error) = self.uploads.select_voice(
+									self.state.generation,
+									recorded.channel,
+									source,
+									&self.runtime,
+									&ctx,
+								) {
+									self.messaging.toasts.push(ui::design::Level::Error, error);
+								}
+							}
+							Err(error) => {
+								self.messaging.toasts.push(ui::design::Level::Error, error);
+							}
+						}
+					}
+					self.messaging.voice_recording = None;
+				} else if let Some(channel) = self.state.selected
+					&& self.state.can_attach(channel)
+				{
+					if let Err(error) = self.voice_recorder.start(channel, ctx.clone()) {
+						self.messaging.toasts.push(ui::design::Level::Error, error);
+					} else {
+						self.messaging.voice_recording = self.voice_recorder.status();
+					}
+				}
+			}
+			if !self.messaging.built_in_on(ui::BUILT_IN_TRANSLATE) {
+				self.translate_bridge.cancel();
+			}
+			if std::mem::take(&mut self.messaging.translate.clear_requested) {
+				self.translate_bridge.clear();
+				self.translate_originals.clear();
+				self.messaging.translate.clear();
+			}
+			if let Some((msg_id, ch_id, text)) = self.messaging.translate_request.take()
+				&& !self.state.demo
+				&& self.messaging.built_in_on(ui::BUILT_IN_TRANSLATE)
+			{
+				if self.translate_originals.len() >= 64 {
+					self.translate_originals.pop_first();
+				}
+				self.translate_originals.insert(msg_id, text.clone());
+				self.messaging.translate.pending = Some(msg_id);
+				let target = self.messaging.translate.target_language.clone();
+				self.translate_bridge
+					.request(msg_id, ch_id, text, target, &self.runtime, &ctx);
+			}
+			while let Some(res) = self.translate_bridge.poll() {
+				if self.messaging.translate.pending == Some(res.message_id) {
+					self.messaging.translate.pending = None;
+				}
+				let original = self
+					.translate_originals
+					.remove(&res.message_id)
+					.or_else(|| {
+						self.state
+							.timeline
+							.get(res.message_id)
+							.map(|m| m.content.clone())
+					})
+					.unwrap_or_default();
+				match res.translated {
+					Ok(translated) => {
+						self.messaging.translate.insert(
+							res.message_id,
+							res.channel_id,
+							original,
+							translated,
+							res.target_lang,
+							res.detected_lang,
+						);
+					}
+					Err(error) => {
+						self.messaging.toasts.push(ui::design::Level::Error, error);
+					}
 				}
 			}
 			if std::mem::take(&mut self.messaging.attach_requested)

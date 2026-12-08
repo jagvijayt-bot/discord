@@ -220,12 +220,42 @@ fn status_bubble(
 
 /// Prefix a status row with the shared voice badge, reserving room for its existing text.
 pub(crate) fn voice_badge(ui: &mut egui::Ui, in_voice: bool, has_status: bool) {
-	if !in_voice {
-		return;
+	voice_badge_inner(ui, in_voice, has_status, None);
+}
+
+/// [`voice_badge`] with a clickable speaker icon that names its destination in `tooltip`.
+/// Returns whether the icon was clicked.
+pub(crate) fn voice_badge_clickable(
+	ui: &mut egui::Ui,
+	in_voice: bool,
+	has_status: bool,
+	tooltip: &str,
+) -> bool {
+	voice_badge_inner(ui, in_voice, has_status, Some(tooltip))
+}
+
+fn voice_badge_inner(
+	ui: &mut egui::Ui,
+	in_voice: bool,
+	has_status: bool,
+	tooltip: Option<&str>,
+) -> bool {
+	// User Voice Show owns every voice indicator: profile card, member list and DM row.
+	if !in_voice || !crate::built_in_plugins::on(ui.ctx(), crate::built_in_plugins::USER_VOICE_SHOW)
+	{
+		return false;
 	}
 	let colors = design::palette(ui);
 	let label = crate::i18n::translate("member-in-voice");
-	icons::inline(ui, Icon::Speaker, 12.0, colors.positive);
+	let (icon, response) = ui.allocate_exact_size(
+		egui::Vec2::splat(12.0),
+		if tooltip.is_some() {
+			egui::Sense::click()
+		} else {
+			egui::Sense::hover()
+		},
+	);
+	icons::paint(ui.painter(), Icon::Speaker, icon, colors.positive);
 	let width = ui.available_width() * if has_status { 0.5 } else { 1.0 };
 	ui.scope(|ui| {
 		ui.set_max_width(width);
@@ -239,6 +269,11 @@ pub(crate) fn voice_badge(ui: &mut egui::Ui, in_voice: bool, has_status: bool) {
 	if has_status {
 		ui.label(RichText::new("·").size(12.0).color(colors.muted));
 	}
+	let Some(tooltip) = tooltip else {
+		return false;
+	};
+	response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
+	response.on_hover_text(tooltip).clicked()
 }
 
 pub(crate) fn server_tag_width(ui: &egui::Ui, tag: Option<&model::ClanTag>) -> f32 {
@@ -538,6 +573,10 @@ fn voice_card(
 	avatars: &mut Avatars,
 	(theme, fill): (&Theme, Color32),
 ) -> Option<Action> {
+	// User Voice Show owns the In voice card, so switching it off leaves profiles quiet.
+	if !crate::built_in_plugins::on(ui.ctx(), crate::built_in_plugins::USER_VOICE_SHOW) {
+		return None;
+	}
 	let mut action = None;
 	egui::Frame::new()
 		.fill(fill)
@@ -5164,10 +5203,9 @@ fn card_view(
 				if pop.opacity < 1.0 {
 					ui.multiply_opacity(pop.opacity);
 				}
-				let inner = card(ui, avatars);
+				card(ui, avatars);
 				ui.set_opacity(previous_opacity);
 				crate::ui_fx::paint_pop(ui, mark, ui.min_rect().center(), pop);
-				inner
 			})
 			.response
 			.rect

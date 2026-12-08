@@ -2938,6 +2938,7 @@ mod tests {
 				Id(26),
 				*request,
 				Ok(Channel {
+					topic: String::new(),
 					user_limit: None,
 					bitrate: None,
 					slowmode: 0,
@@ -3048,6 +3049,7 @@ mod tests {
 				request,
 				Ok(model::forum::Page {
 					threads: vec![Channel {
+						topic: String::new(),
 						user_limit: None,
 						bitrate: None,
 						slowmode: 0,

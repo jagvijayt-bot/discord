@@ -2871,6 +2871,7 @@ mod tests {
 		client_core::Envelope {
 			generation: 1,
 			event: client_core::Event::ChannelCreated(model::Channel {
+				topic: String::new(),
 				user_limit: None,
 				bitrate: None,
 				slowmode: 0,
@@ -3182,6 +3183,7 @@ mod tests {
 				.into_iter()
 				.enumerate()
 				.map(|(index, kind)| Channel {
+					topic: String::new(),
 					user_limit: None,
 					bitrate: None,
 					slowmode: 0,

@@ -105,8 +105,16 @@ pub struct Source {
 	filename: String,
 	/// An explicit draft override. Legacy filenames retain their default behavior.
 	spoiler: Option<bool>,
+	/// A recorded voice clip's duration and waveform, sent with the attachment.
+	voice: Option<VoiceMessage>,
 	size: u64,
 	modified: SystemTime,
+}
+/// Unofficial: the waveform Discord's composer draws for a voice clip, and its length.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct VoiceMessage {
+	pub duration_ms: u32,
+	pub waveform: Vec<u8>,
 }
 impl Source {
 	pub async fn inspect(path: PathBuf) -> Result<Self, &'static str> {
@@ -138,6 +146,7 @@ impl Source {
 		Ok(Self {
 			bytes: None,
 			spoiler: None,
+			voice: None,
 			filename: filename.into(),
 			path,
 			size: metadata.len(),
@@ -154,6 +163,7 @@ impl Source {
 		Ok(Self {
 			path: PathBuf::new(),
 			spoiler: None,
+			voice: None,
 			filename: "pasted-image.png".into(),
 			size: bytes.len() as u64,
 			modified: SystemTime::UNIX_EPOCH,
@@ -168,6 +178,7 @@ impl Source {
 		Ok(Self {
 			path: PathBuf::new(),
 			spoiler: None,
+			voice: None,
 			filename: "message.txt".into(),
 			size: text.len() as u64,
 			modified: SystemTime::UNIX_EPOCH,
@@ -191,7 +202,37 @@ impl Source {
 		Ok(Self {
 			path: PathBuf::new(),
 			spoiler: None,
+			voice: None,
 			filename,
+			size: bytes.len() as u64,
+			modified: SystemTime::UNIX_EPOCH,
+			bytes: Some(bytes.into()),
+		})
+	}
+	/// A recorded voice clip stays in bounded session memory as its Ogg Opus bytes, with the
+	/// waveform Discord's player draws. Duration and waveform are only claimed here.
+	pub fn voice_message(
+		bytes: Vec<u8>,
+		duration: Duration,
+		waveform: Vec<u8>,
+	) -> Result<Self, &'static str> {
+		if bytes.is_empty() || bytes.len() > 8 * 1024 * 1024 || !bytes.starts_with(b"OggS") {
+			return Err("Choose a nonempty Ogg Opus voice clip up to 8 MiB");
+		}
+		if waveform.is_empty() || waveform.len() > 256 {
+			return Err("Voice message waveform must be 1 to 256 samples");
+		}
+		if duration.is_zero() || duration.as_millis() > 600_000 {
+			return Err("Voice message must last up to 10 minutes");
+		}
+		Ok(Self {
+			path: PathBuf::new(),
+			spoiler: None,
+			voice: Some(VoiceMessage {
+				duration_ms: duration.as_millis() as u32,
+				waveform,
+			}),
+			filename: "voice-message.ogg".into(),
 			size: bytes.len() as u64,
 			modified: SystemTime::UNIX_EPOCH,
 			bytes: Some(bytes.into()),
@@ -333,6 +374,8 @@ enum Destination {
 	Send {
 		nonce: String,
 		reply: Option<client_core::Reply>,
+		/// Flags the attachment batch itself requires, such as a voice-message clip.
+		extra_flags: u32,
 	},
 	Post {
 		guild: model::Id,
@@ -417,6 +460,12 @@ impl DiscordApi {
 		mut cancel: watch::Receiver<bool>,
 		challenged: Option<Challenged<'_>>,
 	) -> Event {
+		// A batch carrying a voice clip says so, wherever the clip sits in the batch.
+		let extra_flags = if sources.iter().any(|source| source.voice.is_some()) {
+			crate::message_options::IS_VOICE_MESSAGE
+		} else {
+			0
+		};
 		let (channel, content, target) = match command {
 			Command::Interaction(request) => {
 				if !request.valid()
@@ -445,7 +494,15 @@ impl DiscordApi {
 				nonce,
 				reply,
 				sticker: None,
-			} => (channel, content, Destination::Send { nonce, reply }),
+			} => (
+				channel,
+				content,
+				Destination::Send {
+					nonce,
+					reply,
+					extra_flags,
+				},
+			),
 			// A forum post is one request: its files are staged before the thread exists.
 			Command::CreatePost {
 				parent,
@@ -489,7 +546,14 @@ impl DiscordApi {
 		// Only a message has a pending row the user can verify; a modal or forum post that
 		// Discord challenges still fails with the existing "use the official client" reason.
 		let verifier = match (&target, challenged) {
-			(Destination::Send { nonce, reply }, Some(challenged)) => Some(Verifier {
+			(
+				Destination::Send {
+					nonce,
+					reply,
+					extra_flags: _,
+				},
+				Some(challenged),
+			) => Some(Verifier {
 				api: self,
 				channel,
 				nonce,
@@ -537,12 +601,20 @@ impl DiscordApi {
 			return target.failed(channel, failure);
 		};
 		progress.send_replace(Status::Sending);
-		if let (Destination::Send { nonce, reply }, Some(verifier)) = (&target, verifier) {
+		if let (
+			Destination::Send {
+				nonce,
+				reply,
+				extra_flags,
+			},
+			Some(verifier),
+		) = (&target, verifier)
+		{
 			let mut challenge = None;
 			let mut result = tokio::select! {
 				biased;
 				_ = cancelled(&mut cancel) => Err(Failure::Ambiguous),
-				result = self.send_message_with_captcha(channel, &content, nonce, (*reply, Some(attachment.clone()), None), None, Some(&mut challenge)) => result,
+				result = self.send_message_with_captcha(channel, &content, nonce, (*reply, Some(attachment.clone()), None), None, Some(&mut challenge), *extra_flags) => result,
 			};
 			if let Some(challenge) = challenge {
 				// Discord refused the challenged POST, so no message exists while the user
@@ -559,7 +631,7 @@ impl DiscordApi {
 						tokio::select! {
 							biased;
 							_ = cancelled(&mut cancel) => Err(Failure::Ambiguous),
-							result = self.send_message_with_captcha(channel, &content, nonce, (*reply, Some(attachment), None), Some(&retry), None) => result,
+							result = self.send_message_with_captcha(channel, &content, nonce, (*reply, Some(attachment), None), Some(&retry), None, *extra_flags) => result,
 						}
 					}
 					Err(failure) => Err(failure),
@@ -584,11 +656,15 @@ impl DiscordApi {
 					result,
 				})
 			}
-			Destination::Send { nonce, reply } => {
+			Destination::Send {
+				nonce,
+				reply,
+				extra_flags,
+			} => {
 				let result = tokio::select! {
 					biased;
 					_ = cancelled(&mut cancel) => Err(Failure::Ambiguous),
-					result = self.send_message(channel, &content, &nonce, reply, Some(attachment), None) => result,
+					result = self.send_message(channel, &content, &nonce, reply, Some(attachment), None, extra_flags) => result,
 				};
 				progress.send_replace(status(&result));
 				Event::SendResult { nonce, result }
@@ -813,6 +889,11 @@ impl DiscordApi {
 		if source.spoiler == Some(true) {
 			attachment["is_spoiler"] = serde_json::Value::Bool(true);
 		}
+		if let Some(voice) = &source.voice {
+			// Unofficial: the web client states the clip's length and its base64 waveform.
+			attachment["duration_secs"] = serde_json::json!(f64::from(voice.duration_ms) / 1000.0);
+			attachment["waveform"] = serde_json::json!(encode_base64(&voice.waveform));
+		}
 		Ok(attachment)
 	}
 
@@ -870,6 +951,30 @@ fn mime_type(filename: &str) -> Option<&'static str> {
 		"csv" => "text/csv",
 		_ => return None,
 	})
+}
+
+/// RFC 4648 standard base64 with `=` padding, for the waveform field of a voice clip.
+fn encode_base64(input: &[u8]) -> String {
+	const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+	let mut out = String::with_capacity(input.len().div_ceil(3) * 4);
+	for chunk in input.chunks(3) {
+		let packed = (u32::from(chunk[0]) << 16)
+			| (u32::from(*chunk.get(1).unwrap_or(&0)) << 8)
+			| u32::from(*chunk.get(2).unwrap_or(&0));
+		out.push(ALPHABET[((packed >> 18) & 63) as usize] as char);
+		out.push(ALPHABET[((packed >> 12) & 63) as usize] as char);
+		out.push(if chunk.len() > 1 {
+			ALPHABET[((packed >> 6) & 63) as usize] as char
+		} else {
+			'='
+		});
+		out.push(if chunk.len() > 2 {
+			ALPHABET[(packed & 63) as usize] as char
+		} else {
+			'='
+		});
+	}
+	out
 }
 
 async fn cancelled(cancel: &mut watch::Receiver<bool>) {
@@ -1191,7 +1296,7 @@ mod tests {
 					assert!(tokio::time::timeout(Duration::from_millis(50), storage.accept()).await.is_err());
 				});
 				let mut state = client_core::State {
-					channels: vec![model::Channel {
+					channels: vec![model::Channel { topic: String::new(),
 						id: model::Id(1),
 						guild: None,
 						parent_id: None,
@@ -1428,5 +1533,89 @@ mod tests {
 	            }
 	        }).await.unwrap();
 		}
+	}
+
+	#[tokio::test]
+	async fn voice_message_uploads_carry_flag_duration_and_waveform() {
+		tokio::time::timeout(Duration::from_secs(10), async {
+			let clip = b"OggS synthetic opus".to_vec();
+			// Only an Ogg Opus clip with a bounded waveform and a real duration is a voice clip.
+			assert!(
+				Source::voice_message(vec![], Duration::from_millis(1000), vec![1]).is_err()
+			);
+			assert!(
+				Source::voice_message(
+					b"RIFF synthetic".to_vec(),
+					Duration::from_millis(1000),
+					vec![1],
+				)
+				.is_err()
+			);
+			for waveform in [vec![], vec![1; 257]] {
+				assert!(
+					Source::voice_message(clip.clone(), Duration::from_millis(1000), waveform)
+						.is_err()
+				);
+			}
+			assert!(Source::voice_message(clip.clone(), Duration::ZERO, vec![1]).is_err());
+			assert!(
+				Source::voice_message(clip.clone(), Duration::from_millis(600_001), vec![1])
+					.is_err()
+			);
+			assert!(
+				Source::voice_message(vec![0; 8 * 1024 * 1024 + 1], Duration::from_millis(1), vec![1])
+					.is_err()
+			);
+			let source = Source::voice_message(
+				clip.clone(),
+				Duration::from_millis(1500),
+				vec![0, 255, 64],
+			)
+			.unwrap();
+			assert_eq!(source.filename(), "voice-message.ogg");
+			assert_eq!(source.size(), clip.len() as u64);
+			assert!(
+				Source::voice_message(clip.clone(), Duration::from_millis(600_000), vec![0; 256])
+					.is_ok()
+			);
+			assert_eq!(encode_base64(b""), "");
+			assert_eq!(encode_base64(b"f"), "Zg==");
+			assert_eq!(encode_base64(b"fo"), "Zm8=");
+			assert_eq!(encode_base64(b"foo"), "Zm9v");
+			assert_eq!(encode_base64(b"foobar"), "Zm9vYmFy");
+
+			let api_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+			let storage = TcpListener::bind("127.0.0.1:0").await.unwrap();
+			let mut api = api();
+			api.base = format!("http://{}", api_listener.local_addr().unwrap());
+			api.upload_origin = Some(storage.local_addr().unwrap());
+			let target = format!("http://{}/signed", storage.local_addr().unwrap());
+			let server = tokio::spawn(async move {
+				let (mut socket, _) = api_listener.accept().await.unwrap();
+				let (head, _) = request(&mut socket).await;
+				assert!(head.starts_with("POST /channels/1/attachments HTTP/1.1"));
+				respond(&mut socket, "200 OK", &serde_json::json!({"attachments":[{"upload_url":target,"upload_filename":"synthetic/voice.ogg"}]}).to_string()).await;
+				let (mut socket, _) = storage.accept().await.unwrap();
+				let (_, put) = request(&mut socket).await;
+				assert_eq!(put, clip);
+				respond(&mut socket, "200 OK", "").await;
+				let (mut socket, _) = api_listener.accept().await.unwrap();
+				let (head, bytes) = request(&mut socket).await;
+				assert!(head.starts_with("POST /channels/1/messages HTTP/1.1"));
+				let body: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+				assert_eq!(body["flags"], 8192);
+				assert_eq!(body["attachments"][0]["filename"], "voice-message.ogg");
+				assert_eq!(body["attachments"][0]["duration_secs"], serde_json::json!(1.5));
+				assert_eq!(body["attachments"][0]["waveform"], "AP9A");
+				respond(&mut socket, "200 OK", r#"{"id":"3","channel_id":"1","author":{"id":"4","username":"Synthetic"},"nonce":"synthetic-upload"}"#).await;
+			});
+			let (progress, status) = watch::channel(Status::Preparing);
+			let (_cancel, cancelled) = watch::channel(false);
+			assert!(matches!(api.upload_message(command(), source, progress, cancelled).await, Event::SendResult { result: Ok(message), .. } if message.id == model::Id(3)));
+			assert_eq!(*status.borrow(), Status::Finished);
+			server.await.unwrap();
+		})
+		.await
+		.unwrap();
 	}
 }

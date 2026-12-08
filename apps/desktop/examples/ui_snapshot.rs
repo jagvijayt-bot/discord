@@ -3,12 +3,15 @@
 use eframe::{egui, egui_wgpu, wgpu};
 
 const SIZE: egui::Vec2 = egui::vec2(1280.0, 800.0);
+const COMPACT: egui::Vec2 = egui::vec2(900.0, 600.0);
 const PPP: f32 = 1.5;
 
 struct Gpu {
 	device: wgpu::Device,
 	queue: wgpu::Queue,
 	renderer: egui_wgpu::Renderer,
+	/// Logical size of the frame being captured; a run can switch to the compact layout.
+	size: egui::Vec2,
 }
 
 fn block<F: std::future::Future>(future: F) -> F::Output {
@@ -34,6 +37,7 @@ impl Gpu {
 			device,
 			queue,
 			renderer,
+			size: SIZE,
 		}
 	}
 
@@ -52,7 +56,8 @@ impl Gpu {
 			}
 		}
 		let jobs = ctx.tessellate(output.shapes, output.pixels_per_point);
-		let (width, height) = ((SIZE.x * PPP) as u32, (SIZE.y * PPP) as u32);
+		let size = self.size;
+		let (width, height) = ((size.x * PPP) as u32, (size.y * PPP) as u32);
 		let screen = egui_wgpu::ScreenDescriptor {
 			size_in_pixels: [width, height],
 			pixels_per_point: PPP,
@@ -158,6 +163,7 @@ struct Run {
 	ctx: egui::Context,
 	state: client_core::State,
 	view: ui::MessagingUi,
+	size: egui::Vec2,
 	time: f64,
 	step: f32,
 	last: Vec<egui::epaint::ClippedShape>,
@@ -168,7 +174,7 @@ impl Run {
 	fn frame(&mut self, events: Vec<egui::Event>) -> egui::FullOutput {
 		self.time += f64::from(self.step);
 		let mut raw = egui::RawInput {
-			screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, SIZE)),
+			screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, self.size)),
 			time: Some(self.time),
 			predicted_dt: self.step,
 			focused: true,
@@ -241,6 +247,7 @@ fn main() {
 		ctx: ctx.clone(),
 		state: test_support::demo_state(),
 		view,
+		size: SIZE,
 		time: 0.0,
 		step: 0.25,
 		last: Vec::new(),
@@ -399,4 +406,69 @@ fn main() {
 			&format!("{out}/m6-appearance.png"),
 		);
 	}
+
+	// Remaining settings pages at the wide size, then the same app at 900x600 where the
+	// sidebar, member list and settings shell all have less room.
+	run.step = 0.25;
+	for (label, file) in [
+		("Voice & Video", "9-settings-voice"),
+		("Updates", "10-settings-updates"),
+		("Chat", "11-settings-chat"),
+		("Notifications", "12-settings-notifications"),
+	] {
+		if run.click(label, egui::PointerButton::Primary) {
+			let output = run.settle();
+			gpu.save(
+				&ctx,
+				output,
+				&mut run.textures,
+				&format!("{out}/{file}.png"),
+			);
+		}
+	}
+	run.escape();
+
+	// A member's profile popout from the conversation's member list.
+	if run.click("Avery", egui::PointerButton::Primary) {
+		let output = run.settle();
+		gpu.save(
+			&ctx,
+			output,
+			&mut run.textures,
+			&format!("{out}/13-profile.png"),
+		);
+		run.escape();
+	}
+
+	// The search pane over the conversation.
+	if run.click("Search this conversation", egui::PointerButton::Primary) {
+		let _ = run.frame(vec![egui::Event::Text("plan".into())]);
+		let output = run.settle();
+		gpu.save(
+			&ctx,
+			output,
+			&mut run.textures,
+			&format!("{out}/14-search.png"),
+		);
+		run.escape();
+	}
+
+	run.size = COMPACT;
+	gpu.size = COMPACT;
+	let output = run.settle();
+	gpu.save(
+		&ctx,
+		output,
+		&mut run.textures,
+		&format!("{out}/15-compact-main.png"),
+	);
+	run.view.open_settings();
+	let output = run.settle();
+	gpu.save(
+		&ctx,
+		output,
+		&mut run.textures,
+		&format!("{out}/16-compact-settings.png"),
+	);
+	run.escape();
 }

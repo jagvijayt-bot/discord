@@ -199,6 +199,9 @@ pub struct TimelineView {
 	/// The translation link whose message text was cut to fit. It applies only while it is
 	/// still the pending `browser_opening`, so any other link that replaces it drops the notice.
 	pub(super) truncated_translation: Option<String>,
+	/// Inline Translate target while the Translate plugin is on: the message, its channel and
+	/// the text to translate. It stays on this frame only; the app takes it and clears it.
+	pub(crate) translate_request: Option<(Id, Id, String)>,
 	/// Row whose menu Shift+F10 opened; it stays anchored to the row until it closes, even
 	/// after Shift is released and the More button returns.
 	keyboard_menu_row: Option<Id>,
@@ -2061,12 +2064,34 @@ pub fn debug_copy_feedback_check() {
 
 enum DeletedLocalAction {
 	ToggleHighlight,
+	CopyText,
+	CopyAllRevisions,
 	Remove,
 }
 
-fn deleted_message_actions(popup: egui::Popup<'_>, action: &mut Option<DeletedLocalAction>) {
+fn deleted_message_actions(
+	popup: egui::Popup<'_>,
+	action: &mut Option<DeletedLocalAction>,
+	(has_text, has_revisions): (bool, bool),
+) {
 	popup.show(|ui| {
 		ui.set_min_width(160.0);
+		if has_text
+			&& ui
+				.button(crate::i18n::translate("message-logger-copy-text"))
+				.clicked()
+		{
+			*action = Some(DeletedLocalAction::CopyText);
+			ui.close();
+		}
+		if has_revisions
+			&& ui
+				.button(crate::i18n::translate("message-logger-copy-revisions"))
+				.clicked()
+		{
+			*action = Some(DeletedLocalAction::CopyAllRevisions);
+			ui.close();
+		}
 		if ui
 			.button(crate::i18n::translate(
 				"timeline-deleted-message-actions-toggle-deleted-highlight",
@@ -2131,6 +2156,11 @@ fn message_actions(
 		&mut Option<(Id, Id)>,
 		Option<(&mut crate::avatars::Avatars, bool)>,
 	),
+	translation: (
+		&mut Option<(Id, Id, String)>,
+		&mut Option<String>,
+		&mut Option<String>,
+	),
 ) {
 	let (mark_read, mark_unread, reply) = selection;
 	let (editing, edit_started) = editing;
@@ -2138,6 +2168,7 @@ fn message_actions(
 	let (can_pin, pinned, pin_request) = pin;
 	let (can_thread, thread_request) = thread;
 	let (apps, app_request, mut app_icons) = apps;
+	let (translate_request, browser_opening, truncated_translation) = translation;
 	popup.show(|ui| {
 		ui.set_min_width(160.0);
 		let target = crate::extensions_ui::MessageTarget {
@@ -2190,6 +2221,27 @@ fn message_actions(
 			extension_actions,
 			extensions::Placement::AfterCopy,
 		));
+		if translatable(message) {
+			// With the Translate plugin on, the menu item translates inline and opens nothing;
+			// with it off, it keeps the reviewed external-link flow.
+			let inline = crate::built_in_plugins::on(ui.ctx(), crate::built_in_plugins::TRANSLATE)
+				&& !message.content.trim().is_empty();
+			let label = if inline {
+				"translate-message"
+			} else {
+				"timeline-message-actions-translate"
+			};
+			if ui.button(crate::i18n::translate(label)).clicked() {
+				if inline {
+					*translate_request =
+						Some((message.id, message.channel, message.content.clone()));
+				} else if let Some((url, truncated)) = translation_url(message) {
+					*truncated_translation = truncated.then(|| url.clone());
+					*browser_opening = Some(url);
+				}
+				ui.close();
+			}
+		}
 		if let Some(link) = link
 			&& ui
 				.button(crate::i18n::translate(
@@ -2717,6 +2769,20 @@ fn show_system(
 const MARK_READ_QUEUE: usize = 4;
 
 impl TimelineView {
+	/// Translate hands the message to the Translate plugin while it is on; otherwise it keeps
+	/// the reviewed external-link flow, where no message text leaves Serein silently.
+	fn translate_or_browse(&mut self, ctx: &egui::Context, message: &Message) {
+		if crate::built_in_plugins::on(ctx, crate::built_in_plugins::TRANSLATE)
+			&& !message.content.trim().is_empty()
+		{
+			self.translate_request = Some((message.id, message.channel, message.content.clone()));
+			return;
+		}
+		if let Some((url, truncated)) = translation_url(message) {
+			self.truncated_translation = truncated.then(|| url.clone());
+			self.browser_opening = Some(url);
+		}
+	}
 	pub(super) fn show_fullscreen_video(&mut self, ctx: &egui::Context, state: &State) -> bool {
 		if self.video.is_fullscreen() {
 			// Runs before the timeline lays out, so the tweak is read directly.
@@ -4792,7 +4858,9 @@ impl TimelineView {
 													)
 													.wrap(),
 												)
-												.on_hover_text("Earlier version (MessageLogger)");
+												.on_hover_text(crate::i18n::translate(
+													"message-logger-earlier-version",
+												));
 											}
 											if formatted.limited
 												&& !alternative
@@ -5514,12 +5582,27 @@ impl TimelineView {
 								popup = popup.at_pointer_fixed();
 							}
 							let mut action = None;
-							deleted_message_actions(popup, &mut action);
+							let has_text = !crate::i18n::message_text(message).trim().is_empty();
+							let has_revisions = !state.timeline.revisions(message.id).is_empty();
+							deleted_message_actions(popup, &mut action, (has_text, has_revisions));
 							match action {
 								Some(DeletedLocalAction::ToggleHighlight) => {
 									if !self.suppressed_deleted_highlight.remove(&id) {
 										self.suppressed_deleted_highlight.insert(id);
 									}
+								}
+								Some(DeletedLocalAction::CopyText) => {
+									ui.ctx()
+										.copy_text(crate::i18n::message_text(message).into_owned());
+								}
+								Some(DeletedLocalAction::CopyAllRevisions) => {
+									let revisions = state.timeline.revisions(message.id);
+									let text = if revisions.is_empty() {
+										crate::i18n::message_text(message).into_owned()
+									} else {
+										revisions.join("\n---\n")
+									};
+									ui.ctx().copy_text(text);
 								}
 								Some(DeletedLocalAction::Remove) => {
 									self.remove_preserved = Some(id);
@@ -5654,10 +5737,8 @@ impl TimelineView {
 										"timeline-message-actions-translate",
 									)
 									.clicked()
-									&& let Some((url, truncated)) = translation_url(message)
 								{
-									self.truncated_translation = truncated.then(|| url.clone());
-									self.browser_opening = Some(url);
+									self.translate_or_browse(ui.ctx(), message);
 								}
 							}
 							if react && !shift {
@@ -5721,10 +5802,8 @@ impl TimelineView {
 									"timeline-message-actions-translate",
 								)
 								.clicked()
-								&& let Some((url, truncated)) = translation_url(message)
 							{
-								self.truncated_translation = truncated.then(|| url.clone());
-								self.browser_opening = Some(url);
+								self.translate_or_browse(ui.ctx(), message);
 							}
 							if let Some((anchor, trigger)) = crate::reactions::add_button(
 								&mut toolbar,
@@ -5903,6 +5982,11 @@ impl TimelineView {
 									&state.application_commands_of(message.channel, 3),
 									&mut self.message_app_request,
 									Some((&mut *avatars, state.demo)),
+								),
+								(
+									&mut self.translate_request,
+									&mut self.browser_opening,
+									&mut self.truncated_translation,
 								),
 							);
 							self.toolbar = Some((id, toolbar_rect));
@@ -7205,6 +7289,7 @@ mod tests {
 			older_exhausted: false,
 			selected: Some(Id(20)),
 			channels: vec![model::Channel {
+				topic: String::new(),
 				user_limit: None,
 				bitrate: None,
 				slowmode: 0,
@@ -7477,6 +7562,7 @@ mod tests {
 			state.history_after = None;
 			state.older_exhausted = true;
 			state.channels = vec![model::Channel {
+				topic: String::new(),
 				user_limit: None,
 				bitrate: None,
 				slowmode: 0,
@@ -7859,6 +7945,7 @@ mod tests {
 							(false, &mut None),
 							None,
 							(&[], &mut None, None),
+							(&mut None, &mut None, &mut None),
 						)
 					},
 				);
@@ -8598,8 +8685,9 @@ mod tests {
 			event: client_core::Event::ThreadPreview {
 				thread,
 				request,
-				result: Ok(client_core::thread_previews::Loaded {
+				result: Ok(Box::new(client_core::thread_previews::Loaded {
 					channel: Some(model::Channel {
+						topic: String::new(),
 						user_limit: None,
 						bitrate: None,
 						slowmode: 0,
@@ -8617,7 +8705,7 @@ mod tests {
 						icon: None,
 					}),
 					last: Some(reply),
-				}),
+				})),
 			},
 		});
 		view.thread_preview_request = None;
@@ -9427,6 +9515,7 @@ mod tests {
 				selected: Some(Id(20)),
 				search_target: Some(Id(19)),
 				channels: vec![model::Channel {
+					topic: String::new(),
 					user_limit: None,
 					bitrate: None,
 					slowmode: 0,
@@ -9563,6 +9652,7 @@ mod tests {
 		let channels = [(10, 1), (11, 1), (20, 2)]
 			.into_iter()
 			.map(|(id, guild)| model::Channel {
+				topic: String::new(),
 				user_limit: None,
 				bitrate: None,
 				slowmode: 0,
@@ -9845,6 +9935,7 @@ mod tests {
 				older_exhausted,
 				selected: Some(Id(20)),
 				channels: vec![model::Channel {
+					topic: String::new(),
 					user_limit: None,
 					bitrate: None,
 					slowmode: 0,
@@ -9948,6 +10039,7 @@ mod tests {
 			older_exhausted: true,
 			selected: Some(Id(20)),
 			channels: vec![model::Channel {
+				topic: String::new(),
 				user_limit: None,
 				bitrate: None,
 				slowmode: 0,
@@ -10058,6 +10150,7 @@ mod tests {
 			older_exhausted: true,
 			selected: Some(Id(20)),
 			channels: vec![model::Channel {
+				topic: String::new(),
 				user_limit: None,
 				bitrate: None,
 				slowmode: 0,
@@ -10301,6 +10394,7 @@ mod tests {
 			freshness: model::Freshness::Fresh,
 			selected: Some(Id(20)),
 			channels: vec![model::Channel {
+				topic: String::new(),
 				user_limit: None,
 				bitrate: None,
 				slowmode: 0,
@@ -11608,6 +11702,7 @@ mod tests {
 			..Default::default()
 		};
 		state.channels.push(model::Channel {
+			topic: String::new(),
 			user_limit: None,
 			bitrate: None,
 			slowmode: 0,
@@ -11703,6 +11798,7 @@ mod tests {
 		state.apply(client_core::Envelope {
 			generation: state.generation,
 			event: client_core::Event::ChannelChanged(model::ChannelPatch {
+				topic: model::Patch::Absent,
 				user_limit: model::Patch::Absent,
 				bitrate: model::Patch::Absent,
 				slowmode: model::Patch::Absent,
@@ -12325,6 +12421,7 @@ mod tests {
 			older_exhausted: true,
 			freshness: model::Freshness::Fresh,
 			channels: vec![model::Channel {
+				topic: String::new(),
 				user_limit: None,
 				bitrate: None,
 				slowmode: 0,

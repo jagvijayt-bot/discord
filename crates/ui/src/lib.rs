@@ -54,10 +54,17 @@ mod performance;
 mod server_info;
 pub mod spotify_island;
 pub mod spotify_lyrics;
+pub mod translate;
 pub use built_in_plugins::ANIMATIONS as BUILT_IN_ANIMATIONS;
 pub use built_in_plugins::MESSAGE_LOGGER as BUILT_IN_MESSAGE_LOGGER;
 pub use built_in_plugins::PERFORMANCE_OVERLAY as BUILT_IN_PERFORMANCE_OVERLAY;
+pub use built_in_plugins::READ_ALL_NOTIFICATIONS_BUTTON as BUILT_IN_READ_ALL_NOTIFICATIONS_BUTTON;
+pub use built_in_plugins::RELATIONSHIP_NOTIFIER as BUILT_IN_RELATIONSHIP_NOTIFIER;
 pub use built_in_plugins::SPOTIFY_ISLAND as BUILT_IN_SPOTIFY_ISLAND;
+pub use built_in_plugins::TRANSLATE as BUILT_IN_TRANSLATE;
+pub use built_in_plugins::USER_VOICE_SHOW as BUILT_IN_USER_VOICE_SHOW;
+pub use built_in_plugins::VOICE_CHAT_DOUBLE_CLICK as BUILT_IN_VOICE_CHAT_DOUBLE_CLICK;
+pub use built_in_plugins::default_ids as built_in_plugin_default_ids;
 pub use spotify_island::{SpotifyCommand, SpotifyState, SpotifyTrack};
 mod interface_tweaks;
 mod interface_ui;
@@ -782,6 +789,18 @@ pub struct MessagingUi {
 	pub blur: u8,
 	/// Liquid Glass toggle; the host mirrors it into design before painting.
 	pub liquid_glass: bool,
+	/// Opt-in session-only inline message translation state.
+	pub translate: translate::TranslateState,
+	/// One pending inline translation request: `(message_id, channel_id, text)`.
+	pub translate_request: Option<(Id, Id, String)>,
+	/// Hidden channel opened in read-only info preview mode (ShowHiddenChannels).
+	pub(crate) hidden_channel_preview: Option<Id>,
+	/// Active voice message recording: `(channel_id, started_at, level 0..=1)`.
+	pub voice_recording: Option<(Id, std::time::Instant, f32)>,
+	/// Set when the user clicks the composer microphone button to start or stop-and-send recording.
+	pub voice_record_requested: bool,
+	/// Set when the user cancels a voice message recording.
+	pub voice_record_cancel: bool,
 }
 
 /// Servers in rail order: ones not yet in folder settings first, then each folder's servers,
@@ -4742,6 +4761,10 @@ impl MessagingUi {
                                     self.poll_creator.open(state, channel);
                                     ui.close();
                                 }
+                                if ui.add_enabled(can_attach && !self.upload_busy, item(icons::Icon::Microphone, "voice-message-record")).clicked() {
+                                    self.voice_record_requested = true;
+                                    ui.close();
+                                }
                             });
                     }
                     });
@@ -4790,6 +4813,98 @@ impl MessagingUi {
                         }
                         // Plugin buttons sit left of GIF and emoji, as in Discord.
                         if !editing_here {
+                            let recording_here = self
+                                .voice_recording
+                                .as_ref()
+                                .filter(|(ch, _, _)| *ch == channel)
+                                .copied();
+                            if let Some((_, started, level)) = recording_here {
+                                let secs = started.elapsed().as_secs();
+                                let secs_str = secs.to_string();
+                                let tip = crate::i18n::translate_args(
+                                    "voice-message-recording",
+                                    &[("seconds", &secs_str)],
+                                );
+                                if icons::button(
+                                    ui,
+                                    icons::Icon::Close,
+                                    26.0,
+                                    &crate::i18n::translate("voice-message-cancel"),
+                                )
+                                .on_hover_text(crate::i18n::translate("voice-message-cancel"))
+                                .clicked()
+                                    || ui.input(|i| i.key_pressed(egui::Key::Escape))
+                                {
+                                    self.voice_record_cancel = true;
+                                }
+                                let stop_resp = egui::Frame::new()
+                                    .fill(colors.danger.gamma_multiply(0.18))
+                                    .stroke(egui::Stroke::new(1.0, colors.danger))
+                                    .corner_radius(8)
+                                    .inner_margin(egui::Margin::symmetric(8, 3))
+                                    .show(ui, |ui| {
+                                        ui.horizontal(|ui| {
+                                            ui.spacing_mut().item_spacing.x = 5.0;
+                                            let (dot_rect, _) = ui.allocate_exact_size(
+                                                egui::vec2(8.0, 8.0),
+                                                egui::Sense::hover(),
+                                            );
+                                            ui.painter().circle_filled(
+                                                dot_rect.center(),
+                                                4.0,
+                                                colors.danger,
+                                            );
+                                            let mins = secs / 60;
+                                            let rem = secs % 60;
+                                            ui.label(
+                                                RichText::new(format!("{mins}:{rem:02}"))
+                                                    .size(12.0)
+                                                    .strong()
+                                                    .color(colors.danger),
+                                            );
+                                            // Live 0..=1 input meter bar.
+                                            let (bar_rect, _) = ui.allocate_exact_size(
+                                                egui::vec2(36.0, 6.0),
+                                                egui::Sense::hover(),
+                                            );
+                                            ui.painter().rect_filled(
+                                                bar_rect,
+                                                3.0,
+                                                colors.border,
+                                            );
+                                            let fill_w = (bar_rect.width() * level.clamp(0.05, 1.0))
+                                                .min(bar_rect.width());
+                                            let fill_rect = egui::Rect::from_min_size(
+                                                bar_rect.min,
+                                                egui::vec2(fill_w, bar_rect.height()),
+                                            );
+                                            ui.painter().rect_filled(
+                                                fill_rect,
+                                                3.0,
+                                                colors.danger,
+                                            );
+                                        });
+                                    })
+                                    .response
+                                    .interact(egui::Sense::click())
+                                    .on_hover_text(tip);
+                                if stop_resp.clicked() {
+                                    self.voice_record_requested = true;
+                                }
+                                ctx.request_repaint_after(std::time::Duration::from_millis(100));
+                            } else if self.voice_recording.is_none()
+                                && can_attach
+                                && !self.upload_busy
+                                && !state.demo
+                            {
+                                let mic_label = crate::i18n::translate("voice-message-record");
+                                if icons::button(ui, icons::Icon::Microphone, 28.0, &mic_label)
+                                    .on_hover_text(mic_label)
+                                    .clicked()
+                                {
+                                    self.voice_record_requested = true;
+                                }
+                            }
                             self.extensions.composer_bar(ui, state, false);
                         }
                         let pick = match pick {
@@ -6943,7 +7058,17 @@ impl MessagingUi {
 					.then_some(self.reading_preferences.double_click_emoji());
 				self.timeline.instant_scrolling = !self.reading_preferences.smooth_scrolling;
 				self.timeline.extension_actions = self.extensions.message_actions();
-				let alternatives = self.extensions.alternatives();
+				let ext_alternatives = self.extensions.alternatives();
+				let translated_alternatives = self.translate.to_alternatives(state.selected);
+				let alternatives = if translated_alternatives.is_empty() {
+					ext_alternatives
+				} else {
+					let mut merged = (*ext_alternatives).clone();
+					for (id, alt) in translated_alternatives {
+						merged.insert(id, alt);
+					}
+					std::sync::Arc::new(merged)
+				};
 				if !std::sync::Arc::ptr_eq(&self.timeline.alternatives, &alternatives)
 					&& crate::select::has_selection(ui.ctx())
 				{
@@ -7022,8 +7147,13 @@ impl MessagingUi {
 					commands.push(command);
 				}
 				if let Some(id) = self.timeline.alternative_toggle.take() {
-					self.extensions.toggle_message_alternative(id);
+					if !self.translate.toggle(id) {
+						self.extensions.toggle_message_alternative(id);
+					}
 					ui.ctx().request_repaint();
+				}
+				if let Some(req) = self.timeline.translate_request.take() {
+					self.translate_request = Some(req);
 				}
 				if let Some((action, text, target)) = self.timeline.extension_request.take() {
 					self.extensions
@@ -7624,6 +7754,7 @@ impl MessagingUi {
 			) {
 			commands.push(command);
 		}
+		self.show_hidden_channel_preview(&ctx, state);
 		self.verification.show(&ctx, state);
 		// Discord's notice for a rate-limited send; the messages stay queued and go out on their own.
 		if state.send_throttled {
@@ -7676,6 +7807,127 @@ impl MessagingUi {
 			state.toggle_gif_favorite(&gif);
 		}
 		commands
+	}
+
+	/// Read-only metadata preview for a hidden channel (ShowHiddenChannels). Never navigates
+	/// into the channel or requests its message history.
+	fn show_hidden_channel_preview(&mut self, ctx: &egui::Context, state: &State) {
+		let Some(channel_id) = self.hidden_channel_preview else {
+			return;
+		};
+		let Some(channel) = state.channel(channel_id) else {
+			self.hidden_channel_preview = None;
+			return;
+		};
+		let colors = design::palette_for(ctx);
+		let title = if channel.name.is_empty() {
+			crate::i18n::translate("hidden-channel-dialog-title")
+		} else {
+			format!("#{}", channel.name)
+		};
+		let allowed_roles: Vec<&model::permissions::Role> = channel
+			.guild
+			.and_then(|guild_id| {
+				let roles = state.guild_roles(guild_id)?;
+				let overwrites = state
+					.permissions
+					.channels
+					.get(&channel_id)
+					.and_then(|p| p.overwrites.as_deref())
+					.unwrap_or(&[]);
+				let mut list: Vec<&model::permissions::Role> = roles
+					.iter()
+					.filter(|role| {
+						role.id != guild_id
+							&& (role.bits & model::permissions::ADMINISTRATOR != 0
+								|| overwrites.iter().any(|o| {
+									o.kind == 0
+										&& o.id == role.id
+										&& (o.allow & model::permissions::VIEW_CHANNEL) != 0
+								}))
+					})
+					.collect();
+				list.sort_by(|a, b| a.cmp_hierarchy(b));
+				list.truncate(32);
+				Some(list)
+			})
+			.unwrap_or_default();
+		let mut close = false;
+		let result = dialog::Dialog::new("hidden-channel-preview", title)
+			.subtitle(crate::i18n::translate("hidden-channel-no-permission"))
+			.width(440.0)
+			.show(ctx, |d| {
+				d.scroll(280.0, |ui| {
+					ui.label(
+						RichText::new(crate::i18n::translate("hidden-channel-topic-label"))
+							.size(12.0)
+							.strong()
+							.color(colors.muted),
+					);
+					ui.add_space(4.0);
+					let topic_text = if channel.topic.trim().is_empty() {
+						RichText::new(crate::i18n::translate("hidden-channel-no-topic"))
+							.size(13.5)
+							.italics()
+							.color(colors.muted)
+					} else {
+						RichText::new(&channel.topic).size(13.5).color(colors.text)
+					};
+					ui.add(egui::Label::new(topic_text).wrap());
+					if !allowed_roles.is_empty() {
+						ui.add_space(12.0);
+						ui.label(
+							RichText::new(crate::i18n::translate("hidden-channel-allowed-roles"))
+								.size(12.0)
+								.strong()
+								.color(colors.muted),
+						);
+						ui.add_space(6.0);
+						ui.horizontal_wrapped(|ui| {
+							ui.spacing_mut().item_spacing = egui::vec2(6.0, 6.0);
+							for role in &allowed_roles {
+								let dot = if role.color != 0 {
+									let [_, r, g, b] = role.color.to_be_bytes();
+									egui::Color32::from_rgb(r, g, b)
+								} else {
+									colors.muted
+								};
+								egui::Frame::new()
+									.fill(colors.raised)
+									.stroke(egui::Stroke::new(1.0, colors.border))
+									.corner_radius(6)
+									.inner_margin(egui::Margin::symmetric(8, 3))
+									.show(ui, |ui| {
+										ui.horizontal(|ui| {
+											ui.spacing_mut().item_spacing.x = 5.0;
+											let (r, _) = ui.allocate_exact_size(
+												egui::vec2(8.0, 8.0),
+												egui::Sense::hover(),
+											);
+											ui.painter().circle_filled(r.center(), 4.0, dot);
+											ui.label(
+												RichText::new(&role.name)
+													.size(12.5)
+													.color(colors.text),
+											);
+										});
+									});
+							}
+						});
+					}
+				});
+				d.footer(|ui| {
+					close = dialog::action(
+						ui,
+						"extensions-ui-show-result-close",
+						dialog::Action::Neutral,
+					)
+					.clicked();
+				});
+			});
+		if close || result.close {
+			self.hidden_channel_preview = None;
+		}
 	}
 }
 
@@ -8518,6 +8770,7 @@ mod composer_tests {
 		let mut state = State {
 			selected: Some(Id(10)),
 			channels: vec![model::Channel {
+				topic: String::new(),
 				user_limit: None,
 				bitrate: None,
 				slowmode: 0,
@@ -10983,6 +11236,7 @@ mod composer_tests {
 				.unwrap();
 			state.selected = Some(Id(11));
 			state.channels.push(model::Channel {
+				topic: String::new(),
 				user_limit: None,
 				bitrate: None,
 				slowmode: 0,
@@ -11059,6 +11313,7 @@ mod composer_tests {
 			demo: true,
 			selected: Some(Id(1)),
 			channels: vec![model::Channel {
+				topic: String::new(),
 				user_limit: None,
 				bitrate: None,
 				slowmode: 0,
@@ -11257,6 +11512,7 @@ mod composer_tests {
 				cosmetics: None,
 			}),
 			channels: vec![model::Channel {
+				topic: String::new(),
 				user_limit: None,
 				bitrate: None,
 				slowmode: 0,
@@ -11663,6 +11919,7 @@ mod composer_tests {
 				demo: true,
 				selected: Some(Id(1)),
 				channels: vec![model::Channel {
+					topic: String::new(),
 					user_limit: None,
 					bitrate: None,
 					slowmode: 0,
@@ -12265,6 +12522,7 @@ mod composer_tests {
 		let mut state = State {
 			selected: Some(Id(1)),
 			channels: vec![model::Channel {
+				topic: String::new(),
 				user_limit: None,
 				bitrate: None,
 				slowmode: 0,

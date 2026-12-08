@@ -134,7 +134,7 @@ impl Encryption {
 		self.seal_packet(header, body)
 	}
 	/// An unsealed RFC 3550 sender report (PT 200) for one of our media SSRCs.
-	/// `seal_rtcp` keeps the eight-byte header clear and seals the 24-byte body.
+	/// `seal_rtcp` keeps the eight-byte header (including SSRC) clear and seals the 20-byte body.
 	pub(crate) fn sender_report(
 		ssrc: u32,
 		ntp: u64,
@@ -144,8 +144,8 @@ impl Encryption {
 	) -> ([u8; 8], Vec<u8>) {
 		let mut header = [0x80, 200, 0, 6, 0, 0, 0, 0];
 		header[4..].copy_from_slice(&ssrc.to_be_bytes());
-		let mut body = Vec::with_capacity(24);
-		for word in [ssrc, (ntp >> 32) as u32, ntp as u32, rtp, packets, octets] {
+		let mut body = Vec::with_capacity(20);
+		for word in [(ntp >> 32) as u32, ntp as u32, rtp, packets, octets] {
 			body.extend_from_slice(&word.to_be_bytes());
 		}
 		(header, body)
@@ -1064,14 +1064,14 @@ mod tests {
 	fn sender_reports_are_well_formed_and_authenticate() {
 		let (header, body) = Encryption::sender_report(51, 0x0102_0304_0506_0708, 180_000, 9, 1234);
 		assert_eq!(header, [0x80, 200, 0, 6, 0, 0, 0, 51]);
-		assert_eq!(body.len(), 24);
+		assert_eq!(body.len(), 20);
 		let words = body
 			.as_chunks::<4>()
 			.0
 			.iter()
 			.map(|word| u32::from_be_bytes(*word))
 			.collect::<Vec<_>>();
-		assert_eq!(words, [51, 0x0102_0304, 0x0506_0708, 180_000, 9, 1234]);
+		assert_eq!(words, [0x0102_0304, 0x0506_0708, 180_000, 9, 1234]);
 		let mut crypto = Encryption::new(&[7; 32]);
 		let sealed = crypto.seal_rtcp(&header, &body).unwrap();
 		let clear = crypto.open_rtcp(&sealed).unwrap();

@@ -69,3 +69,13 @@ insert into another draft.
 A concurrent writer restoring identical metadata remains outside observable file
 change detection. The dialog offers explicit Copy/Add actions and never sends a
 Discord message automatically. Cancellation can leave remote bytes without a link.
+
+Opt-in inline Translate (`apps/desktop/src/translate.rs`, off by default) sends only
+the text of the one message the user explicitly clicks Translate on (max 2,048 bytes)
+and the BCP-47 target language tag to `https://translate.googleapis.com/translate_a/single`
+over a separate credential-free, cookie-free, no-redirect HTTPS client (5 s connect,
+10 s total timeout, 64 KiB response cap). No Discord token, cookies, user/channel/guild
+identifiers, or history leave the machine, and nothing is written to disk. Likewise,
+macOS Spotify Dynamic Island artwork fetches use a separate credential-free, no-redirect
+HTTPS client restricted to allowlisted Spotify CDN hosts (`i.scdn.co`, `mosaic.scdn.co`,
+`image-cdn-ak.spotifycdn.com`, `image-cdn-fa.spotifycdn.com`) with a 2 MiB body cap.

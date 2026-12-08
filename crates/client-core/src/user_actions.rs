@@ -3035,6 +3035,7 @@ mod tests {
 			gateway_connected: true,
 			selected: Some(Id(10)),
 			channels: vec![model::Channel {
+				topic: String::new(),
 				user_limit: None,
 				bitrate: None,
 				slowmode: 0,

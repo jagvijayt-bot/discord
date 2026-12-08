@@ -552,6 +552,7 @@ mod tests {
 				emojis: None,
 			}],
 			channels: vec![Channel {
+				topic: String::new(),
 				user_limit: None,
 				bitrate: None,
 				slowmode: 0,

@@ -356,6 +356,8 @@ impl Cache {
 			while let Ok((generation, account, epoch, operation, reservation)) = commands.recv() {
 				// A store that could not be opened is tried again, at most once a second, so a
 				// momentary refusal does not leave every later read and save failing until restart.
+				// Every other error is terminal: `Corrupt` and `Incompatible` would fail the same
+				// way on every reopen, so retrying them only spins on the broken file.
 				if matches!(store, Err(StoreError::Unavailable))
 					&& opened.elapsed() >= std::time::Duration::from_secs(1)
 				{
@@ -1189,6 +1191,7 @@ mod tests {
 			selected: Some(channel),
 			freshness: model::Freshness::Fresh,
 			channels: vec![model::Channel {
+				topic: String::new(),
 				user_limit: None,
 				bitrate: None,
 				slowmode: 0,

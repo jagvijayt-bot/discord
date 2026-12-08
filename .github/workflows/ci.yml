@@ -1,8 +1,9 @@
 # Format, lint, and unit tests for the Melon fork.
 #
 # The toolchain comes from rust-toolchain.toml (1.100.1) and dependencies from Cargo.lock, so
-# both are pinned by the repository rather than by this file. The Linux job is allowed to fail
-# without hiding the Windows result: Windows x64 is the platform this fork publishes.
+# both are pinned by the repository rather than by this file. This fork publishes Windows x64 and
+# macOS ARM64, so both of those jobs must stay green. Linux x64 is best-effort: a Linux-only
+# failure shows as a warning instead of turning either published result red.
 name: CI
 
 on:
@@ -35,14 +36,17 @@ jobs:
           - name: Windows x64
             os: windows-latest
             continue: false
-          # Linux is best-effort: the published build is Windows, so a Linux-only failure
-          # shows as a warning instead of turning the Windows result red.
+          - name: macOS ARM64
+            os: macos-latest
+            continue: false
+          # Linux is best-effort: the published builds are Windows and macOS, so a Linux-only
+          # failure shows as a warning instead of turning those results red.
           - name: Linux x64
             os: ubuntu-latest
             continue: true
     runs-on: ${{ matrix.os }}
     continue-on-error: ${{ matrix.continue }}
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7.0.1
         with:

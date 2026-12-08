@@ -4743,6 +4743,7 @@ mod tests {
 
 		{
 			let mut channel = model::Channel {
+				topic: String::new(),
 				user_limit: None,
 				bitrate: None,
 				slowmode: 0,
@@ -5745,6 +5746,7 @@ mod tests {
 		]
 		.into_iter()
 		.map(|(id, kind, guild)| model::Channel {
+			topic: String::new(),
 			user_limit: None,
 			bitrate: None,
 			slowmode: 0,
@@ -7245,6 +7247,7 @@ mod tests {
 				let ctx = egui::Context::default();
 				crate::fonts::install(&ctx);
 				let channels = [model::Channel {
+					topic: String::new(),
 					user_limit: None,
 					bitrate: None,
 					slowmode: 0,
@@ -7643,6 +7646,7 @@ mod tests {
 			"مرحبا {url} <@42> <#2> [masked](https://example.com) ||SECRET_PRIVATE|| نهاية"
 		));
 		let channels = [model::Channel {
+			topic: String::new(),
 			user_limit: None,
 			bitrate: None,
 			slowmode: 0,

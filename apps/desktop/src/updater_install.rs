@@ -14,6 +14,8 @@ const MAX_FILES: usize = 8192;
 const MAX_UNPACKED: u64 = 1024 * 1024 * 1024;
 const WINDOWS_EXE: &str = "Melon Discord.exe";
 const MAC_APP_BUNDLE: &str = "Melon Discord.app";
+const MAC_BUNDLE_ID: &str = "shop.melondev.melondiscord";
+const MAC_EXECUTABLE: &str = "Contents/MacOS/serein";
 const UPDATE_LOCK_FILE: &str = ".melon-update.lock";
 const UPDATE_STAGE_PREFIX: &str = ".melon-update-";
 const UPDATE_OWNER_MARKER: &[u8] = b"melon-updater-v1";
@@ -32,6 +34,13 @@ const WINDOWS_FILES: &[&str] = &[
 	"source",
 	"install-notifications.ps1",
 	"setup.ps1",
+];
+const MAC_FILES: &[&str] = &[
+	"README.md",
+	"LICENSE-MIT",
+	"LICENSE-APACHE",
+	"THIRD_PARTY_NOTICES.md",
+	"licenses",
 ];
 
 pub(super) fn flatpak_session() -> bool {
@@ -137,6 +146,40 @@ fn verify_appimage(path: &Path) -> Result<(), String> {
 	Ok(())
 }
 
+fn mac_installation_path(exe: &Path) -> Result<PathBuf, String> {
+	let invalid = || {
+		"Run the installed Melon Discord.app to install updates; source builds cannot replace themselves."
+			.to_owned()
+	};
+	if exe.file_name().is_none_or(|name| name != "serein")
+		|| exe
+			.parent()
+			.and_then(Path::file_name)
+			.is_none_or(|name| name != "MacOS")
+		|| exe
+			.parent()
+			.and_then(Path::parent)
+			.and_then(Path::file_name)
+			.is_none_or(|name| name != "Contents")
+	{
+		return Err(invalid());
+	}
+	let app = exe
+		.parent()
+		.and_then(Path::parent)
+		.and_then(Path::parent)
+		.filter(|app| app.extension().is_some_and(|extension| extension == "app"))
+		.ok_or_else(invalid)?;
+	let lower = app.to_string_lossy().to_ascii_lowercase();
+	if lower.starts_with("/volumes/") || lower == "/volumes" || lower.contains("/apptranslocation/")
+	{
+		return Err(
+			"Move Melon Discord to Applications or another writable folder before updating.".into(),
+		);
+	}
+	Ok(app.to_owned())
+}
+
 fn installation() -> Result<PathBuf, String> {
 	let exe = std::env::current_exe()
 		.and_then(fs::canonicalize)
@@ -187,27 +230,7 @@ fn installation() -> Result<PathBuf, String> {
 		}
 	};
 	if cfg!(target_os = "macos") {
-		let app = exe
-			.parent()
-			.and_then(Path::parent)
-			.and_then(Path::parent)
-			.ok_or("Run the installed Melon Discord.app to install updates.")?;
-		if exe.file_name().is_none_or(|name| name != "serein")
-			|| exe
-				.parent()
-				.and_then(Path::file_name)
-				.is_none_or(|name| name != "MacOS")
-			|| app.extension().is_none_or(|extension| extension != "app")
-		{
-			return Err("Run the installed Melon Discord.app to install updates; source builds cannot replace themselves.".into());
-		}
-		if app.starts_with("/Volumes") || app.to_string_lossy().contains("/AppTranslocation/") {
-			return Err(
-				"Move Melon Discord to Applications or another writable folder before updating."
-					.into(),
-			);
-		}
-		Ok(app.to_owned())
+		mac_installation_path(&exe)
 	} else if cfg!(windows) {
 		let root = exe
 			.parent()
@@ -246,6 +269,12 @@ pub(super) fn create_stage() -> Result<Staged, String> {
 		.truncate(false)
 		.open(&lock_path)
 		.map_err(|_| "The installation folder is not writable.".to_owned())?;
+	// Several admin accounts can run different Mac installs; keep the shared lock cross-writable.
+	#[cfg(unix)]
+	{
+		use std::os::unix::fs::PermissionsExt;
+		let _ = fs::set_permissions(&lock_path, fs::Permissions::from_mode(0o666));
+	}
 	lock.try_lock()
 		.map_err(|_| "Another Melon Discord instance is preparing update storage.".to_owned())?;
 	// One bounded staging directory per installation; discard leftovers only after their owner exits.
@@ -604,6 +633,33 @@ pub(super) fn unpack(
 			.map_err(|_| "Cannot stage the AppImage.")?;
 		return Ok(());
 	}
+	let destination = unpack_entries(directory, cancel)?;
+	if cfg!(target_os = "macos") {
+		let app = destination.join(MAC_APP_BUNDLE);
+		if !app.join(MAC_EXECUTABLE).is_file() {
+			return Err("The update does not contain Melon Discord.app.".into());
+		}
+		verify_mac(&app, installed)?;
+		// Finder never launched the extracted bundle, but clear an inherited quarantine flag so
+		// the restarted helper can open it without a Gatekeeper prompt.
+		let _ = Command::new("/usr/bin/xattr")
+			.args(["-dr", "com.apple.quarantine"])
+			.arg(&app)
+			.stdout(Stdio::null())
+			.stderr(Stdio::null())
+			.status();
+	} else if !destination.join(WINDOWS_EXE).is_file()
+		|| !destination.join("THIRD_PARTY_NOTICES.md").is_file()
+	{
+		return Err("The update is missing its executable or bundled notices.".into());
+	}
+	fs::remove_file(directory.join("package.zip"))
+		.map_err(|_| "Cannot clean the verified update archive.".to_owned())?;
+	Ok(())
+}
+
+// Extract the archive into `package/`; platform signature checks run on the result.
+fn unpack_entries(directory: &Path, cancel: &AtomicBool) -> Result<PathBuf, String> {
 	let mut archive = fs::File::open(directory.join("package.zip"))
 		.map_err(|_| "Cannot read the downloaded update.".to_owned())?;
 	let directory_start = preflight_zip(&mut archive)?;
@@ -668,7 +724,7 @@ pub(super) fn unpack(
 			.and_then(|p| p.as_os_str().to_str())
 			.ok_or("Invalid package path.")?;
 		if cfg!(target_os = "macos") {
-			if top != MAC_APP_BUNDLE && !WINDOWS_FILES.contains(&top) {
+			if top != MAC_APP_BUNDLE && !MAC_FILES.contains(&top) {
 				return Err("The update contains unexpected package content.".into());
 			}
 		} else if !WINDOWS_FILES.contains(&top) {
@@ -735,25 +791,87 @@ pub(super) fn unpack(
 			let _ = mode;
 		}
 	}
-	if cfg!(target_os = "macos") {
-		let app = destination.join(MAC_APP_BUNDLE);
-		if !app.join("Contents/MacOS/serein").is_file() {
-			return Err("The update does not contain Melon Discord.app.".into());
-		}
-		verify_mac(&app, installed)?;
-	} else if !destination.join(WINDOWS_EXE).is_file()
-		|| !destination.join("THIRD_PARTY_NOTICES.md").is_file()
-	{
-		return Err("The update is missing its executable or bundled notices.".into());
-	}
-	fs::remove_file(directory.join("package.zip"))
-		.map_err(|_| "Cannot clean the verified update archive.".to_owned())?;
-	Ok(())
+	Ok(destination)
 }
+
+fn codesign_identity(app: &Path) -> Result<MacIdentity, String> {
+	let output = Command::new("/usr/bin/codesign")
+		.args(["-d", "--verbose=4"])
+		.arg(app)
+		.output()
+		.map_err(|_| "Cannot inspect the application signing identity.".to_owned())?;
+	if !output.status.success() || output.stderr.len() > 64 * 1024 {
+		return Err("Cannot inspect the application signing identity.".into());
+	}
+	parse_codesign_identity(&String::from_utf8_lossy(&output.stderr))
+}
+
+enum MacOrigin {
+	DeveloperId(String),
+	AdHoc,
+}
+
+struct MacIdentity {
+	origin: MacOrigin,
+	identifier: String,
+}
+
+// `codesign -d --verbose=4` prints this metadata on stderr. Fork releases are ad-hoc signed
+// (`Signature=adhoc`, no team), future releases may carry a Developer ID team.
+fn parse_codesign_identity(stderr: &str) -> Result<MacIdentity, String> {
+	let identifier = stderr
+		.lines()
+		.find_map(|line| line.strip_prefix("Identifier="))
+		.ok_or("The application has no bundle signing identifier.")?;
+	let team = stderr
+		.lines()
+		.find_map(|line| line.strip_prefix("TeamIdentifier="))
+		.filter(|team| team.len() == 10 && team.bytes().all(|b| b.is_ascii_alphanumeric()));
+	let ad_hoc = stderr
+		.lines()
+		.any(|line| line.contains("Signature=adhoc") || line.contains("(adhoc)"));
+	let origin = if let Some(team) = team {
+		MacOrigin::DeveloperId(team.to_owned())
+	} else if ad_hoc {
+		MacOrigin::AdHoc
+	} else {
+		return Err(
+			"In-app installation requires a signed release of Melon Discord, ad-hoc or Developer ID."
+				.into(),
+		);
+	};
+	Ok(MacIdentity {
+		origin,
+		identifier: identifier.to_owned(),
+	})
+}
+
+fn is_macho(header: &[u8]) -> bool {
+	matches!(
+		header.get(..4),
+		Some([0xcf, 0xfa, 0xed, 0xfe])
+			| Some([0xce, 0xfa, 0xed, 0xfe])
+			| Some([0xfe, 0xed, 0xfa, 0xcf])
+			| Some([0xfe, 0xed, 0xfa, 0xce])
+			| Some([0xca, 0xfe, 0xba, 0xbe])
+			| Some([0xca, 0xfe, 0xba, 0xbf])
+	)
+}
+
 fn verify_mac(candidate: &Path, installed: &Path) -> Result<(), String> {
 	if !cfg!(target_os = "macos") {
 		return Ok(());
 	}
+	let mut header = [0_u8; 8];
+	let mut executable = fs::File::open(candidate.join(MAC_EXECUTABLE))
+		.map_err(|_| "The update does not contain the Melon Discord executable.".to_owned())?;
+	executable
+		.read_exact(&mut header)
+		.map_err(|_| "The update executable is not a valid macOS binary.".to_owned())?;
+	if !is_macho(&header) {
+		return Err("The update executable is not a valid macOS binary.".into());
+	}
+	// Both Developer ID and ad-hoc releases must carry an intact signature seal over every file.
 	let status = Command::new("/usr/bin/codesign")
 		.args(["--verify", "--deep", "--strict"])
 		.arg(candidate)
@@ -764,43 +882,36 @@ fn verify_mac(candidate: &Path, installed: &Path) -> Result<(), String> {
 	if !status.success() {
 		return Err("The update's macOS signature is invalid.".into());
 	}
-	fn identity(app: &Path) -> Result<(String, String), String> {
-		let output = Command::new("/usr/bin/codesign")
-			.args(["-d", "--verbose=4"])
-			.arg(app)
-			.output()
-			.map_err(|_| "Cannot inspect the application signing identity.".to_owned())?;
-		if !output.status.success() || output.stderr.len() > 64 * 1024 {
-			return Err("Cannot inspect the application signing identity.".into());
+	let old = codesign_identity(installed)?;
+	let new = codesign_identity(candidate)?;
+	if old.identifier != MAC_BUNDLE_ID || new.identifier != MAC_BUNDLE_ID {
+		return Err("The update was not built as Melon Discord.".into());
+	}
+	match (&old.origin, &new.origin) {
+		(MacOrigin::DeveloperId(old_team), MacOrigin::DeveloperId(new_team)) => {
+			if old_team != new_team {
+				return Err("The update was not signed by this Melon Discord publisher.".into());
+			}
+			let status = Command::new("/usr/sbin/spctl")
+				.args(["--assess", "--type", "execute"])
+				.arg(candidate)
+				.stdout(Stdio::null())
+				.stderr(Stdio::null())
+				.status()
+				.map_err(|_| "Cannot assess the update with macOS Gatekeeper.".to_owned())?;
+			if !status.success() {
+				return Err("macOS Gatekeeper did not accept the update.".into());
+			}
 		}
-		let text = String::from_utf8_lossy(&output.stderr);
-		let team = text
-			.lines()
-			.find_map(|line| line.strip_prefix("TeamIdentifier="))
-			.filter(|team| team.len() == 10 && team.bytes().all(|b| b.is_ascii_alphanumeric()))
-			.ok_or(
-				"In-app installation requires a Developer ID signed release of Melon Discord.",
-			)?;
-		let identifier = text
-			.lines()
-			.find_map(|line| line.strip_prefix("Identifier="))
-			.ok_or("The update has no bundle signing identifier.")?;
-		Ok((team.into(), identifier.into()))
-	}
-	let old = identity(installed)?;
-	let new = identity(candidate)?;
-	if old != new || new.1 != "shop.melondev.melondiscord" {
-		return Err("The update was not signed by this Melon Discord publisher.".into());
-	}
-	let status = Command::new("/usr/sbin/spctl")
-		.args(["--assess", "--type", "execute"])
-		.arg(candidate)
-		.stdout(Stdio::null())
-		.stderr(Stdio::null())
-		.status()
-		.map_err(|_| "Cannot assess the update with macOS Gatekeeper.".to_owned())?;
-	if !status.success() {
-		return Err("macOS Gatekeeper did not accept the update.".into());
+		// Ad-hoc fork releases cannot prove a publisher beyond the pinned repository, bundle ID
+		// and strict signature seal checked above. This also allows moving to a Developer ID build.
+		(MacOrigin::AdHoc, _) => {}
+		(MacOrigin::DeveloperId(_), MacOrigin::AdHoc) => {
+			return Err(
+				"The update is not signed by this Melon Discord publisher; refusing to downgrade the existing signature."
+					.into(),
+			);
+		}
 	}
 	Ok(())
 }
@@ -834,6 +945,9 @@ pub(super) fn prepare_restart(
 	let _ = version;
 	#[cfg(target_os = "macos")]
 	let mut child = {
+		if self::installation()?.as_path() != installation {
+			return Err("The installed application moved; restart before updating.".into());
+		}
 		verify_mac(
 			&directory.join("package").join(MAC_APP_BUNDLE),
 			installation,
@@ -951,7 +1065,6 @@ installed=$2
 parent=$3
 commit=$4
 printf '%s\n' "$$" > "$stage/helper-ready"
-count=0
 while [ ! -f "$commit" ]; do
   if ! /bin/kill -0 "$parent" 2>/dev/null; then
     [ -f "$commit" ] && break
@@ -964,19 +1077,28 @@ while /bin/kill -0 "$parent" 2>/dev/null; do
   count=$((count + 1)); [ "$count" -lt 120 ] || exit 0
   /bin/sleep 1
 done
+[ -d "$installed" ] || exit 1
 backup="$stage/previous.app"
 if ! /bin/mv "$installed" "$backup"; then
   /usr/bin/open "$installed" || true
   exit 1
 fi
+trap '' HUP INT TERM
 if ! /bin/mv "$stage/package/Melon Discord.app" "$installed"; then
   /bin/mv "$backup" "$installed"
+  trap - HUP INT TERM
+  /bin/rm -f "$stage/installed"
   /usr/bin/open "$installed" || true
   exit 1
 fi
+: > "$stage/installed"
+trap - HUP INT TERM
+/usr/bin/xattr -dr com.apple.quarantine "$installed" 2>/dev/null || true
 if ! /usr/bin/open "$installed"; then
   /bin/mv "$installed" "$stage/failed.app"
   /bin/mv "$backup" "$installed"
+  /bin/rm -f "$stage/installed"
+  /bin/rm -rf "$stage/failed.app"
   /usr/bin/open "$installed" || true
   exit 1
 fi
@@ -1212,6 +1334,91 @@ mod tests {
 		super::debug_check().unwrap();
 	}
 
+	#[test]
+	fn codesign_identity_modes() {
+		let developer_id = "Executable=/Applications/Melon Discord.app/Contents/MacOS/serein\nIdentifier=shop.melondev.melondiscord\nTeamIdentifier=ABCDE12345\n";
+		let identity = super::parse_codesign_identity(developer_id).unwrap();
+		assert_eq!(identity.identifier, "shop.melondev.melondiscord");
+		assert!(
+			matches!(identity.origin, super::MacOrigin::DeveloperId(ref team) if team == "ABCDE12345")
+		);
+
+		let ad_hoc =
+			"Identifier=shop.melondev.melondiscord\nTeamIdentifier=not set\nSignature=adhoc\n";
+		let identity = super::parse_codesign_identity(ad_hoc).unwrap();
+		assert_eq!(identity.identifier, "shop.melondev.melondiscord");
+		assert!(matches!(identity.origin, super::MacOrigin::AdHoc));
+
+		let ad_hoc_flag = "Identifier=shop.melondev.melondiscord\nTeamIdentifier=not set\nCodeDirectory v=20400 size=1 flags=0x2(adhoc) hashes=3+3\n";
+		assert!(matches!(
+			super::parse_codesign_identity(ad_hoc_flag).unwrap().origin,
+			super::MacOrigin::AdHoc
+		));
+
+		// Signed but unidentifiable, unsigned, and a 9-character team ID are all rejected.
+		assert!(super::parse_codesign_identity("code object is not signed at all\n").is_err());
+		assert!(super::parse_codesign_identity("").is_err());
+		assert!(
+			super::parse_codesign_identity(
+				"Identifier=shop.melondev.melondiscord\nTeamIdentifier=ABCDE1234\n"
+			)
+			.is_err()
+		);
+	}
+
+	#[test]
+	fn macho_header_detection() {
+		assert!(super::is_macho(&[
+			0xcf, 0xfa, 0xed, 0xfe, 0x07, 0x00, 0x00, 0x01
+		]));
+		assert!(super::is_macho(&[
+			0xce, 0xfa, 0xed, 0xfe, 0x06, 0x00, 0x00, 0x00
+		]));
+		assert!(super::is_macho(&[
+			0xca, 0xfe, 0xba, 0xbe, 0x00, 0x00, 0x00, 0x02
+		]));
+		assert!(super::is_macho(&[
+			0xca, 0xfe, 0xba, 0xbf, 0x00, 0x00, 0x00, 0x02
+		]));
+		assert!(!super::is_macho(b"MZ\x90\x00\x03\x00\x00\x00"));
+		assert!(!super::is_macho(b"PK\x03\x04\x14\x00\x00\x00"));
+		assert!(!super::is_macho(b"\xcf\xfa"));
+		assert!(!super::is_macho(&[]));
+	}
+
+	#[test]
+	fn mac_installation_path_accepts_applications_and_rejects_mounts() {
+		use std::path::Path;
+
+		assert_eq!(
+			Some(std::path::PathBuf::from("/Applications/Melon Discord.app")),
+			super::mac_installation_path(Path::new(
+				"/Applications/Melon Discord.app/Contents/MacOS/serein"
+			))
+			.ok()
+		);
+		let home =
+			std::env::temp_dir().join("Applications/Melon Discord.app/Contents/MacOS/serein");
+		assert_eq!(
+			Some(std::env::temp_dir().join("Applications/Melon Discord.app")),
+			super::mac_installation_path(&home).ok()
+		);
+		for rejected in [
+			"/Volumes/Melon/Melon Discord.app/Contents/MacOS/serein",
+			"/volumes/Melon/Melon Discord.app/Contents/MacOS/serein",
+			"/private/var/folders/xy/AppTranslocation/ABC123/d/Melon Discord.app/Contents/MacOS/serein",
+			"/Applications/Melon Discord.app/Contents/MacOS/melon-discord",
+			"/Applications/Melon Discord.app/MacOS/serein",
+			"/Applications/Melon Discord.app/Contents/serein",
+			"/Applications/Melon Discord/Contents/MacOS/serein",
+		] {
+			assert!(
+				super::mac_installation_path(Path::new(rejected)).is_err(),
+				"{rejected} was accepted"
+			);
+		}
+	}
+
 	#[cfg(windows)]
 	#[test]
 	fn windows_unpack_accepts_melon_payload_and_rejects_unexpected_files() {
@@ -1286,6 +1493,153 @@ mod tests {
 		assert!(super::unpack(&old_dir, &base, &cancel).is_err());
 
 		assert!(!super::WINDOWS_HELPER.contains("serein.exe"));
+		let _ = std::fs::remove_dir_all(&base);
+	}
+
+	#[cfg(target_os = "macos")]
+	#[test]
+	fn macos_unpack_writes_executable_bundle() {
+		use std::io::Write;
+		use std::os::unix::fs::PermissionsExt;
+		use std::sync::atomic::AtomicBool;
+
+		let mut nonce = [0_u8; 8];
+		getrandom::fill(&mut nonce).unwrap();
+		let base = std::env::temp_dir().join(format!(
+			"melon-update-mac-unpack-{:016x}",
+			u64::from_ne_bytes(nonce)
+		));
+		let write_zip = |dir: &std::path::Path, entries: &[(&str, &[u8], u32)]| {
+			std::fs::create_dir_all(dir).unwrap();
+			let file = std::fs::File::create(dir.join("package.zip")).unwrap();
+			let mut zip = zip::ZipWriter::new(file);
+			for (name, bytes, mode) in entries {
+				zip.start_file(
+					*name,
+					zip::write::SimpleFileOptions::default().unix_permissions(*mode),
+				)
+				.unwrap();
+				zip.write_all(bytes).unwrap();
+			}
+			zip.finish().unwrap();
+		};
+		let cancel = AtomicBool::new(false);
+		let mode_of =
+			|path: &std::path::Path| std::fs::metadata(path).unwrap().permissions().mode() & 0o777;
+
+		let valid_dir = base.join("valid");
+		write_zip(
+			&valid_dir,
+			&[
+				(
+					"Melon Discord.app/Contents/MacOS/serein",
+					b"\xcf\xfa\xed\xfe\x07\x00\x00\x01",
+					0o755,
+				),
+				("Melon Discord.app/Contents/Info.plist", b"<plist/>", 0o644),
+				("README.md", b"# Melon", 0o644),
+				("THIRD_PARTY_NOTICES.md", b"notices", 0o644),
+				("licenses/Inter-OFL.txt", b"OFL", 0o644),
+			],
+		);
+		let package = super::unpack_entries(&valid_dir, &cancel).unwrap();
+		assert_eq!(package, valid_dir.join("package"));
+		let executable = package.join("Melon Discord.app/Contents/MacOS/serein");
+		assert_eq!(mode_of(&executable), 0o755);
+		assert_eq!(
+			mode_of(&package.join("Melon Discord.app/Contents/Info.plist")),
+			0o644
+		);
+
+		// Unexpected top-level entries must be rejected on macOS too.
+		for (name, entries) in [
+			(
+				"evil",
+				vec![
+					(
+						"Melon Discord.app/Contents/MacOS/serein",
+						b"macho".as_slice(),
+					),
+					("evil.txt", b"evil".as_slice()),
+				],
+			),
+			(
+				"windows-exe",
+				vec![
+					(
+						"Melon Discord.app/Contents/MacOS/serein",
+						b"macho".as_slice(),
+					),
+					("Melon Discord.exe", b"MZ".as_slice()),
+				],
+			),
+		] {
+			let directory = base.join(name);
+			let entries: Vec<(&str, &[u8], u32)> = entries
+				.into_iter()
+				.map(|(name, bytes)| (name, bytes, 0o644))
+				.collect();
+			write_zip(&directory, &entries);
+			assert!(
+				super::unpack_entries(&directory, &cancel).is_err(),
+				"{name} payload was accepted"
+			);
+		}
+		let _ = std::fs::remove_dir_all(&base);
+	}
+
+	#[cfg(target_os = "macos")]
+	#[test]
+	fn macos_ad_hoc_bundle_accepts_its_update() {
+		use std::process::Command;
+
+		let mut nonce = [0_u8; 8];
+		getrandom::fill(&mut nonce).unwrap();
+		let base = std::env::temp_dir().join(format!(
+			"melon-update-sign-test-{:016x}",
+			u64::from_ne_bytes(nonce)
+		));
+		let bundle = |name: &str| {
+			let app = base.join(name).join("Melon Discord.app");
+			let macos = app.join("Contents/MacOS");
+			std::fs::create_dir_all(&macos).unwrap();
+			std::fs::write(
+				app.join("Contents/Info.plist"),
+				"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\
+				 <plist version=\"1.0\"><dict>\
+				 <key>CFBundleIdentifier</key><string>shop.melondev.melondiscord</string>\
+				 <key>CFBundleExecutable</key><string>serein</string>\
+				 <key>CFBundlePackageType</key><string>APPL</string>\
+				 </dict></plist>\n",
+			)
+			.unwrap();
+			std::fs::copy("/bin/echo", macos.join("serein")).unwrap();
+			let output = Command::new("/usr/bin/codesign")
+				.args(["--force", "--sign", "-"])
+				.arg(&app)
+				.output()
+				.unwrap();
+			assert!(
+				output.status.success(),
+				"ad-hoc signing failed: {}",
+				String::from_utf8_lossy(&output.stderr)
+			);
+			app
+		};
+		let installed = bundle("installed");
+		let candidate = bundle("candidate");
+		super::verify_mac(&candidate, &installed).unwrap();
+
+		// Any change after signing must break the seal, ad-hoc or not.
+		{
+			use std::io::Write;
+			let mut executable = std::fs::OpenOptions::new()
+				.append(true)
+				.open(candidate.join("Contents/MacOS/serein"))
+				.unwrap();
+			executable.write_all(b"tampered").unwrap();
+		}
+		assert!(super::verify_mac(&candidate, &installed).is_err());
 		let _ = std::fs::remove_dir_all(&base);
 	}
 }

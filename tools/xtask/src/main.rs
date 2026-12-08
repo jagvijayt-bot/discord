@@ -71,6 +71,14 @@ fn policy() -> Result<(), String> {
 	}
 	for path in sources {
 		let text = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
+		// KI-010: the temporary live-login hook must never come back. Authentication uses only
+		// the ephemeral webview and the documented handoff, so this is a permanent invariant.
+		if text.contains("SEREIN_WEB_LOGIN_TEST") {
+			return Err(format!(
+				"Live login test hook must not ship: {}",
+				path.display()
+			));
+		}
 		let allowed = path == std::path::Path::new("crates/discord-api/src/lib.rs");
 		for (at, _) in text.match_indices(".cookie_") {
 			let call = &text[at..];
@@ -223,6 +231,58 @@ fn copy_directory(source: &std::path::Path, destination: &std::path::Path) -> Re
 	}
 	Ok(())
 }
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+fn stamp_plist(path: &std::path::Path, version: &str) -> Result<(), String> {
+	// CFBundleShortVersionString cannot carry a prerelease suffix the way Cargo versions can.
+	let short = version.split('-').next().unwrap_or(version);
+	let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
+	let key = "<key>CFBundleShortVersionString</key>";
+	let after_key = text
+		.find(key)
+		.ok_or("Info.plist has no CFBundleShortVersionString")?
+		+ key.len();
+	let open = text[after_key..]
+		.find("<string>")
+		.ok_or("Info.plist version has no value")?
+		+ after_key;
+	let close = text[open..]
+		.find("</string>")
+		.ok_or("Info.plist version has no end")?
+		+ open;
+	let mut updated = String::with_capacity(text.len() + short.len());
+	updated.push_str(&text[..open + "<string>".len()]);
+	updated.push_str(short);
+	updated.push_str(&text[close..]);
+	std::fs::write(path, updated).map_err(|e| e.to_string())
+}
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+fn package_macos(root: &std::path::Path) -> Result<(), String> {
+	let installer_dir = PathBuf::from("dist-installer");
+	std::fs::create_dir_all(&installer_dir).map_err(|e| e.to_string())?;
+	let version = env!("CARGO_PKG_VERSION");
+	let arch = if cfg!(target_arch = "aarch64") {
+		"ARM64"
+	} else {
+		"X64"
+	};
+	let app = root.join("Melon Discord.app");
+	let output = installer_dir.join(format!("melon-discord-{version}-macOS-{arch}.dmg"));
+	if std::path::Path::new("packaging/macos/build-dmg.sh").is_file()
+		&& std::env::var_os("MELON_SKIP_DMG").is_none()
+	{
+		run_tool(
+			"bash",
+			&[
+				"packaging/macos/build-dmg.sh",
+				app.to_str().ok_or("Invalid app path")?,
+				output.to_str().ok_or("Invalid output path")?,
+				version,
+			],
+		)?;
+		println!("macOS installer created: {}", output.display());
+	}
+	Ok(())
+}
 #[allow(dead_code)]
 fn package_windows(root: &std::path::Path) -> Result<(), String> {
 	let nsis_candidates = [
@@ -309,6 +369,7 @@ fn package() -> Result<(), String> {
 		std::fs::create_dir_all(app.join("MacOS")).map_err(|e| e.to_string())?;
 		std::fs::copy("packaging/macos/Info.plist", app.join("Info.plist"))
 			.map_err(|e| e.to_string())?;
+		stamp_plist(&app.join("Info.plist"), env!("CARGO_PKG_VERSION"))?;
 		app.join("MacOS").join(exe)
 	} else if cfg!(windows) {
 		// Cargo always emits `serein.exe`; the Windows package and Task Manager name
@@ -479,8 +540,20 @@ fn package() -> Result<(), String> {
 		} else {
 			identity
 		};
-		run_tool("codesign", &["--force", "--sign", &identity, bundle])?;
-		run_tool("codesign", &["--verify", "--strict", bundle])?;
+		let entitlements = std::env::var("MELON_SIGNING_ENTITLEMENTS")
+			.unwrap_or_else(|_| "packaging/macos/voice.entitlements".to_owned());
+		run_tool(
+			"codesign",
+			&[
+				"--force",
+				"--sign",
+				&identity,
+				"--entitlements",
+				&entitlements,
+				bundle,
+			],
+		)?;
+		run_tool("codesign", &["--verify", "--deep", "--strict", bundle])?;
 	}
 	if cfg!(target_os = "linux") {
 		let mut arguments = vec![
@@ -496,6 +569,9 @@ fn package() -> Result<(), String> {
 			arguments.extend(["--format", format]);
 		}
 		run_tool("python3", &arguments)?;
+	}
+	if cfg!(target_os = "macos") {
+		package_macos(&root)?;
 	}
 	if cfg!(windows) {
 		package_windows(&root)?;

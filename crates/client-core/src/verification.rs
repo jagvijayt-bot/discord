@@ -190,6 +190,7 @@ mod tests {
 	fn live() -> crate::State {
 		crate::State {
 			channels: vec![model::Channel {
+				topic: String::new(),
 				user_limit: None,
 				bitrate: None,
 				slowmode: 0,

@@ -28,10 +28,15 @@ pub const ALWAYS_ANIMATE: &str = "always-animate";
 pub const NO_NITRO_UPSELL: &str = "no-nitro-upsell";
 pub const PARTY_MODE: &str = "party-mode";
 pub const SPOTIFY_ISLAND: &str = "spotify-island";
+pub const READ_ALL_NOTIFICATIONS_BUTTON: &str = "read-all-notifications-button";
+pub const RELATIONSHIP_NOTIFIER: &str = "relationship-notifier";
+pub const TRANSLATE: &str = "translate";
+pub const USER_VOICE_SHOW: &str = "user-voice-show";
+pub const VOICE_CHAT_DOUBLE_CLICK: &str = "voice-chat-double-click";
 const SHOW_HIDDEN_CHANNELS: &str = "show-hidden-channels";
 
 /// Switched on for new installs and for preferences saved before this list existed.
-pub const DEFAULTS: [&str; 8] = [
+pub const DEFAULTS: [&str; 10] = [
 	ANIMATIONS,
 	FAKE_NITRO,
 	MESSAGE_LOGGER,
@@ -40,6 +45,8 @@ pub const DEFAULTS: [&str; 8] = [
 	SERVER_INFO,
 	PERMISSIONS_VIEWER,
 	SPOTIFY_ISLAND,
+	USER_VOICE_SHOW,
+	VOICE_CHAT_DOUBLE_CLICK,
 ];
 
 /// Most saved ids, so one device preference stays small.
@@ -62,7 +69,7 @@ struct Plugin {
 
 impl Plugin {
 	fn has_settings(&self) -> bool {
-		matches!(self.id, ANIMATIONS | SPOTIFY_ISLAND)
+		matches!(self.id, ANIMATIONS | SPOTIFY_ISLAND | TRANSLATE)
 	}
 
 	fn icon(&self) -> Option<icons::Icon> {
@@ -91,11 +98,16 @@ impl Plugin {
 			PARTY_MODE => Icon::Fire,
 			PERFORMANCE_OVERLAY => Icon::ChartBar,
 			PERMISSIONS_VIEWER => Icon::Lock,
+			READ_ALL_NOTIFICATIONS_BUTTON => Icon::Check,
+			RELATIONSHIP_NOTIFIER => Icon::Bell,
 			"reverse-image-search" => Icon::Image,
 			SERVER_INFO => Icon::Servers,
 			SHOW_HIDDEN_CHANNELS => Icon::Hash,
 			SPOTIFY_ISLAND => Icon::Spotify,
+			TRANSLATE => Icon::Globe,
 			"typing-tweaks" => Icon::Pencil,
+			USER_VOICE_SHOW => Icon::Speaker,
+			VOICE_CHAT_DOUBLE_CLICK => Icon::Speaker,
 			_ => return None,
 		})
 	}
@@ -307,6 +319,18 @@ const PLUGINS: &[Plugin] = &[
 		kind: Kind::Native,
 	},
 	Plugin {
+		id: READ_ALL_NOTIFICATIONS_BUTTON,
+		name: "Read All Notifications",
+		description: "Adds Mark All Read to the inbox, so every unread server and direct message clears in one click.",
+		kind: Kind::Native,
+	},
+	Plugin {
+		id: RELATIONSHIP_NOTIFIER,
+		name: "Relationship Notifier",
+		description: "Tells you in chat when someone removes you as a friend, or removes you from a group or server.",
+		kind: Kind::Native,
+	},
+	Plugin {
 		id: REVEAL_ALL_SPOILERS,
 		name: "RevealAllSpoilers",
 		description: "Draw spoilers and spoilered media already revealed, with no per-message click.",
@@ -355,10 +379,28 @@ const PLUGINS: &[Plugin] = &[
 		kind: Kind::Native,
 	},
 	Plugin {
+		id: TRANSLATE,
+		name: "Translate",
+		description: "Opt-in translation of messages you pick. Only that message's text goes to translate.googleapis.com, and nothing is saved to disk.",
+		kind: Kind::Native,
+	},
+	Plugin {
 		id: "typing-tweaks",
 		name: "TypingTweaks",
 		description: "Color names in the typing indicator by role.",
 		kind: Kind::Tweak(T::TypingRoleColors),
+	},
+	Plugin {
+		id: USER_VOICE_SHOW,
+		name: "User Voice Show",
+		description: "Show which voice channel someone is in, with a click to join them there.",
+		kind: Kind::Native,
+	},
+	Plugin {
+		id: VOICE_CHAT_DOUBLE_CLICK,
+		name: "Voice Chat Double Click",
+		description: "Double-click someone in a voice channel: start a direct call when you're alone, or open their profile otherwise.",
+		kind: Kind::Native,
 	},
 ];
 
@@ -371,7 +413,7 @@ pub(crate) fn publish(ctx: &egui::Context, ids: &Arc<BTreeSet<String>>) {
 pub(crate) fn on(ctx: &egui::Context, id: &str) -> bool {
 	ctx.data(|data| {
 		data.get_temp::<Arc<BTreeSet<String>>>(egui::Id::unique(KEY))
-			.is_some_and(|ids| ids.contains(id))
+			.map_or_else(|| DEFAULTS.contains(&id), |ids| ids.contains(id))
 	})
 }
 
@@ -410,6 +452,11 @@ pub fn from_saved_migrated(saved: Option<&[String]>, include_animations: bool) -
 		ids.insert(SPOTIFY_ISLAND.to_owned());
 	}
 	ids
+}
+
+/// Default switched-on built-in plugin IDs in sorted order, matching `MessagingUi::built_in_plugin_ids`.
+pub fn default_ids() -> Vec<String> {
+	from_saved(None).into_iter().collect()
 }
 
 impl MessagingUi {
@@ -749,6 +796,7 @@ impl MessagingUi {
 		let close = match open {
 			Some(ANIMATIONS) => self.animations_settings_dialog(ctx),
 			Some(SPOTIFY_ISLAND) => self.spotify_island_settings_dialog(ctx),
+			Some(TRANSLATE) => self.translate_settings_dialog(ctx),
 			_ => false,
 		};
 		if close {
@@ -974,6 +1022,46 @@ impl MessagingUi {
 								};
 							}
 							crate::spotify_lyrics::settings_ui(ui, lyrics);
+						});
+				});
+			});
+			d.footer(|ui| {
+				close = crate::dialog::action(
+					ui,
+					"extensions-ui-show-result-close",
+					crate::dialog::Action::Neutral,
+				)
+				.clicked();
+			});
+		});
+		close || response.close
+	}
+
+	fn translate_settings_dialog(&mut self, ctx: &egui::Context) -> bool {
+		let enabled = self.built_in_on(TRANSLATE);
+		let language = crate::i18n::current();
+		let colors = design::palette_for(ctx);
+		let mut close = false;
+		let response = crate::dialog::Dialog::new(
+			"translate-plugin-settings",
+			crate::i18n::translate_args("extensions-ui-settings-title", &[("name", "Translate")]),
+		)
+		.subtitle(format!(
+			"{} Melon",
+			crate::i18n::translate("extensions-ui-card-body-by")
+		))
+		.width(520.0)
+		.show(ctx, |d| {
+			d.scroll(220.0, |ui| {
+				ui.add_enabled_ui(enabled, |ui| {
+					egui::Frame::new()
+						.fill(colors.raised)
+						.stroke(egui::Stroke::new(1.0, colors.border))
+						.corner_radius(10)
+						.inner_margin(egui::Margin::symmetric(14, 10))
+						.show(ui, |ui| {
+							ui.set_width(ui.available_width());
+							crate::translate::settings_ui(ui, &mut self.translate, language);
 						});
 				});
 			});

@@ -41,7 +41,7 @@ pub struct Blur {
 	native_active: bool,
 	#[cfg(target_os = "windows")]
 	decorated: bool,
-	#[cfg(target_os = "windows")]
+	#[cfg(any(target_os = "windows", target_os = "macos"))]
 	dark_mode: Option<bool>,
 	// Keep the native display and surface alive until the protocol objects are dropped.
 	window: Arc<Window>,
@@ -59,7 +59,7 @@ impl Blur {
 			native_active: false,
 			#[cfg(target_os = "windows")]
 			decorated: window.is_decorated(),
-			#[cfg(target_os = "windows")]
+			#[cfg(any(target_os = "windows", target_os = "macos"))]
 			dark_mode: None,
 			window,
 		}
@@ -70,19 +70,28 @@ impl Blur {
 		self.native_active
 	}
 
-	/// Keep the native DWM backdrop and frame dark/light tint aligned with the app theme.
+	/// Keep the native backdrop and glass tint dark/light in step with the app theme.
 	pub fn set_dark_mode(&mut self, dark: bool) {
-		#[cfg(target_os = "windows")]
+		#[cfg(any(target_os = "windows", target_os = "macos"))]
 		{
 			if self.dark_mode == Some(dark) {
 				return;
 			}
 			self.dark_mode = Some(dark);
+		}
+		#[cfg(target_os = "windows")]
+		{
 			if let Err(error) = dwm::set_dark_mode(&self.window, dark) {
 				eprintln!("Window dark mode: {error}");
 			}
 		}
-		#[cfg(not(target_os = "windows"))]
+		#[cfg(target_os = "macos")]
+		{
+			if let Some(macos) = &self.macos {
+				macos.set_dark_mode(dark);
+			}
+		}
+		#[cfg(not(any(target_os = "windows", target_os = "macos")))]
 		let _ = dark;
 	}
 

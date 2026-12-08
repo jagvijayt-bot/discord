@@ -1,4 +1,16 @@
-# Discord compatibility — checked 2026-09-10
+# Discord compatibility — checked 2026-12-07
+
+## Voice messages and `GUILD_DELETE` availability (December 7, 2026)
+
+- **Voice messages (`flags = 1 << 13`).** **Unofficial; offline tests only, live Discord
+  sending unverified.** Recorded clips are uploaded through the standard attachment endpoint as
+  `voice-message.ogg` (RFC 7845 mono 48 kHz Ogg/Opus) with `duration_secs` (float seconds),
+  base64-encoded 256-byte `waveform` in the attachment object, and message flag `8192`
+  (`IS_VOICE_MESSAGE = 1 << 13`).
+- **Channel `topic` and `GUILD_DELETE` `unavailable`.** Channel payloads parse optional
+  `topic` (sanitized and bounded to 1,024 UTF-8 bytes) for read-only hidden-channel previews,
+  and `GUILD_DELETE` distinguishes `unavailable: true` temporary server outages from actual
+  server removals (`unavailable: false` / omitted) for state cleanup and RelationshipNotifier.
 
 ## Saved startup copy (December 4, 2026)
 

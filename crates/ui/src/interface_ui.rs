@@ -656,6 +656,7 @@ mod tests {
 
 	fn channel(id: u64, kind: u8, name: &str) -> Channel {
 		Channel {
+			topic: String::new(),
 			icon: None,
 			last_message: None,
 			id: Id(id),

@@ -38,6 +38,7 @@ fn ready() -> Event {
 				parent_id: None,
 				kind: 0,
 				name: "Synthetic".into(),
+				topic: String::new(),
 				icon: None,
 				position: 0,
 				recipients: vec![],

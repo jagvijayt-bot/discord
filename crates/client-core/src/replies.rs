@@ -601,6 +601,7 @@ mod tests {
 			freshness: Freshness::Fresh,
 			channels: (1..=3)
 				.map(|id| Channel {
+					topic: String::new(),
 					user_limit: None,
 					bitrate: None,
 					slowmode: 0,

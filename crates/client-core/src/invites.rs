@@ -499,6 +499,7 @@ mod join_tests {
 			auth: crate::auth::AuthState::Authenticated,
 			gateway_connected: true,
 			channels: vec![model::Channel {
+				topic: String::new(),
 				user_limit: None,
 				bitrate: None,
 				slowmode: 0,
@@ -532,6 +533,7 @@ mod join_tests {
 			gateway_connected: true,
 			channels: vec![
 				model::Channel {
+					topic: String::new(),
 					user_limit: None,
 					bitrate: None,
 					slowmode: 0,
@@ -549,6 +551,7 @@ mod join_tests {
 					message_count: None,
 				},
 				model::Channel {
+					topic: String::new(),
 					user_limit: None,
 					bitrate: None,
 					slowmode: 0,

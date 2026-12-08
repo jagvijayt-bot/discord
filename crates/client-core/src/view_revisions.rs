@@ -117,6 +117,7 @@ mod tests {
 	fn message_churn_preserves_catalogs_and_guild_rows_but_updates_dm_order_and_badges() {
 		let mut state = State {
 			channels: vec![Channel {
+				topic: String::new(),
 				user_limit: None,
 				bitrate: None,
 				slowmode: 0,

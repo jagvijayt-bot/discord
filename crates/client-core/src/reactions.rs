@@ -754,6 +754,7 @@ mod tests {
 			selected: Some(channel),
 			user: Some(message.author.clone()),
 			channels: vec![Channel {
+				topic: String::new(),
 				user_limit: None,
 				bitrate: None,
 				slowmode: 0,
@@ -845,6 +846,7 @@ mod tests {
 				selected: Some(channel),
 				user: Some(message.author.clone()),
 				channels: vec![Channel {
+					topic: String::new(),
 					user_limit: None,
 					bitrate: None,
 					slowmode: 0,
@@ -1113,6 +1115,7 @@ mod tests {
 				selected: Some(channel),
 				user: Some(message.author.clone()),
 				channels: vec![Channel {
+					topic: String::new(),
 					user_limit: None,
 					bitrate: None,
 					slowmode: 0,
@@ -1407,6 +1410,7 @@ mod tests {
 				emojis: None,
 			}],
 			channels: vec![Channel {
+				topic: String::new(),
 				user_limit: None,
 				bitrate: None,
 				slowmode: 0,

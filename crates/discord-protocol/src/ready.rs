@@ -412,6 +412,7 @@ impl<'de> Deserialize<'de> for Guilds {
 						));
 					}
 					out.items.push(crate::GuildDto {
+						unavailable: false,
 						default_message_notifications: guild.default_message_notifications,
 						id: guild.id,
 						emojis: optional(guild.emojis, &mut unavailable),
@@ -623,6 +624,7 @@ mod tests {
 						id: Id(index as u64 + 100),
 						guild_id: Some(Id(1)),
 						name: None,
+						topic: None,
 						kind: 0,
 						icon: None,
 						flags: 1 << 17,

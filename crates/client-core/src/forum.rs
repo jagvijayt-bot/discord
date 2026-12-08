@@ -712,6 +712,7 @@ mod tests {
 
 	fn channel(id: u64, parent: Option<Id>, kind: u8) -> Channel {
 		Channel {
+			topic: String::new(),
 			user_limit: None,
 			bitrate: None,
 			slowmode: 0,

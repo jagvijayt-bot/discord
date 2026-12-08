@@ -915,6 +915,18 @@ fn default_device_changed(
 	selection.is_none()
 		&& opened.is_some_and(|opened| lookup().is_some_and(|current| current != opened))
 }
+/// Recording is user-started and has no call to cancel against, so it asks the system
+/// directly instead of waiting on a call gate. Non-macOS platforms authorize on capture.
+pub fn authorize_recording() -> Result<(), String> {
+	#[cfg(target_os = "macos")]
+	{
+		permission_macos::authorize_recording()
+	}
+	#[cfg(not(target_os = "macos"))]
+	{
+		Ok(())
+	}
+}
 fn open_input_stream(
 	_host: &cpal::Host,
 	input: &cpal::Device,

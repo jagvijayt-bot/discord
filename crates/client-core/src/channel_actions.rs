@@ -1006,6 +1006,7 @@ impl State {
 						self.apply(crate::Envelope {
 							generation: self.generation,
 							event: crate::Event::ChannelChanged(model::ChannelPatch {
+								topic: model::Patch::Absent,
 								user_limit: Patch::Absent,
 								bitrate: Patch::Absent,
 								slowmode: Patch::Absent,
@@ -1187,6 +1188,7 @@ impl State {
 					self.apply(crate::Envelope {
 						generation: self.generation,
 						event: crate::Event::ChannelChanged(model::ChannelPatch {
+							topic: model::Patch::Absent,
 							user_limit: Patch::Absent,
 							bitrate: Patch::Absent,
 							slowmode: Patch::Absent,
@@ -1205,6 +1207,7 @@ impl State {
 						self.apply(crate::Envelope {
 							generation: self.generation,
 							event: crate::Event::ChannelChanged(model::ChannelPatch {
+								topic: model::Patch::Absent,
 								user_limit: Patch::Absent,
 								bitrate: Patch::Absent,
 								slowmode: Patch::Absent,
@@ -1287,6 +1290,7 @@ mod tests {
 				emojis: None,
 			}],
 			channels: vec![model::Channel {
+				topic: String::new(),
 				user_limit: None,
 				bitrate: None,
 				slowmode: 0,
@@ -1513,6 +1517,7 @@ mod tests {
 	fn owned_post() -> (State, model::Channel, PostDetails) {
 		let mut state = state();
 		let thread = model::Channel {
+			topic: String::new(),
 			user_limit: None,
 			bitrate: None,
 			slowmode: 0,
@@ -1608,6 +1613,7 @@ mod tests {
 			event: CoreEvent::ThreadChanged {
 				guild: Id(2),
 				patch: model::ChannelPatch {
+					topic: model::Patch::Absent,
 					user_limit: Patch::Absent,
 					bitrate: Patch::Absent,
 					slowmode: Patch::Absent,
@@ -1671,6 +1677,7 @@ mod tests {
 		state.apply(Envelope {
 			generation: state.generation,
 			event: CoreEvent::ChannelChanged(model::ChannelPatch {
+				topic: model::Patch::Absent,
 				user_limit: Patch::Absent,
 				bitrate: Patch::Absent,
 				slowmode: Patch::Absent,
@@ -1717,6 +1724,7 @@ mod tests {
 			command,
 			Ok(Outcome::Channel {
 				channel: Box::new(model::Channel {
+					topic: String::new(),
 					user_limit: None,
 					bitrate: None,
 					slowmode: 0,
@@ -1757,6 +1765,7 @@ mod tests {
 			command,
 			Ok(Outcome::Channel {
 				channel: Box::new(model::Channel {
+					topic: String::new(),
 					user_limit: None,
 					bitrate: None,
 					slowmode: 0,
@@ -1890,6 +1899,7 @@ mod tests {
 			let mut renamed = state.channels[0].clone();
 			renamed.name = "renamed".into();
 			state.observe_channel_action(&CoreEvent::ChannelChanged(model::ChannelPatch {
+				topic: model::Patch::Absent,
 				user_limit: Patch::Absent,
 				bitrate: Patch::Absent,
 				slowmode: Patch::Absent,

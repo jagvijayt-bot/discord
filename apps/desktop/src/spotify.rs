@@ -4,6 +4,12 @@ use discord_protocol::spotify::Activity;
 use std::{sync::Arc, time::Duration};
 use tokio::sync::watch;
 
+/// Largest artwork image decoded or fetched; anything bigger is dropped unread.
+const MAX_ARTWORK_BYTES: usize = 2 * 1024 * 1024;
+/// Longest artwork URL accepted from a local media session.
+#[cfg(target_os = "macos")]
+const MAX_ARTWORK_URL: usize = 512;
+
 pub async fn run(
 	api: Arc<discord_api::DiscordApi>,
 	user: model::Id,
@@ -128,6 +134,7 @@ impl SpotifyBridge {
 		demo_mode: bool,
 		ctx: &eframe::egui::Context,
 		state: &mut ui::SpotifyState,
+		runtime: &tokio::runtime::Runtime,
 	) {
 		if !enabled {
 			self.stop();
@@ -145,7 +152,7 @@ impl SpotifyBridge {
 
 		state.demo_mode = false;
 		if self.worker.is_none() {
-			self.start(ctx.clone());
+			self.start(ctx.clone(), runtime.handle().clone());
 		}
 		state.connected = self.worker.is_some();
 
@@ -170,7 +177,7 @@ impl SpotifyBridge {
 		}
 	}
 
-	fn start(&mut self, ctx: eframe::egui::Context) {
+	fn start(&mut self, ctx: eframe::egui::Context, handle: tokio::runtime::Handle) {
 		let alive = Arc::new(std::sync::atomic::AtomicBool::new(true));
 		let (update_tx, update_rx) = std::sync::mpsc::channel();
 		let (cmd_tx, cmd_rx) = std::sync::mpsc::channel();
@@ -178,7 +185,7 @@ impl SpotifyBridge {
 		let spawned = std::thread::Builder::new()
 			.name("melon-spotify-bridge".to_owned())
 			.spawn(move || {
-				bridge_worker(worker_alive, update_tx, cmd_rx, ctx);
+				bridge_worker(worker_alive, update_tx, cmd_rx, ctx, handle);
 			});
 		if spawned.is_ok() {
 			self.worker = Some(RunningBridge {
@@ -225,9 +232,8 @@ fn looks_like_ad(id: &str, artist: &str, title: &str) -> bool {
 }
 
 /// Decodes raw PNG/JPEG/WebP artwork bytes into a bounded 128x128 RGBA `ColorImage`.
-#[allow(dead_code)] // Used by the Windows and Linux bridges.
 fn decode_artwork_bytes(bytes: &[u8]) -> Option<Arc<eframe::egui::ColorImage>> {
-	if bytes.is_empty() || bytes.len() > 2 * 1024 * 1024 {
+	if bytes.is_empty() || bytes.len() > MAX_ARTWORK_BYTES {
 		return None;
 	}
 	let decoded = image::load_from_memory(bytes).ok()?;
@@ -246,7 +252,6 @@ fn decode_artwork_bytes(bytes: &[u8]) -> Option<Arc<eframe::egui::ColorImage>> {
 
 /// Tracks the last emitted snapshot so steady playback doesn't spam UI updates or repaints.
 #[derive(Default)]
-#[allow(dead_code)] // Artwork caching is unused by the macOS bridge.
 struct EmissionDeduper {
 	last: Option<ui::SpotifyTrack>,
 	last_artwork: Option<(String, u64, Arc<eframe::egui::ColorImage>)>,
@@ -474,6 +479,7 @@ while ($true) {
 		updates: std::sync::mpsc::Sender<Option<ui::SpotifyTrack>>,
 		mut commands: std::sync::mpsc::Receiver<ui::SpotifyCommand>,
 		ctx: eframe::egui::Context,
+		_handle: tokio::runtime::Handle,
 	) {
 		let encoded = encode_utf16le_base64(WINDOWS_SCRIPT);
 		let mut deduper = EmissionDeduper::default();
@@ -666,13 +672,18 @@ for (const n of apps) {
     if (st === 'stopped') continue;
     const t = a.currentTrack;
     const dur = Number(t.duration()) || 0;
+    let art = '';
+    if (n === 'Spotify') {
+      try { art = String(t.artworkUrl() || ''); } catch (e) { art = ''; }
+    }
     out = {
       state: st,
       title: String(t.name() || ''),
       artist: String(t.artist() || ''),
       album: String(t.album() || ''),
       length: n === 'Music' ? dur * 1000 : dur,
-      position: (Number(a.playerPosition()) || 0) * 1000
+      position: (Number(a.playerPosition()) || 0) * 1000,
+      art: art
     };
     if (st === 'playing') break;
   } catch (e) {}
@@ -693,6 +704,82 @@ JSON.stringify(out);
 		length: f64,
 		#[serde(default)]
 		position: f64,
+		#[serde(default)]
+		art: String,
+	}
+
+	/// Artwork hosts Spotify's own media sessions point at. A session can name any host, so a URL
+	/// is fetched only on an exact match.
+	const ARTWORK_HOSTS: [&str; 4] = [
+		"i.scdn.co",
+		"mosaic.scdn.co",
+		"image-cdn-ak.spotifycdn.com",
+		"image-cdn-fa.spotifycdn.com",
+	];
+	const ARTWORK_CONNECT_TIMEOUT: Duration = Duration::from_secs(4);
+	const ARTWORK_TIMEOUT: Duration = Duration::from_secs(8);
+
+	fn artwork_client() -> Option<wreq::Client> {
+		static CLIENT: std::sync::OnceLock<Option<wreq::Client>> = std::sync::OnceLock::new();
+		CLIENT
+			.get_or_init(|| {
+				wreq::Client::builder()
+					.https_only(true)
+					.redirect(wreq::redirect::Policy::none())
+					.retry(wreq::retry::Policy::never())
+					.no_gzip()
+					.connect_timeout(ARTWORK_CONNECT_TIMEOUT)
+					.timeout(ARTWORK_TIMEOUT)
+					.build()
+					.ok()
+			})
+			.clone()
+	}
+
+	/// Whether `raw` is an HTTPS URL on an allowlisted artwork host, within the length bound.
+	pub(super) fn is_allowed_artwork_url(raw: &str) -> bool {
+		if raw.is_empty() || raw.len() > MAX_ARTWORK_URL {
+			return false;
+		}
+		url::Url::parse(raw).is_ok_and(|url| {
+			url.scheme() == "https"
+				&& url.username().is_empty()
+				&& url.password().is_none()
+				&& url.port_or_known_default() == Some(443)
+				&& url
+					.host_str()
+					.is_some_and(|host| ARTWORK_HOSTS.contains(&host))
+		})
+	}
+
+	/// Fetches one allowlisted artwork image. Redirects are refused and the body is never read
+	/// past `MAX_ARTWORK_BYTES`.
+	async fn fetch_artwork(url: String) -> Option<Vec<u8>> {
+		if !is_allowed_artwork_url(&url) {
+			return None;
+		}
+		let client = artwork_client()?;
+		let response = client.get(url.as_str()).send().await.ok()?;
+		if response.status() != wreq::StatusCode::OK
+			|| response
+				.content_length()
+				.is_some_and(|length| length > MAX_ARTWORK_BYTES as u64)
+		{
+			return None;
+		}
+		let mut bytes = Vec::new();
+		let mut body = std::pin::pin!(response.bytes_stream());
+		while let Some(chunk) = futures_util::StreamExt::next(&mut body)
+			.await
+			.transpose()
+			.ok()?
+		{
+			if chunk.len() > MAX_ARTWORK_BYTES - bytes.len() {
+				return None;
+			}
+			bytes.extend_from_slice(&chunk);
+		}
+		Some(bytes)
 	}
 
 	pub fn run(
@@ -700,11 +787,40 @@ JSON.stringify(out);
 		updates: std::sync::mpsc::Sender<Option<ui::SpotifyTrack>>,
 		commands: std::sync::mpsc::Receiver<ui::SpotifyCommand>,
 		ctx: eframe::egui::Context,
+		handle: tokio::runtime::Handle,
 	) {
 		let mut deduper = EmissionDeduper::default();
+		// One finished image plus one in flight: a slow fetch can never build a backlog while
+		// polling and commands keep running on this thread.
+		let (art_tx, art_rx) = std::sync::mpsc::sync_channel::<(String, Option<Vec<u8>>)>(2);
+		let mut art_requested: Option<String> = None;
+		let mut art_pending = false;
+		let mut current: Option<(String, ui::SpotifyTrack)> = None;
 		while alive.load(Ordering::Relaxed) {
 			while let Ok(cmd) = commands.try_recv() {
 				send_command(cmd);
+			}
+			// Artwork arrives on the runtime; showing it never waits for the next poll.
+			let mut arrived = false;
+			while let Ok((key, bytes)) = art_rx.try_recv() {
+				if art_requested.as_deref() == Some(key.as_str()) {
+					art_pending = false;
+				}
+				if let Some((track_key, track)) = current.as_mut()
+					&& *track_key == key
+				{
+					let (artwork, artwork_key) = deduper.resolve_artwork(&key, bytes);
+					track.artwork = artwork;
+					track.artwork_key = artwork_key;
+					arrived = true;
+				}
+			}
+			if arrived
+				&& let Some((_, track)) = &current
+				&& let Some(emitted) = deduper.accept(Some(track.clone()), Instant::now())
+			{
+				let _ = updates.send(emitted);
+				ctx.request_repaint();
 			}
 			let output = Command::new("osascript")
 				.args(["-l", "JavaScript", "-e", POLL_JXA])
@@ -718,33 +834,65 @@ JSON.stringify(out);
 				&& let Ok(p) = serde_json::from_str::<MacPayload>(text.trim())
 			{
 				let now = Instant::now();
-				let track = if p.state == "none" || p.title.trim().is_empty() {
+				let polled = if p.state == "none" || p.title.trim().is_empty() {
 					None
 				} else {
 					playing = p.state == "playing";
 					let duration_ms = p.length.max(0.0).round() as u64;
 					let position_ms =
 						(p.position.max(0.0).round() as u64).min(duration_ms.max(u64::MAX / 2));
-					Some(ui::SpotifyTrack {
-						title: p.title,
-						artist: p.artist,
-						album: p.album,
-						duration_ms,
-						position_ms,
-						playing,
-						is_ad: false,
-						updated_at: Some(now),
-						artwork: None,
-						artwork_key: 0,
-						can_seek: duration_ms > 0,
-					})
+					let key = format!(
+						"{}|{}",
+						p.artist.trim().to_lowercase(),
+						p.title.trim().to_lowercase()
+					);
+					let (artwork, artwork_key) = deduper.resolve_artwork(&key, None);
+					let art = p.art;
+					// One fetch per track key, off this thread, so a wild session URL cannot
+					// stall playback updates.
+					if art_requested.as_deref() != Some(key.as_str()) {
+						art_requested = Some(key.clone());
+						art_pending = !art.is_empty();
+						if art_pending {
+							let sent = key.clone();
+							let tx = art_tx.clone();
+							handle.spawn(async move {
+								let bytes = fetch_artwork(art).await;
+								// Never wait on the bounded channel: a stale image is dropped and
+								// the track key decides whether the next one is shown.
+								let _ = tx.try_send((sent, bytes));
+							});
+						}
+					}
+					Some((
+						key,
+						ui::SpotifyTrack {
+							title: p.title,
+							artist: p.artist,
+							album: p.album,
+							duration_ms,
+							position_ms,
+							playing,
+							is_ad: false,
+							updated_at: Some(now),
+							artwork,
+							artwork_key,
+							can_seek: duration_ms > 0,
+						},
+					))
 				};
-				if let Some(emitted) = deduper.accept(track, now) {
+				if let Some(emitted) =
+					deduper.accept(polled.as_ref().map(|(_, track)| track.clone()), now)
+				{
 					let _ = updates.send(emitted);
 					ctx.request_repaint();
 				}
+				current = polled;
+				if current.is_none() {
+					art_pending = false;
+				}
 			}
-			let wait = if playing {
+			let wait = if playing || art_pending {
 				Duration::from_millis(500)
 			} else {
 				Duration::from_millis(1000)
@@ -790,6 +938,7 @@ mod platform_bridge {
 		updates: std::sync::mpsc::Sender<Option<ui::SpotifyTrack>>,
 		commands: std::sync::mpsc::Receiver<ui::SpotifyCommand>,
 		ctx: eframe::egui::Context,
+		_handle: tokio::runtime::Handle,
 	) {
 		let mut deduper = EmissionDeduper::default();
 		while alive.load(Ordering::Relaxed) {
@@ -919,6 +1068,7 @@ mod platform_bridge {
 		_updates: std::sync::mpsc::Sender<Option<ui::SpotifyTrack>>,
 		_commands: std::sync::mpsc::Receiver<ui::SpotifyCommand>,
 		_ctx: eframe::egui::Context,
+		_handle: tokio::runtime::Handle,
 	) {
 	}
 }
@@ -928,8 +1078,9 @@ fn bridge_worker(
 	updates: std::sync::mpsc::Sender<Option<ui::SpotifyTrack>>,
 	commands: std::sync::mpsc::Receiver<ui::SpotifyCommand>,
 	ctx: eframe::egui::Context,
+	handle: tokio::runtime::Handle,
 ) {
-	platform_bridge::run(alive, updates, commands, ctx);
+	platform_bridge::run(alive, updates, commands, ctx, handle);
 }
 
 fn sleep_interruptible(alive: &std::sync::atomic::AtomicBool, total: Duration) -> bool {
@@ -993,11 +1144,11 @@ fn decode_base64(input: &str) -> Option<Vec<u8>> {
 		}
 	}
 	let cleaned: Vec<u8> = input.bytes().filter(|b| !b.is_ascii_whitespace()).collect();
-	if cleaned.is_empty() || cleaned.len() % 4 != 0 {
+	if cleaned.is_empty() || !cleaned.len().is_multiple_of(4) {
 		return None;
 	}
 	let mut out = Vec::with_capacity(cleaned.len() / 4 * 3);
-	for chunk in cleaned.chunks_exact(4) {
+	for chunk in cleaned.as_chunks::<4>().0 {
 		let a = val(chunk[0])?;
 		let b = val(chunk[1])?;
 		out.push((a << 2) | (b >> 4));
@@ -1070,5 +1221,27 @@ mod bridge_tests {
 		// Play/pause, a track change or losing the session all change the island.
 		assert!(deduper.accept(Some(track(false, 10_400)), now).is_some());
 		assert!(deduper.accept(None, now).is_some());
+	}
+
+	#[cfg(target_os = "macos")]
+	#[test]
+	fn artwork_urls_must_be_https_on_an_allowlisted_host() {
+		assert!(platform_bridge::is_allowed_artwork_url(
+			"https://i.scdn.co/image/abc"
+		));
+		assert!(platform_bridge::is_allowed_artwork_url(
+			"https://image-cdn-ak.spotifycdn.com/image/abc"
+		));
+		assert!(!platform_bridge::is_allowed_artwork_url(
+			"http://i.scdn.co/image/abc"
+		));
+		assert!(!platform_bridge::is_allowed_artwork_url(
+			"https://evil.example/i.scdn.co/image/abc"
+		));
+		assert!(!platform_bridge::is_allowed_artwork_url(
+			"https://i.scdn.co.evil.example/image/abc"
+		));
+		let oversized = format!("https://i.scdn.co/{}", "a".repeat(MAX_ARTWORK_URL));
+		assert!(!platform_bridge::is_allowed_artwork_url(&oversized));
 	}
 }

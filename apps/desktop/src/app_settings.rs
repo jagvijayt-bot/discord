@@ -159,17 +159,39 @@ impl Settings {
 			built_in_plugins: if ui.safe_mode {
 				self.current.built_in_plugins.clone()
 			} else {
-				Some(ui.built_in_plugin_ids())
+				let ids = ui.built_in_plugin_ids();
+				if self.current.built_in_plugins.is_none()
+					&& ((!self.loaded && ids.is_empty())
+						|| ids == ui::built_in_plugin_default_ids())
+				{
+					None
+				} else {
+					Some(ids)
+				}
 			},
 			animations: if ui.safe_mode {
 				self.current.animations
 			} else {
-				Some(to_stored_animations(ui.animation_settings))
+				let stored = to_stored_animations(ui.animation_settings);
+				if self.current.animations.is_none()
+					&& stored == local_store::AnimationPreferences::default()
+				{
+					None
+				} else {
+					Some(stored)
+				}
 			},
 			spotify_island: if ui.safe_mode {
 				self.current.spotify_island
 			} else {
-				Some(to_stored_spotify_island(ui.spotify.settings))
+				let stored = to_stored_spotify_island(ui.spotify.settings);
+				if self.current.spotify_island.is_none()
+					&& stored == local_store::SpotifyIslandPreferences::default()
+				{
+					None
+				} else {
+					Some(stored)
+				}
 			},
 			lyrics: if ui.safe_mode {
 				self.current.lyrics
@@ -910,6 +932,7 @@ mod tests {
 		ui.preload_on_hover = defaults.preload_on_hover;
 		ui.auto_idle = defaults.auto_idle;
 		ui.custom_title_bar = defaults.custom_title_bar;
+		ui.liquid_glass = defaults.liquid_glass;
 		ui.setup_pending = !defaults.setup_done;
 		settings.observe(&ui);
 		assert!(

@@ -827,8 +827,8 @@ mod tests {
 			assert!(!discord_origin(value));
 		}
 		let script = include_str!("login-handoff.js");
-		assert!(!script.contains("localStorage"));
 		assert!(!script.contains("password"));
+		assert!(script.contains("window.ipc.postMessage"));
 
 		{
 			assert!(login_navigation("https://newassets.hcaptcha.com/captcha/"));

@@ -1245,6 +1245,7 @@ mod tests {
 			channels: [20, 21]
 				.into_iter()
 				.map(|id| Channel {
+					topic: String::new(),
 					user_limit: None,
 					bitrate: None,
 					slowmode: 0,

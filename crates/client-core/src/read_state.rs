@@ -1113,6 +1113,7 @@ mod navigation_tests {
 			freshness: Freshness::Fresh,
 			selected: Some(Id(1)),
 			channels: vec![Channel {
+				topic: String::new(),
 				user_limit: None,
 				bitrate: None,
 				slowmode: 0,

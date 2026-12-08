@@ -97,6 +97,7 @@ fn navigation(conversations: u64, padding: u64) {
 		.chain(20..20 + conversations)
 		.map(Id)
 		.map(|id| model::Channel {
+			topic: String::new(),
 			user_limit: None,
 			bitrate: None,
 			slowmode: 0,
@@ -202,6 +203,7 @@ fn hover_navigation() {
 	state.timeline.clear();
 	state.channels = (100..140)
 		.map(|id| model::Channel {
+			topic: String::new(),
 			user_limit: None,
 			bitrate: None,
 			slowmode: 0,

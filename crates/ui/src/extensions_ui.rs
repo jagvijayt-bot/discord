@@ -10,13 +10,13 @@ use std::{collections::BTreeMap, sync::Arc};
 /// A reversible text replacement tied to the exact original message text.
 #[derive(Clone, PartialEq, Eq)]
 pub(crate) struct AlternativeView {
-	plugin: Arc<str>,
-	plugin_name: Arc<str>,
-	note: Arc<str>,
+	pub(crate) plugin: Arc<str>,
+	pub(crate) plugin_name: Arc<str>,
+	pub(crate) note: Arc<str>,
 	pub(crate) text: Arc<str>,
 	pub(crate) show: bool,
 	pub(crate) channel: Id,
-	original: Arc<str>,
+	pub(crate) original: Arc<str>,
 }
 
 impl AlternativeView {

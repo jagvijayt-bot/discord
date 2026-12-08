@@ -47,6 +47,7 @@ pub struct PillTab<'a> {
 	icon: Option<icons::Icon>,
 	badge: Option<usize>,
 	enabled: bool,
+	indent: f32,
 }
 
 impl<'a> PillTab<'a> {
@@ -56,6 +57,7 @@ impl<'a> PillTab<'a> {
 			icon: None,
 			badge: None,
 			enabled: true,
+			indent: 0.0,
 		}
 	}
 
@@ -74,6 +76,12 @@ impl<'a> PillTab<'a> {
 	/// A disabled tab keeps its place but cannot be picked or focused.
 	pub fn enabled(mut self, enabled: bool) -> Self {
 		self.enabled = enabled;
+		self
+	}
+
+	/// Nests the row under its parent in a vertical rail: the pill and the label move in.
+	pub fn indent(mut self, indent: f32) -> Self {
+		self.indent = indent.max(0.0);
 		self
 	}
 }
@@ -192,15 +200,23 @@ fn bar(
 			0.0
 		};
 		let badge_width = badges[index].1;
-		let text_max = (inner_width - 2.0 * TAB_PADDING - icon_width - badge_width).max(8.0);
+		let indent = if vertical {
+			tab.indent.min(inner_width / 2.0)
+		} else {
+			0.0
+		};
+		let text_max =
+			(inner_width - indent - 2.0 * TAB_PADDING - icon_width - badge_width).max(8.0);
 		let label = ui
 			.painter()
 			.layout_job(label_job(tab.label, &font, text_max));
 		let natural = label.size().x + icon_width + badge_width + 2.0 * TAB_PADDING;
 		let tab_width = natural.max(MIN_TAB_WIDTH).min(inner_width);
 		if vertical {
-			let rect =
-				Rect::from_min_size(egui::pos2(TRACK_PADDING, y), egui::vec2(inner_width, ROW));
+			let rect = Rect::from_min_size(
+				egui::pos2(TRACK_PADDING + indent, y),
+				egui::vec2(inner_width - indent, ROW),
+			);
 			y += ROW + ROW_GAP;
 			// The track height comes from `rows`; leaving it at 1 let later rows overlap the next widget.
 			rows = index + 1;
@@ -904,7 +920,6 @@ mod tests {
 			PillTab::new("Storage"),
 		];
 		let mut track = Rect::NOTHING;
-		let mut labels = Vec::new();
 		let mut available = 0.0;
 		let output = ctx.run_ui(
 			egui::RawInput {
@@ -920,7 +935,7 @@ mod tests {
 				track = response.response.rect;
 			},
 		);
-		labels = texts(&output.shapes);
+		let labels = texts(&output.shapes);
 		output.drop_without_applying_deltas();
 		let expected = 2.0 * TRACK_PADDING + 3.0 * ROW + 2.0 * ROW_GAP;
 		assert!(

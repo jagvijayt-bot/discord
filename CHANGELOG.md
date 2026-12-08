@@ -8,6 +8,34 @@ as `-nightly.1`.
 
 ## [Unreleased]
 
+## [1.2.0] — 2026-12-07
+
+### Added
+
+- **macOS full release & parity:**
+  - macOS ARM64 `.dmg` installer (660×420 Retina drag-to-Applications canvas) and macOS in-app updater (`.zip` verification with Developer ID / ad-hoc fallback, Mach-O check, quarantine strip).
+  - macOS CI and dual Windows + macOS ARM64 release workflows.
+  - **Spotify Dynamic Island album artwork on macOS** via JXA `artworkUrl()` and a bounded, host-allowlisted HTTPS fetch.
+  - **macOS Liquid Glass dark/light `NSAppearance` sync** on the native `NSVisualEffectView` (without fighting `ThemePreference::System`).
+- **7 native Vencord/Equicord plugins** (with all 15 Fluent translation catalogs updated):
+  - **MessageLogger v2:** copy deleted message text, copy full edit history, search session-cached deleted/edited messages in the search panel, and localized earlier-version tooltip.
+  - **ShowHiddenChannels:** lock icon, channel `topic` in model/protocol, and read-only click preview showing the channel topic and roles with access (never navigates or fetches history).
+  - **RelationshipNotifier:** opt-in session alerts when unfriended, removed from a group DM, or kicked/banned from a server (`GUILD_DELETE` outages with `unavailable: true` are distinguished from actual removals).
+  - **UserVoiceShow:** built-in toggle gating voice badges across profiles, member lists, and DM rows, plus clickable DM voice badges to jump into the active channel.
+  - **ReadAllNotificationsButton:** opt-in pinned "Mark All Read" rail tile below Home.
+  - **VoiceChatDoubleClick:** built-in toggle (on by default to match existing behavior; turning it off enables single-click voice channel join).
+  - **Translate:** opt-in single-message inline translation via `translate.googleapis.com` with target-language selector, reversible original/translated toggle, and memory-only bounded cache (nothing written to disk).
+- **Voice messages:** native microphone recording (`cpal` + lock-free ring buffer + `opus2` + RFC 7845 Ogg/Opus muxer + 256-bucket waveform) from the composer microphone button, uploaded with Discord's `IS_VOICE_MESSAGE` flag (`1 << 13`; unofficial protocol, live Discord send unverified).
+- **Corrupt local-store recovery (`KI-009`):** `PRAGMA quick_check(1)` startup verification quarantines damaged databases and sidecars (capped at 3 copies) and starts cleanly with a visible notice instead of silently degrading.
+- **Policy guard (`KI-010`):** `cargo xtask policy` permanently rejects `SEREIN_WEB_LOGIN_TEST` in `apps/` and `crates/`.
+
+### Fixed
+
+- **RTCP Sender Reports (RFC 3550):** fixed duplicate SSRC word in `Encryption::sender_report` so sealed sender reports are a spec-compliant 28 bytes (8-byte header + 20-byte sender info), added 5-second sender reports for stream audio (`audio_ssrc`), and derived soundshare audio RTP timestamps from quantized 20 ms wall-clock elapsed time to prevent A/V drift across skipped ticks.
+- **Fly-arc animation `NaN`:** clamped `(PI * t).sin()` to `>= 0.0` before `.powf(0.85)` in `eval_fly_arc` so `t = 1.0` lands cleanly on the target size.
+- **Startup preference dirty-flag race:** `Settings::observe` keeps default `None` fields (`built_in_plugins`, `animations`, `spotify_island`) unset until changed so startup defaults never mark preferences dirty.
+- **Workspace Clippy (`-D warnings`):** fixed all Clippy lints across `apps/desktop`, `crates/ui`, `crates/client-core`, and `crates/discord-api`.
+
 ## [1.1.0] — 2026-12-07
 
 ### Added

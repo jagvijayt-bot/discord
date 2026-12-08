@@ -345,6 +345,7 @@ mod tests {
 	fn the_group_picker_filters_current_members_and_targets_the_existing_group() {
 		let (mut state, people) = fixture();
 		state.channels.push(model::Channel {
+			topic: String::new(),
 			id: Id(50),
 			guild: None,
 			kind: 3,
@@ -409,6 +410,7 @@ mod tests {
 		);
 		// Regression: choosing the group already on screen sends nothing but still closes.
 		state.channels.push(model::Channel {
+			topic: String::new(),
 			user_limit: None,
 			bitrate: None,
 			slowmode: 0,

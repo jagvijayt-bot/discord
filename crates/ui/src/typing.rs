@@ -318,6 +318,7 @@ mod tests {
 				cosmetics: None,
 			}),
 			channels: vec![Channel {
+				topic: String::new(),
 				user_limit: None,
 				bitrate: None,
 				slowmode: 0,
@@ -773,6 +774,7 @@ mod tests {
 		typist.id = Id(7);
 		typist.name = "Synthetic typist".into();
 		state.channels.push(Channel {
+			topic: String::new(),
 			user_limit: None,
 			bitrate: None,
 			slowmode: 0,

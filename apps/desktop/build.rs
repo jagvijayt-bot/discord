@@ -8,8 +8,9 @@ fn main() {
 	}
 	println!("cargo:rerun-if-changed=../../packaging/macos/Info.plist");
 	if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
-		// ScreenCaptureKit's Swift bridge uses the system Swift runtime.
+		// ScreenCaptureKit's Swift bridge uses the system Swift runtime and compatibility shims.
 		println!("cargo:rustc-link-arg=-Wl,-rpath,/usr/lib/swift");
+		add_macos_swift_link_search();
 		// cargo run has no app bundle: embed the same microphone usage description.
 		let plist = std::path::Path::new(&std::env::var("CARGO_MANIFEST_DIR").unwrap())
 			.join("../../packaging/macos/Info.plist");
@@ -17,6 +18,32 @@ fn main() {
 			"cargo:rustc-link-arg-bin=serein=-Wl,-sectcreate,__TEXT,__info_plist,{}",
 			plist.display()
 		);
+	}
+}
+
+fn add_macos_swift_link_search() {
+	use std::{path::PathBuf, process::Command};
+
+	let mut candidates: Vec<PathBuf> = Vec::new();
+	if let Ok(output) = Command::new("xcode-select").arg("-p").output()
+		&& output.status.success()
+	{
+		let dev_dir = PathBuf::from(String::from_utf8_lossy(&output.stdout).trim());
+		candidates.push(dev_dir.join("usr/lib/swift/macosx"));
+		candidates.push(dev_dir.join("Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx"));
+	}
+	candidates.push(PathBuf::from(
+		"/Library/Developer/CommandLineTools/usr/lib/swift/macosx",
+	));
+	candidates.push(PathBuf::from(
+		"/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx",
+	));
+
+	for path in candidates {
+		if path.is_dir() {
+			println!("cargo:rustc-link-search=native={}", path.display());
+			break;
+		}
 	}
 }
 

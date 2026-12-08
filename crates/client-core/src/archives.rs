@@ -281,6 +281,7 @@ mod tests {
 
 	fn channel(id: u64, parent: Option<Id>, kind: u8) -> Channel {
 		Channel {
+			topic: String::new(),
 			user_limit: None,
 			bitrate: None,
 			slowmode: 0,
@@ -575,6 +576,7 @@ mod tests {
 						Event::ThreadChanged {
 							guild: Id(guild),
 							patch: model::ChannelPatch {
+								topic: model::Patch::Absent,
 								user_limit: model::Patch::Absent,
 								bitrate: model::Patch::Absent,
 								slowmode: model::Patch::Absent,

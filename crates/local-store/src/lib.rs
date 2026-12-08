@@ -426,12 +426,42 @@ pub enum StoreError {
 	Unavailable,
 	Capacity,
 	Incompatible,
+	/// The file is not a readable SQLite database. Only this variant may be quarantined.
+	Corrupt,
 }
 type Result<T> = std::result::Result<T, StoreError>;
-impl From<rusqlite::Error> for StoreError {
-	fn from(_: rusqlite::Error) -> Self {
-		Self::Unavailable
+
+/// Only an unreadable database is quarantinable. A lock, full disk or denied permission must
+/// never discard the owner's data, so those stay `Unavailable`.
+fn diagnose(error: &rusqlite::Error) -> StoreError {
+	match error {
+		rusqlite::Error::SqliteFailure(code, _)
+			if matches!(
+				code.code,
+				rusqlite::ErrorCode::NotADatabase | rusqlite::ErrorCode::DatabaseCorrupt
+			) =>
+		{
+			StoreError::Corrupt
+		}
+		_ => StoreError::Unavailable,
 	}
+}
+
+impl From<rusqlite::Error> for StoreError {
+	fn from(error: rusqlite::Error) -> Self {
+		diagnose(&error)
+	}
+}
+
+/// How many quarantined copies of one database are kept before the oldest is removed.
+const MAX_QUARANTINE: usize = 3;
+const SIDECARS: [&str; 3] = ["-wal", "-shm", "-journal"];
+
+/// What a recovered open did, for a one-line notice to the owner.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StoreRecovery {
+	/// Basename only (no device path) of the quarantined corrupt database file.
+	pub quarantined_name: String,
 }
 
 /// Resolves an explicit absolute root without falling back when it is invalid.
@@ -474,6 +504,103 @@ fn create_data_dir(root: &Path) -> Result<()> {
 	#[cfg(not(unix))]
 	{
 		std::fs::create_dir_all(root).map_err(|_| StoreError::Unavailable)
+	}
+}
+
+/// Rejects a database SQLite can read but does not report as sound.
+fn verify_integrity(connection: &Connection) -> Result<()> {
+	let mut statement = connection.prepare("PRAGMA quick_check(1)")?;
+	let mut rows = statement.query([])?;
+	let mut verified = false;
+	while let Some(row) = rows.next()? {
+		if row.get::<_, String>(0)? != "ok" {
+			return Err(StoreError::Corrupt);
+		}
+		verified = true;
+	}
+	if verified {
+		Ok(())
+	} else {
+		Err(StoreError::Corrupt)
+	}
+}
+
+/// Timestamped quarantine name for `path` plus `sidecar` that no existing file already holds.
+fn quarantine_name(path: &Path, stamp: u64, sidecar: &str) -> Option<OsString> {
+	let name = path.file_name()?;
+	for attempt in 0..=16 {
+		let mut candidate = name.to_os_string();
+		candidate.push(format!(".corrupt-{stamp}"));
+		if attempt > 0 {
+			candidate.push(format!("-{attempt}"));
+		}
+		candidate.push(sidecar);
+		if !path.with_file_name(&candidate).exists() {
+			return Some(candidate);
+		}
+	}
+	None
+}
+
+/// Moves the database and its sidecars aside and returns the quarantined main file's basename.
+fn quarantine_database(path: &Path) -> Option<String> {
+	let stamp = std::time::SystemTime::now()
+		.duration_since(std::time::UNIX_EPOCH)
+		.map_or(0, |elapsed| elapsed.as_secs());
+	let name = quarantine_name(path, stamp, "")?;
+	std::fs::rename(path, path.with_file_name(&name)).ok()?;
+	for sidecar in SIDECARS {
+		let mut original = path.file_name()?.to_os_string();
+		original.push(sidecar);
+		let original = path.with_file_name(original);
+		if !original.exists() {
+			continue;
+		}
+		let mut quarantined = name.clone();
+		quarantined.push(sidecar);
+		// A leftover WAL must not be replayed onto the fresh file, so a failed move aborts.
+		std::fs::rename(&original, path.with_file_name(&quarantined)).ok()?;
+	}
+	Some(name.to_string_lossy().into_owned())
+}
+
+/// Keeps the newest [`MAX_QUARANTINE`] copies, removing older ones with their sidecars.
+fn prune_quarantine(path: &Path) {
+	let Some(parent) = path.parent() else {
+		return;
+	};
+	let Some(prefix) = path
+		.file_name()
+		.map(|name| format!("{}.corrupt-", name.to_string_lossy()))
+	else {
+		return;
+	};
+	let Ok(entries) = std::fs::read_dir(parent) else {
+		return;
+	};
+	let mut copies: Vec<PathBuf> = entries
+		.flatten()
+		.map(|entry| entry.path())
+		.filter(|copy| {
+			copy.file_name().is_some_and(|name| {
+				let name = name.to_string_lossy();
+				name.strip_prefix(&prefix)
+					.is_some_and(|suffix| !SIDECARS.iter().any(|sidecar| suffix.ends_with(sidecar)))
+			})
+		})
+		.collect();
+	if copies.len() <= MAX_QUARANTINE {
+		return;
+	}
+	// Names carry their unix second, so the newest copies sort last.
+	copies.sort();
+	for evicted in &copies[..copies.len() - MAX_QUARANTINE] {
+		let _ = std::fs::remove_file(evicted);
+		for sidecar in SIDECARS {
+			let mut sidecar_path = evicted.clone().into_os_string();
+			sidecar_path.push(sidecar);
+			let _ = std::fs::remove_file(PathBuf::from(sidecar_path));
+		}
 	}
 }
 
@@ -527,12 +654,42 @@ impl LocalStore {
 	pub fn open(path: &Path) -> Result<Self> {
 		Self::initialize(Connection::open(path)?)
 	}
+	/// Opens the store, quarantining and recreating it only when SQLite reports corruption.
+	/// Removal is bounded, and the quarantined file stays beside the store for the owner.
+	pub fn open_recovering(path: &Path) -> (Result<Self>, Option<StoreRecovery>) {
+		match Self::open(path) {
+			Ok(store) => (Ok(store), None),
+			Err(StoreError::Corrupt) => {
+				let Some(quarantined_name) = quarantine_database(path) else {
+					// The damage is real but unremovable: report the disk problem, not a retry loop.
+					return (Err(StoreError::Unavailable), None);
+				};
+				prune_quarantine(path);
+				match Self::open(path) {
+					Ok(store) => (Ok(store), Some(StoreRecovery { quarantined_name })),
+					// A fresh file that still fails is a disk problem; recovery must not loop.
+					Err(_) => (Err(StoreError::Unavailable), None),
+				}
+			}
+			Err(error) => (Err(error), None),
+		}
+	}
+	/// Opens the default store with the same bounded corruption recovery as [`Self::open_recovering`].
+	pub fn open_default_recovering() -> (Result<Self>, Option<StoreRecovery>) {
+		let path = match data_dir().and_then(|root| create_data_dir(&root).map(|()| root)) {
+			Ok(root) => root.join("client.sqlite3"),
+			Err(error) => return (Err(error), None),
+		};
+		Self::open_recovering(&path)
+	}
 	fn initialize(mut connection: Connection) -> Result<Self> {
 		connection.busy_timeout(std::time::Duration::from_secs(2))?;
 		let version: u32 = connection.pragma_query_value(None, "user_version", |r| r.get(0))?;
 		if version > READABLE_SCHEMA {
 			return Err(StoreError::Incompatible);
 		}
+		// A file SQLite reads but does not trust must be quarantined before any migration runs.
+		verify_integrity(&connection)?;
 		connection.execute_batch("PRAGMA page_size=4096; PRAGMA max_page_count=16384; PRAGMA cache_size=-2048; PRAGMA temp_store=MEMORY; PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA wal_autocheckpoint=256; PRAGMA journal_size_limit=8388608; PRAGMA secure_delete=ON; PRAGMA auto_vacuum=INCREMENTAL;
             CREATE TABLE IF NOT EXISTS messages(account TEXT NOT NULL,channel TEXT NOT NULL,id TEXT NOT NULL,author TEXT NOT NULL,name TEXT NOT NULL,content TEXT NOT NULL,edited INTEGER NOT NULL,reply TEXT,unsupported INTEGER NOT NULL,PRIMARY KEY(account,channel,id));
             CREATE INDEX IF NOT EXISTS messages_channel_order ON messages(account,channel,length(id),id);
@@ -4149,6 +4306,72 @@ mod tests {
 		let store = LocalStore::open(&path).unwrap();
 		assert_eq!(store.appearance().unwrap(), Appearance::System);
 		drop(store);
+		std::fs::remove_dir_all(root).unwrap();
+	}
+
+	#[test]
+	fn corrupt_store_is_quarantined_bounded_and_recreated() {
+		let root = std::env::temp_dir().join(format!(
+			"serein-synthetic-corrupt-store-{}",
+			std::process::id()
+		));
+		let _ = std::fs::remove_dir_all(&root);
+		std::fs::create_dir_all(&root).unwrap();
+		let path = root.join("client.sqlite3");
+		let wal = root.join("client.sqlite3-wal");
+		let journal = root.join("client.sqlite3-journal");
+		let garbage: Vec<u8> = vec![0xAB; 8192];
+		for round in 0..4 {
+			std::fs::write(&path, &garbage).unwrap();
+			std::fs::write(&wal, vec![0xCD; 8192]).unwrap();
+			std::fs::write(&journal, vec![0xEF; 512]).unwrap();
+			let (result, recovery) = LocalStore::open_recovering(&path);
+			let store = result.unwrap_or_else(|error| panic!("round {round}: {error:?}"));
+			let recovery = recovery.expect("corruption is reported");
+			assert!(
+				recovery
+					.quarantined_name
+					.starts_with("client.sqlite3.corrupt-")
+			);
+			assert!(
+				!recovery
+					.quarantined_name
+					.contains(std::path::MAIN_SEPARATOR)
+			);
+			assert_eq!(store.app_preferences().unwrap(), AppPreferences::default());
+			drop(store);
+			if round == 0 {
+				assert_eq!(
+					std::fs::read(root.join(&recovery.quarantined_name)).unwrap(),
+					garbage
+				);
+				assert!(!wal.exists(), "no stale WAL remains beside fresh store");
+				assert!(
+					!journal.exists(),
+					"no stale journal remains beside fresh store"
+				);
+			}
+		}
+		// Directly verify sidecar relocation + eviction when SQLite leaves sidecars intact.
+		std::fs::write(&path, &garbage).unwrap();
+		std::fs::write(&wal, vec![0xCD; 512]).unwrap();
+		std::fs::write(&journal, vec![0xEF; 512]).unwrap();
+		let quarantined =
+			quarantine_database(&path).expect("quarantine moves database and sidecars");
+		assert!(!wal.exists() && !journal.exists());
+		assert!(root.join(format!("{quarantined}-wal")).exists());
+		assert!(root.join(format!("{quarantined}-journal")).exists());
+		prune_quarantine(&path);
+		let remaining: Vec<String> = std::fs::read_dir(&root)
+			.unwrap()
+			.flatten()
+			.map(|entry| entry.file_name().to_string_lossy().into_owned())
+			.filter(|name| {
+				name.starts_with("client.sqlite3.corrupt-")
+					&& !SIDECARS.iter().any(|sidecar| name.ends_with(sidecar))
+			})
+			.collect();
+		assert_eq!(remaining.len(), MAX_QUARANTINE, "{remaining:?}");
 		std::fs::remove_dir_all(root).unwrap();
 	}
 }

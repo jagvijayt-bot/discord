@@ -269,7 +269,7 @@ fn demo_embeds(id: u64) -> Vec<Embed> {
         description: Some("**Native embed preview**\nFormatted descriptions, *useful details*, and a static image.\n[Markdown link](https://example.com/synthetic) · https://example.org".into()),
         url: Some("https://example.com/synthetic".into()),
         color: Some(0x68ada4),
-        author: Some(EmbedAuthor { name: "Serein · synthetic example".into(), ..Default::default() }),
+        author: Some(EmbedAuthor { name: "Melon Discord · synthetic example".into(), ..Default::default() }),
         fields: vec![EmbedField { name:"Interface".into(),value:"Rust + egui".into(),inline:true },EmbedField { name:"Preview".into(),value:"Offline only".into(),inline:true }],
         image: Some(EmbedMedia { url:Some("https://example.com/synthetic-image.png".into()),width:640,height:240,..Default::default() }),
         footer: Some(EmbedFooter { text:"Synthetic content · no service request".into(),..Default::default() }),
@@ -364,6 +364,7 @@ pub fn demo_state() -> State {
 			}],
 			channels: vec![
 				Channel {
+					topic: String::new(),
 					user_limit: None,
 					bitrate: None,
 					slowmode: 0,
@@ -381,6 +382,7 @@ pub fn demo_state() -> State {
 					message_count: None,
 				},
 				Channel {
+					topic: String::new(),
 					user_limit: None,
 					bitrate: None,
 					slowmode: 0,
@@ -398,6 +400,7 @@ pub fn demo_state() -> State {
 					message_count: None,
 				},
 				Channel {
+					topic: String::new(),
 					user_limit: None,
 					bitrate: None,
 					slowmode: 0,
@@ -415,6 +418,7 @@ pub fn demo_state() -> State {
 					message_count: None,
 				},
 				Channel {
+					topic: String::new(),
 					user_limit: None,
 					bitrate: None,
 					slowmode: 0,
@@ -432,6 +436,7 @@ pub fn demo_state() -> State {
 					message_count: None,
 				},
 				Channel {
+					topic: String::new(),
 					user_limit: None,
 					bitrate: None,
 					slowmode: 0,
@@ -459,6 +464,7 @@ pub fn demo_state() -> State {
 					message_count: None,
 				},
 				Channel {
+					topic: String::new(),
 					user_limit: None,
 					bitrate: None,
 					slowmode: 0,
@@ -486,6 +492,7 @@ pub fn demo_state() -> State {
 					message_count: None,
 				},
 				Channel {
+					topic: String::new(),
 					user_limit: None,
 					bitrate: None,
 					slowmode: 0,
@@ -516,6 +523,7 @@ pub fn demo_state() -> State {
 					message_count: None,
 				},
 				Channel {
+					topic: String::new(),
 					user_limit: None,
 					bitrate: None,
 					slowmode: 0,
@@ -533,6 +541,7 @@ pub fn demo_state() -> State {
 					message_count: None,
 				},
 				Channel {
+					topic: String::new(),
 					user_limit: None,
 					bitrate: None,
 					slowmode: 0,
@@ -550,6 +559,7 @@ pub fn demo_state() -> State {
 					message_count: None,
 				},
 				Channel {
+					topic: String::new(),
 					user_limit: None,
 					bitrate: None,
 					slowmode: 0,
@@ -567,6 +577,7 @@ pub fn demo_state() -> State {
 					message_count: None,
 				},
 				Channel {
+					topic: String::new(),
 					user_limit: None,
 					bitrate: None,
 					slowmode: 0,
@@ -587,6 +598,7 @@ pub fn demo_state() -> State {
 					message_count: Some(10),
 				},
 				Channel {
+					topic: String::new(),
 					user_limit: None,
 					bitrate: None,
 					slowmode: 0,
@@ -607,6 +619,7 @@ pub fn demo_state() -> State {
 					message_count: Some(0),
 				},
 				Channel {
+					topic: String::new(),
 					user_limit: None,
 					bitrate: None,
 					slowmode: 0,
@@ -627,6 +640,7 @@ pub fn demo_state() -> State {
 					message_count: Some(6),
 				},
 				Channel {
+					topic: String::new(),
 					user_limit: None,
 					bitrate: None,
 					slowmode: 0,
@@ -821,6 +835,7 @@ pub fn voice_demo_state() -> State {
 		.name = "Room 3,5".into();
 	// A full two-person room shows the user-limit pill and refuses joins.
 	state.channels.push(Channel {
+		topic: String::new(),
 		user_limit: Some(2),
 		bitrate: None,
 		slowmode: 0,
@@ -1054,6 +1069,7 @@ pub fn seed_access_marks(state: &mut State) {
 	const STAFF: Id = Id(11);
 	const ACCESS: Id = Id(60);
 	let channel = |id, kind, parent, position, name: &str| Channel {
+		topic: String::new(),
 		user_limit: None,
 		bitrate: None,
 		slowmode: 0,
@@ -1814,7 +1830,7 @@ pub fn seed_stickers(state: &mut State) {
 	state.stickers.recent = vec![guild_stickers[0].clone()];
 	state.stickers.packs = vec![model::StickerPack {
 		id: Id(9200),
-		name: "Serein Friends (synthetic)".into(),
+		name: "Melon Friends (synthetic)".into(),
 		stickers: vec![
 			sticker(9201, "Sleep", None, Some(Id(9200))),
 			sticker(9202, "Hello", None, Some(Id(9200))),

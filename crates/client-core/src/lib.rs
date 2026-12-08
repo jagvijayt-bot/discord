@@ -552,6 +552,12 @@ pub enum Event {
 		result: Result<model::JoinedTarget, auth::Failure>,
 	},
 	GuildJoined(Guild),
+	/// `GUILD_DELETE`. `unavailable` marks a temporary Discord outage, which keeps the tile;
+	/// a plain delete (kick, ban or leaving) removes the server.
+	GuildRemoved {
+		guild: Id,
+		unavailable: bool,
+	},
 	GuildCreated {
 		sequence: u64,
 		result: Result<Id, auth::Failure>,
@@ -592,7 +598,7 @@ pub enum Event {
 	ThreadPreview {
 		thread: Id,
 		request: u64,
-		result: Result<thread_previews::Loaded, auth::Failure>,
+		result: Result<Box<thread_previews::Loaded>, auth::Failure>,
 	},
 	ForumSummaries {
 		request: u64,
@@ -3162,7 +3168,7 @@ impl State {
 				request,
 				result,
 			} => {
-				self.apply_thread_preview(thread, request, result);
+				self.apply_thread_preview(thread, request, result.map(|loaded| *loaded));
 				Ok(())
 			}
 			Event::ForumSummaries { request, results } => {
@@ -3336,6 +3342,24 @@ impl State {
 						return;
 					}
 					self.set_navigation_bytes(bytes);
+				}
+				Ok(())
+			}
+			Event::GuildRemoved { guild, unavailable } => {
+				if unavailable {
+					// A temporary outage keeps the tile; only the open view needs telling.
+					let viewing = self
+						.selected
+						.and_then(|channel| self.channel(channel))
+						.and_then(|channel| channel.guild)
+						.is_some_and(|id| id == guild)
+						|| self.server_settings.guild == Some(guild)
+						|| self.server_admin.guild == Some(guild);
+					if viewing {
+						self.status = "Server temporarily unavailable; it stays in your list";
+					}
+				} else {
+					self.remove_server(guild);
 				}
 				Ok(())
 			}
@@ -3556,6 +3580,18 @@ impl State {
 					match patch.name {
 						Patch::Value(name) => channel.name = name.chars().take(128).collect(),
 						Patch::Null => channel.name.clear(),
+						Patch::Absent => {}
+					}
+					match patch.topic {
+						Patch::Value(topic) => {
+							let mut end = topic.len().min(model::MAX_CHANNEL_TOPIC);
+							while !topic.is_char_boundary(end) {
+								end -= 1;
+							}
+							channel.topic.clear();
+							channel.topic.push_str(&topic[..end]);
+						}
+						Patch::Null => channel.topic.clear(),
 						Patch::Absent => {}
 					}
 					match patch.icon {
@@ -4646,6 +4682,7 @@ impl Event {
 				| Event::Resync
 				| Event::PermissionsChanged
 				| Event::Unavailable(_)
+				| Event::GuildRemoved { .. }
 				| Event::ChannelCreated(_)
 				| Event::ChannelRestored(_)
 				| Event::ChannelChanged(_)
@@ -4792,7 +4829,7 @@ impl Event {
 				}
 				Self::ThreadStarter { result, .. } => result.as_ref().map_or(0, Message::bytes),
 				Self::ThreadPreview { result, .. } => {
-					result.as_ref().map_or(0, thread_previews::Loaded::bytes)
+					result.as_ref().map_or(0, |loaded| loaded.bytes())
 				}
 				Self::ForumSummaries { results, .. } => {
 					results.capacity()
@@ -4890,7 +4927,7 @@ impl Event {
 						+ threads.iter().map(Channel::bytes).sum::<usize>()
 				}
 				Self::ChannelChanged(patch) | Self::ThreadChanged { patch, .. } => {
-					[&patch.name, &patch.icon]
+					[&patch.name, &patch.icon, &patch.topic]
 						.into_iter()
 						.map(|p| match p {
 							Patch::Value(s) => s.capacity(),
@@ -5044,6 +5081,7 @@ mod tests {
 	fn rate_limited_sends_stay_pending_and_raise_the_slow_down_notice() {
 		let mut state = State {
 			channels: vec![Channel {
+				topic: String::new(),
 				user_limit: None,
 				bitrate: None,
 				slowmode: 0,
@@ -5130,6 +5168,7 @@ mod tests {
 	fn rejected_sends_do_not_invalidate_a_healthy_conversation() {
 		let mut state = State {
 			channels: vec![Channel {
+				topic: String::new(),
 				user_limit: None,
 				bitrate: None,
 				slowmode: 0,
@@ -5199,6 +5238,7 @@ mod tests {
 	fn attachment_sends_from_an_older_window_keep_caption_and_reply() {
 		let mut state = State {
 			channels: vec![Channel {
+				topic: String::new(),
 				user_limit: None,
 				bitrate: None,
 				slowmode: 0,
@@ -5330,6 +5370,7 @@ mod tests {
 	fn attachment_only_sends_are_bounded_and_keep_existing_confirmation() {
 		let mut state = State {
 			channels: vec![Channel {
+				topic: String::new(),
 				user_limit: None,
 				bitrate: None,
 				slowmode: 0,
@@ -5469,6 +5510,7 @@ mod tests {
 				channels: [(10, 1, 0), (11, 1, 0), (12, 1, 2), (20, 2, 0), (30, 0, 1)]
 					.into_iter()
 					.map(|(id, guild, kind)| Channel {
+						topic: String::new(),
 						user_limit: None,
 						bitrate: None,
 						slowmode: 0,
@@ -5687,6 +5729,7 @@ mod tests {
 		}
 		{
 			let channel = Channel {
+				topic: String::new(),
 				user_limit: None,
 				bitrate: None,
 				slowmode: 0,
@@ -5740,6 +5783,7 @@ mod tests {
 			apply(
 				&mut state,
 				Event::ChannelChanged(ChannelPatch {
+					topic: Patch::Absent,
 					user_limit: Patch::Absent,
 					bitrate: Patch::Absent,
 					slowmode: Patch::Absent,
@@ -5854,6 +5898,7 @@ mod tests {
 		let mut state = State {
 			selected: Some(channel),
 			channels: vec![Channel {
+				topic: String::new(),
 				user_limit: None,
 				bitrate: None,
 				slowmode: 0,
@@ -6075,6 +6120,65 @@ mod tests {
 		assert_eq!(state.freshness, Freshness::Unavailable);
 		state.logout();
 		assert!(state.next_reaction_read().is_none());
+	}
+
+	#[test]
+	fn guild_delete_keeps_an_unavailable_server_and_removes_a_real_delete() {
+		let mut state = State {
+			guilds: vec![Guild {
+				banner: None,
+				default_message_notifications: None,
+				stickers: None,
+				id: Id(2),
+				name: "Synthetic".into(),
+				icon: None,
+				emojis: None,
+			}],
+			channels: vec![Channel {
+				topic: String::new(),
+				user_limit: None,
+				bitrate: None,
+				slowmode: 0,
+				id: Id(3),
+				guild: Some(Id(2)),
+				name: "general".into(),
+				kind: 0,
+				parent_id: None,
+				position: 0,
+				recipients: vec![],
+				last_message: None,
+				icon: None,
+				member_list_id: None,
+				message_count: None,
+				tags: None,
+			}],
+			..State::default()
+		};
+		state.selected = Some(Id(3));
+		apply(
+			&mut state,
+			Event::GuildRemoved {
+				guild: Id(2),
+				unavailable: true,
+			},
+		);
+		assert_eq!(
+			state.guilds.len(),
+			1,
+			"A temporary outage keeps the server tile"
+		);
+		assert!(state.channel(Id(3)).is_some());
+		assert_eq!(state.selected, Some(Id(3)));
+		apply(
+			&mut state,
+			Event::GuildRemoved {
+				guild: Id(2),
+				unavailable: false,
+			},
+		);
+		assert!(state.guilds.is_empty(), "A real delete drops the server");
+		assert!(state.channel(Id(3)).is_none(), "and its channels");
+		assert_eq!(state.selected, None, "the open channel falls back home");
 	}
 
 	#[test]
@@ -6305,6 +6409,7 @@ mod tests {
 				..State::default()
 			};
 			let channel = Channel {
+				topic: String::new(),
 				user_limit: None,
 				bitrate: None,
 				slowmode: 0,
@@ -6327,6 +6432,7 @@ mod tests {
 			apply(
 				&mut state,
 				Event::ChannelChanged(ChannelPatch {
+					topic: Patch::Absent,
 					user_limit: Patch::Absent,
 					bitrate: Patch::Absent,
 					slowmode: Patch::Absent,
@@ -6350,6 +6456,7 @@ mod tests {
 			apply(
 				&mut state,
 				Event::ChannelChanged(ChannelPatch {
+					topic: Patch::Absent,
 					user_limit: Patch::Absent,
 					bitrate: Patch::Absent,
 					slowmode: Patch::Absent,
@@ -6373,6 +6480,7 @@ mod tests {
 				apply(
 					&mut state,
 					Event::ChannelCreated(Channel {
+						topic: String::new(),
 						user_limit: None,
 						bitrate: None,
 						slowmode: 0,
@@ -6401,6 +6509,7 @@ mod tests {
 				auth: auth::AuthState::Authenticated,
 				selected: Some(Id(1)),
 				channels: vec![Channel {
+					topic: String::new(),
 					user_limit: None,
 					bitrate: None,
 					slowmode: 0,
@@ -6597,6 +6706,7 @@ mod tests {
 			gateway_connected: true,
 			auth: auth::AuthState::Authenticated,
 			channels: vec![Channel {
+				topic: String::new(),
 				user_limit: None,
 				bitrate: None,
 				slowmode: 0,
@@ -6741,6 +6851,7 @@ mod tests {
 	#[test]
 	fn voice_navigation_survives_ready_but_revocation_ends_the_call_before_restoration() {
 		let channel = Channel {
+			topic: String::new(),
 			user_limit: None,
 			bitrate: None,
 			slowmode: 0,
@@ -6838,6 +6949,7 @@ mod tests {
 	fn ready_replacement_and_removed_reload_cannot_restore_unavailable_history() {
 		{
 			let channel = |kind| Channel {
+				topic: String::new(),
 				user_limit: None,
 				bitrate: None,
 				slowmode: 0,
@@ -6999,6 +7111,7 @@ mod tests {
 					},
 					guilds: vec![],
 					channels: vec![Channel {
+						topic: String::new(),
 						user_limit: None,
 						bitrate: None,
 						slowmode: 0,

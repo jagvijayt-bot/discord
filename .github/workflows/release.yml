@@ -19,17 +19,15 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build-windows:
-    name: Build Windows x64
-    runs-on: windows-latest
-    timeout-minutes: 90
+  # Resolves and validates the tag once so every build job publishes the same version.
+  meta:
+    name: Resolve release metadata
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     outputs:
       tag: ${{ steps.meta.outputs.tag }}
       version: ${{ steps.meta.outputs.version }}
       prerelease: ${{ steps.meta.outputs.prerelease }}
-    defaults:
-      run:
-        shell: pwsh
     steps:
       - name: Resolve release metadata
         id: meta
@@ -38,36 +36,81 @@ jobs:
           INPUT_TAG: ${{ inputs.tag }}
           REF_NAME: ${{ github.ref_name }}
         run: |
-          $ErrorActionPreference = 'Stop'
-          $tag = if ($env:EVENT_NAME -eq 'workflow_dispatch') { $env:INPUT_TAG } else { $env:REF_NAME }
-          if ($tag -notmatch '^v\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$') {
-            throw "Release tag '$tag' must be semver prefixed with 'v' (e.g. v0.2.0 or v0.2.0-nightly.1)."
-          }
-          $version = $tag.Substring(1)
-          $prerelease = if ($version.Contains('-')) { 'true' } else { 'false' }
-          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
-          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
-          "prerelease=$prerelease" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          set -euo pipefail
+          if [ "${EVENT_NAME}" = 'workflow_dispatch' ]; then
+            tag="${INPUT_TAG}"
+          else
+            tag="${REF_NAME}"
+          fi
+          if ! printf '%s' "$tag" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
+            echo "Release tag '$tag' must be semver prefixed with 'v' (e.g. v0.2.0 or v0.2.0-nightly.1)." >&2
+            exit 1
+          fi
+          version="${tag#v}"
+          case "$version" in
+            *-*) prerelease=true ;;
+            *) prerelease=false ;;
+          esac
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "prerelease=$prerelease" >> "$GITHUB_OUTPUT"
 
       - uses: actions/checkout@v7.0.1
         with:
           ref: ${{ steps.meta.outputs.tag }}
           persist-credentials: false
 
-      - name: Verify Cargo.toml version matches tag
+      - name: Verify Cargo.toml and Info.plist versions match the tag
         env:
           VERSION: ${{ steps.meta.outputs.version }}
         run: |
-          $ErrorActionPreference = 'Stop'
-          $cargo = Get-Content -LiteralPath 'Cargo.toml' -Raw -Encoding UTF8
-          if ($cargo -notmatch '(?ms)^\[workspace\.package\].*?^version\s*=\s*"([^"]+)"') {
-            throw "Could not read [workspace.package] version from Cargo.toml."
-          }
-          $cargoVersion = $Matches[1]
-          if ($cargoVersion -ne $env:VERSION) {
-            throw "Cargo.toml version ($cargoVersion) does not match release tag version ($env:VERSION). Bump Cargo.toml before tagging."
-          }
-          Write-Host "Verified Cargo.toml version: $cargoVersion"
+          set -euo pipefail
+          cargo_version=$(awk '
+            /^\[workspace\.package\]/ { section = 1; next }
+            /^\[/ { section = 0 }
+            section && $1 == "version" {
+              value = $0
+              sub(/^[^=]*=[[:space:]]*"/, "", value)
+              sub(/".*$/, "", value)
+              print value
+              exit
+            }
+          ' Cargo.toml)
+          if [ -z "${cargo_version}" ]; then
+            echo 'Could not read [workspace.package] version from Cargo.toml.' >&2
+            exit 1
+          fi
+          if [ "${cargo_version}" != "${VERSION}" ]; then
+            echo "Cargo.toml version (${cargo_version}) does not match release tag version (${VERSION}). Bump Cargo.toml before tagging." >&2
+            exit 1
+          fi
+          echo "Verified Cargo.toml version: ${cargo_version}"
+
+          plist_version=$(sed -n 's:.*<key>CFBundleShortVersionString</key><string>\([^<]*\)</string>.*:\1:p' packaging/macos/Info.plist)
+          if [ -z "${plist_version}" ]; then
+            echo 'Could not read CFBundleShortVersionString from packaging/macos/Info.plist.' >&2
+            exit 1
+          fi
+          base_version="${VERSION%%-*}"
+          if [ "${plist_version}" != "${base_version}" ]; then
+            echo "packaging/macos/Info.plist CFBundleShortVersionString (${plist_version}) does not match release version (${base_version}). Bump the bundle version before tagging." >&2
+            exit 1
+          fi
+          echo "Verified Info.plist CFBundleShortVersionString: ${plist_version}"
+
+  build-windows:
+    name: Build Windows x64
+    needs: meta
+    runs-on: windows-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ needs.meta.outputs.tag }}
+          persist-credentials: false
 
       - name: Install pinned Rust toolchain
         run: |
@@ -186,7 +229,7 @@ jobs:
 
       - name: Package updater ZIP (ZIP32 with POSIX paths)
         env:
-          TAG: ${{ steps.meta.outputs.tag }}
+          TAG: ${{ needs.meta.outputs.tag }}
         run: |
           $ErrorActionPreference = 'Stop'
           $assetsDir = Join-Path (Get-Location).Path 'release-assets'
@@ -214,7 +257,7 @@ jobs:
 
       - name: Build Windows installer
         env:
-          VERSION: ${{ steps.meta.outputs.version }}
+          VERSION: ${{ needs.meta.outputs.version }}
         run: |
           $ErrorActionPreference = 'Stop'
           $payloadDir = (Resolve-Path 'dist').Path
@@ -269,21 +312,153 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  build-macos-arm64:
+    name: Build macOS ARM64
+    needs: meta
+    runs-on: macos-latest
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ needs.meta.outputs.tag }}
+          persist-credentials: false
+
+      - name: Install pinned Rust toolchain
+        run: |
+          set -euo pipefail
+          rustup toolchain install 1.100.1 --profile minimal --component rustfmt,clippy
+          rustup default 1.100.1
+          rustc --version
+          cargo --version
+
+      - uses: Swatinem/rust-cache@v2.9.2
+        with:
+          cache-on-failure: true
+
+      - name: Build and assemble Melon Discord.app
+        run: MELON_SKIP_DMG=1 cargo xtask package
+
+      - name: Verify macOS 13 camera import safety
+        run: sh packaging/macos/test_ventura_camera_imports.sh "dist/Melon Discord.app/Contents/MacOS/serein"
+
+      # Developer ID signing and notarization stay optional: a fork release without
+      # secrets must still produce a usable, ad-hoc signed app. Secrets are read through
+      # env because secrets.* is not reliably available in step-level `if:` expressions.
+      - name: Sign and notarize (Developer ID when configured, ad-hoc otherwise)
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
+          GITHUB_RUN_NUMBER: ${{ github.run_number }}
+          GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
+          MACOS_CERTIFICATE_BASE64: ${{ secrets.MACOS_CERTIFICATE_BASE64 }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          MACOS_SIGNING_IDENTITY: ${{ secrets.MACOS_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+        run: |
+          set -euo pipefail
+          app="dist/Melon Discord.app"
+          if [ -n "${MACOS_CERTIFICATE_BASE64:-}" ]; then
+            echo 'Developer ID certificate configured: signing and notarizing the release build.'
+            bash packaging/macos/sign-release.sh "$app"
+          else
+            echo 'No Developer ID certificate configured: shipping the ad-hoc signed build.'
+            codesign --force --sign - --entitlements packaging/macos/voice.entitlements "$app"
+            codesign --verify --deep --strict --verbose=2 "$app"
+          fi
+
+      - name: Package updater ZIP (ZIP32 with POSIX paths)
+        env:
+          TAG: ${{ needs.meta.outputs.tag }}
+        run: |
+          set -euo pipefail
+          export COPYFILE_DISABLE=1
+          mkdir -p release-assets
+          python3 - "$TAG" <<'PY'
+          import pathlib
+          import sys
+          import zipfile
+
+          MAX_FILES = 8192
+          MAX_BYTES = 1024 * 1024 * 1024
+          EXECUTABLE = 'Melon Discord.app/Contents/MacOS/serein'
+
+          tag = sys.argv[1]
+          root = pathlib.Path('dist').resolve()
+          out = pathlib.Path('release-assets') / f'melon-discord-{tag}-macOS-ARM64.zip'
+          files = [
+              path
+              for path in sorted(root.rglob('*'))
+              if path.is_file()
+              and path.name != '.DS_Store'
+              and not path.name.startswith('._')
+          ]
+          if not files:
+              sys.exit('dist/ is empty; nothing to package.')
+          if len(files) > MAX_FILES:
+              sys.exit(f'Refusing to package {len(files)} files (limit {MAX_FILES}).')
+          total = sum(path.stat().st_size for path in files)
+          if total > MAX_BYTES:
+              sys.exit(f'Payload is {total} bytes (limit {MAX_BYTES}).')
+          with zipfile.ZipFile(out, 'w', compression=zipfile.ZIP_DEFLATED, allowZip64=False) as zf:
+              for path in files:
+                  zf.write(path, path.relative_to(root).as_posix())
+          with zipfile.ZipFile(out) as zf:
+              if EXECUTABLE not in zf.namelist():
+                  sys.exit(f'{EXECUTABLE} is missing from the archive.')
+              mode = (zf.getinfo(EXECUTABLE).external_attr >> 16) & 0o111
+              if mode == 0:
+                  sys.exit('The packaged serein executable lost its executable bit.')
+          if out.stat().st_size == 0:
+              sys.exit(f'{out} is empty.')
+          print(f'Wrote {out} ({out.stat().st_size} bytes, {len(files)} files)')
+          PY
+
+      - name: Build macOS DMG installer
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          set -euo pipefail
+          export COPYFILE_DISABLE=1
+          mkdir -p release-assets
+          dmg="release-assets/melon-discord-${VERSION}-macOS-ARM64.dmg"
+          bash packaging/macos/build-dmg.sh "dist/Melon Discord.app" "$dmg" "$VERSION"
+          if [ ! -s "$dmg" ]; then
+            echo "Expected DMG was not produced at $dmg" >&2
+            exit 1
+          fi
+          ls -l "$dmg"
+
+      - uses: actions/upload-artifact@v7.0.1
+        with:
+          name: melon-discord-macos-arm64
+          path: release-assets/*
+          if-no-files-found: error
+          retention-days: 14
+
   publish:
     name: Publish GitHub Release
-    needs: build-windows
+    needs: [meta, build-windows, build-macos-arm64]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      TAG: ${{ needs.build-windows.outputs.tag }}
-      PRERELEASE: ${{ needs.build-windows.outputs.prerelease }}
+      TAG: ${{ needs.meta.outputs.tag }}
+      PRERELEASE: ${{ needs.meta.outputs.prerelease }}
     steps:
       - uses: actions/download-artifact@v8.0.1
         with:
           name: melon-discord-windows-x64
+          path: release-assets
+
+      - uses: actions/download-artifact@v8.0.1
+        with:
+          name: melon-discord-macos-arm64
           path: release-assets
 
       - name: Generate SHA256SUMS.txt

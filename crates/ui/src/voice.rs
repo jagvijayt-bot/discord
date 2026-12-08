@@ -532,14 +532,12 @@ impl MessagingUi {
 			.push_id(channel.id, |ui| {
 				ui.allocate_exact_size(
 					egui::vec2(ui.available_width(), 34.0),
-					if viewable {
-						if draggable {
-							egui::Sense::click_and_drag()
-						} else {
-							egui::Sense::click()
-						}
+					// A hidden voice channel still takes a click, so its row can open the
+					// read-only preview instead of joining the locked channel.
+					if draggable && viewable {
+						egui::Sense::click_and_drag()
 					} else {
-						egui::Sense::hover()
+						egui::Sense::click()
 					},
 				)
 			})
@@ -2389,15 +2387,13 @@ impl MessagingUi {
 		if video.is_none() && frameless {
 			speaking_avatar(ui, &avatar, name, silenced.is_none() && speaking);
 		}
-		if silenced.is_none() && speaking {
-			if !frameless {
-				ui.painter().rect_stroke(
-					rect.shrink(1.0),
-					8,
-					egui::Stroke::new(2.0, colors.positive),
-					egui::StrokeKind::Inside,
-				);
-			}
+		if silenced.is_none() && speaking && !frameless {
+			ui.painter().rect_stroke(
+				rect.shrink(1.0),
+				8,
+				egui::Stroke::new(2.0, colors.positive),
+				egui::StrokeKind::Inside,
+			);
 		}
 		self.voice_participant_menu(&avatar, state, entry);
 		if inactive {
@@ -5498,9 +5494,7 @@ fn paint_call_bar_exit(ui: &egui::Ui, id: egui::Id, clip: egui::Rect) {
 	let now = ctx.input(|input| input.time);
 	let frame = ctx.cumulative_frame_nr();
 	let active = ctx.data_mut(|data| {
-		let Some(state) = data.get_temp::<CallBarExit>(id) else {
-			return None;
-		};
+		let state = data.get_temp::<CallBarExit>(id)?;
 		match state {
 			CallBarExit::Active {
 				frame: prev,
@@ -5575,9 +5569,7 @@ fn paint_panel_exit(
 	let now = ctx.input(|input| input.time);
 	let frame = ctx.cumulative_frame_nr();
 	let active = ctx.data_mut(|data| {
-		let Some(state) = data.get_temp::<PanelExit>(id) else {
-			return None;
-		};
+		let state = data.get_temp::<PanelExit>(id)?;
 		match state {
 			PanelExit::Active {
 				channel,
@@ -8085,6 +8077,7 @@ mod tests {
 			auth: AuthState::Authenticated,
 			gateway_connected: true,
 			channels: vec![model::Channel {
+				topic: String::new(),
 				user_limit: None,
 				bitrate: None,
 				slowmode: 0,

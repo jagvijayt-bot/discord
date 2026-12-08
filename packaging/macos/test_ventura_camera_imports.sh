@@ -8,6 +8,10 @@ if [ "$#" -ne 1 ]; then
 fi
 
 imports=$(LC_ALL=C nm -m -u "$1")
+[ "$(printf '%s\n' "$imports" | wc -l)" -gt 50 ] || {
+	printf 'Expected undefined symbols from %s\n' "$1" >&2
+	exit 1
+}
 if printf '%s\n' "$imports" | awk '
 	/[[:space:]]_AVCaptureDeviceType(ContinuityCamera|External)([[:space:]]|$)/ && !/weak external/ {
 		print

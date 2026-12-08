@@ -383,6 +383,7 @@ mod tests {
 			gateway_connected: true,
 			channels: (1..=20)
 				.map(|id| Channel {
+					topic: String::new(),
 					user_limit: None,
 					bitrate: None,
 					slowmode: 0,

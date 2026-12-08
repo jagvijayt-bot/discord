@@ -1635,7 +1635,10 @@ impl DiscordApi {
 			} => Event::ThreadPreview {
 				thread,
 				request,
-				result: self.thread_preview(guild, thread, needs_channel).await,
+				result: self
+					.thread_preview(guild, thread, needs_channel)
+					.await
+					.map(Box::new),
 			},
 			Command::Pins {
 				channel,
@@ -2505,6 +2508,7 @@ impl DiscordApi {
 				(reply, None, sticker),
 				retry,
 				Some(&mut challenge),
+				0,
 			)
 			.await;
 		match challenge {
@@ -2516,6 +2520,7 @@ impl DiscordApi {
 			None => Event::SendResult { nonce, result },
 		}
 	}
+	#[allow(clippy::too_many_arguments)]
 	async fn send_message(
 		&self,
 		channel: model::Id,
@@ -2524,6 +2529,7 @@ impl DiscordApi {
 		reply: Option<Reply>,
 		attachment: Option<Vec<serde_json::Value>>,
 		sticker: Option<model::Id>,
+		extra_flags: u32,
 	) -> Result<model::Message, Failure> {
 		self.send_message_with_captcha(
 			channel,
@@ -2532,9 +2538,11 @@ impl DiscordApi {
 			(reply, attachment, sticker),
 			None,
 			None,
+			extra_flags,
 		)
 		.await
 	}
+	#[allow(clippy::too_many_arguments)]
 	async fn send_message_with_captcha(
 		&self,
 		channel: model::Id,
@@ -2547,6 +2555,7 @@ impl DiscordApi {
 		),
 		retry: Option<&client_core::captcha::Retry>,
 		challenge: Option<&mut Option<client_core::captcha::Challenge>>,
+		extra_flags: u32,
 	) -> Result<model::Message, Failure> {
 		if !message_options::valid(
 			content,
@@ -2565,7 +2574,7 @@ impl DiscordApi {
 			"content": content,
 			"nonce": nonce,
 			"tts": false,
-			"flags": if silent { message_options::SUPPRESS_NOTIFICATIONS } else { 0 },
+			"flags": (if silent { message_options::SUPPRESS_NOTIFICATIONS } else { 0 }) | extra_flags,
 			"allowed_mentions": allowed_mentions(content, reply),
 		});
 		if let Some(sticker) = sticker {

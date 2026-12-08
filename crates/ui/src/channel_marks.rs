@@ -73,10 +73,11 @@ pub(crate) fn paint(
 		icons::paint(painter, Icon::Lock, badge, color);
 	}
 	if access.hidden() {
+		// A lock matches the locked voice rows, so every channel you cannot open reads the same.
 		let center = Pos2::new(row.right() - SCROLL - EYE * 0.5, row.center().y);
 		icons::paint(
 			painter,
-			Icon::EyeSlash,
+			Icon::Lock,
 			Rect::from_center_size(center, Vec2::splat(EYE)),
 			color,
 		);
@@ -90,15 +91,28 @@ fn lock_badge(glyph: Rect) -> Rect {
 	)
 }
 
-pub(crate) fn label(access: ChannelAccess) -> &'static str {
-	match (access.muted(), access.hidden(), access.limited()) {
-		(false, false, false) => "",
-		(true, false, false) => " · Muted",
-		(false, true, false) => " · Hidden",
-		(false, false, true) => " · Limited",
-		(true, true, false) => " · Muted · Hidden",
-		(true, false, true) => " · Muted · Limited",
-		(false, true, true) => " · Hidden · Limited",
-		(true, true, true) => " · Muted · Hidden · Limited",
+/// The row's state words for tooltips and accessible names.
+///
+/// Hidden and limited wording follows the interface language from the Show Hidden Channels
+/// catalog keys; muted keeps the upstream English word until a catalog key covers it.
+pub(crate) fn label(access: ChannelAccess) -> String {
+	let muted = access.muted();
+	if !muted && !access.hidden() && !access.limited() {
+		return String::new();
 	}
+	let mut label = String::new();
+	if muted {
+		label.push_str(" · Muted");
+	}
+	if access.hidden() {
+		label.push_str(" · ");
+		label.push_str(&crate::i18n::translate(if access.limited() {
+			"hidden-channel-limited-label"
+		} else {
+			"hidden-channel-label"
+		}));
+	} else if access.limited() {
+		label.push_str(" · Limited");
+	}
+	label
 }

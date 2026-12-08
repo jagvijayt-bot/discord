@@ -9,6 +9,7 @@
 use objc2::rc::Retained;
 use objc2::{MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::{
+	NSAppearance, NSAppearanceCustomization, NSAppearanceNameAqua, NSAppearanceNameDarkAqua,
 	NSAutoresizingMaskOptions, NSView, NSVisualEffectBlendingMode, NSVisualEffectMaterial,
 	NSVisualEffectState, NSVisualEffectView, NSWindowOrderingMode,
 };
@@ -47,6 +48,21 @@ impl Blur {
 
 	pub fn set_enabled(&self, enabled: bool) {
 		self.view.setHidden(!enabled);
+	}
+
+	/// Keep the glass tint aligned with the app theme without touching NSWindow appearance
+	/// (which would trigger winit's KVO theme-change observer).
+	pub fn set_dark_mode(&self, dark: bool) {
+		// SAFETY: NSAppearanceNameDarkAqua and NSAppearanceNameAqua are immutable framework constants.
+		let name = unsafe {
+			if dark {
+				NSAppearanceNameDarkAqua
+			} else {
+				NSAppearanceNameAqua
+			}
+		};
+		let appearance = NSAppearance::appearanceNamed(name);
+		self.view.setAppearance(appearance.as_deref());
 	}
 }
 

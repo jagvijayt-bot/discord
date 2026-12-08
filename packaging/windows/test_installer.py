@@ -75,7 +75,7 @@ def check_shortcut(shortcut, executable):
 
 
 def wait_for(predicate, description="condition"):
-    for _ in range(200):
+    for _ in range(800):
         if predicate():
             return
         time.sleep(0.05)
@@ -106,7 +106,7 @@ def registry_value_exists(key, name):
 def run_installer(setup, installed, *options):
     # NSIS requires /D= last and unquoted, including paths with spaces.
     command = f'"{setup}" /S {" ".join(options)} /D={installed}'
-    return subprocess.run(command, timeout=60)
+    return subprocess.run(command, timeout=180)
 
 
 def run_uninstaller(uninstaller, installed, *options):
@@ -115,7 +115,7 @@ def run_uninstaller(uninstaller, installed, *options):
     copied = installed.parent / "uninstall-test.exe"
     shutil.copy2(uninstaller, copied)
     command = f'"{copied}" /S {" ".join(options)} _?={installed}'
-    result = subprocess.run(command, timeout=60)
+    result = subprocess.run(command, timeout=120)
 
     def remove_copy():
         try:

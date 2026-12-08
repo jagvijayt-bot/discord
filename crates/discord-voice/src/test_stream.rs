@@ -385,7 +385,13 @@ async fn exchange(rekey_timeout: bool) {
 				}
 				if packet[1] == 200 {
 					let clear = transport.open_rtcp(&packet[..length]).expect("Authenticated stream sender report");
-					assert_eq!(&clear[..8], &[0x80, 200, 0, 6, 0, 0, 0, 51]);
+					assert_eq!(clear.len(), 28);
+					assert!(
+						clear[..8] == [0x80, 200, 0, 6, 0, 0, 0, 51]
+							|| clear[..8] == [0x80, 200, 0, 6, 0, 0, 0, 41],
+						"unexpected RTCP SR header: {:?}",
+						&clear[..8]
+					);
 					sender_reports += 1;
 					continue;
 				}

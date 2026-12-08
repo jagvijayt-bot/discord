@@ -1,5 +1,7 @@
 //! Composer syntax shared by text, replies, uploads, stickers and forum starters.
 pub(super) const SUPPRESS_NOTIFICATIONS: u32 = 1 << 12;
+/// Unofficial: Discord marks a message carrying a voice clip with this flag (8192).
+pub(super) const IS_VOICE_MESSAGE: u32 = 1 << 13;
 
 pub(super) use model::message_options::{content, valid};
 
@@ -79,8 +81,8 @@ mod tests {
 					socket.write_all(format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{reply}", reply.len()).as_bytes()).await.unwrap();
 				}
 			});
-			assert!(matches!(api.send_message(Id(2), "@silent \n", "local", None, None, None).await, Err(Failure::Capacity)));
-			assert!(matches!(api.send_message(Id(2), "@silent", "local", None, Some(vec![]), None).await, Err(Failure::Capacity)));
+			assert!(matches!(api.send_message(Id(2), "@silent \n", "local", None, None, None, 0).await, Err(Failure::Capacity)));
+			assert!(matches!(api.send_message(Id(2), "@silent", "local", None, Some(vec![]), None, 0).await, Err(Failure::Capacity)));
 			for attachments in [None, Some(vec![])] {
 				assert!(matches!(api.create_post(Id(2), Id(1), ("Synthetic post", &[]), "@silent", attachments).await, Err(Failure::Capacity)));
 			}
@@ -92,7 +94,7 @@ mod tests {
 				("@silent", None, Some(vec![serde_json::json!({"id":"0","filename":"synthetic.txt","uploaded_filename":"synthetic"})]), None),
 				("@silent", None, None, Some(Id(9))),
 			] {
-				api.send_message(Id(2), text, "local", reply, attachment, sticker).await.unwrap();
+				api.send_message(Id(2), text, "local", reply, attachment, sticker, 0).await.unwrap();
 			}
 			api.create_post(Id(2), Id(1), ("Synthetic post", &[]), "@silent\nquiet starter", None).await.unwrap();
 			server.await.unwrap();

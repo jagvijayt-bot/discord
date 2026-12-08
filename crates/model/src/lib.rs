@@ -377,6 +377,9 @@ pub struct GuildPatch {
 	pub icon: Patch<String>,
 	pub banner: Patch<String>,
 }
+/// Documented channel topics allow up to 1024 characters; the wire copy is held to that many
+/// bytes so an oversized value cannot grow navigation state without bound.
+pub const MAX_CHANNEL_TOPIC: usize = 1024;
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Channel {
 	/// Group DM icon hash; absent for groups using the default icon.
@@ -387,6 +390,9 @@ pub struct Channel {
 	pub parent_id: Option<Id>,
 	pub position: i32,
 	pub name: String,
+	/// Text channel topic, at most [`MAX_CHANNEL_TOPIC`] bytes; empty when absent or unreadable.
+	#[serde(default)]
+	pub topic: String,
 	pub kind: u8,
 	pub recipients: Vec<User>,
 	/// Unofficial service member-list identity; absent when permission metadata is missing.
@@ -406,6 +412,7 @@ impl Channel {
 	pub fn bytes(&self) -> usize {
 		size_of::<Self>()
 			+ self.name.capacity()
+			+ self.topic.len()
 			+ self.tags.as_ref().map_or(0, |tags| tags.bytes())
 			+ self.icon.as_ref().map_or(0, String::capacity)
 			+ self.member_list_id.as_ref().map_or(0, String::capacity)
@@ -422,6 +429,8 @@ pub struct ChannelPatch {
 	pub last_message: Patch<Id>,
 	pub id: Id,
 	pub name: Patch<String>,
+	/// Bounded like the channel's own topic; null clears it.
+	pub topic: Patch<String>,
 	pub parent_id: Patch<Id>,
 	pub position: Patch<i32>,
 	pub kind: Patch<u8>,

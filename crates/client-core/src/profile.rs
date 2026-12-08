@@ -1675,6 +1675,7 @@ mod tests {
 		// Nickname updates and explicit removals propagate to lazy member chunks,
 		// the active timeline, and dormant resident channels in the same guild.
 		let ch = |id| model::Channel {
+			topic: String::new(),
 			user_limit: None,
 			bitrate: None,
 			slowmode: 0,
@@ -2112,6 +2113,7 @@ mod tests {
 				})
 			};
 			let channel = |id| model::Channel {
+				topic: String::new(),
 				user_limit: None,
 				bitrate: None,
 				slowmode: 0,

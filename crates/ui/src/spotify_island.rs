@@ -364,19 +364,18 @@ impl SpotifyState {
 	/// Advances demo playback clock and returns the currently active demo track.
 	fn current_demo_track(&mut self, now: Instant) -> SpotifyTrack {
 		let spec = &DEMO_TRACKS[self.demo_index % DEMO_TRACKS.len()];
-		if let Some(last) = self.demo_updated_at {
-			if self.demo_playing {
-				let dt =
-					u64::try_from(now.saturating_duration_since(last).as_millis()).unwrap_or(0);
-				let next_pos = self.demo_position_ms.saturating_add(dt);
-				// Only roll over once playback passes the end, so an exact seek to the
-				// duration still reads back as that position instead of skipping a track.
-				if next_pos > spec.duration_ms {
-					self.demo_index = (self.demo_index + 1) % DEMO_TRACKS.len();
-					self.demo_position_ms = 0;
-				} else {
-					self.demo_position_ms = next_pos;
-				}
+		if let Some(last) = self.demo_updated_at
+			&& self.demo_playing
+		{
+			let dt = u64::try_from(now.saturating_duration_since(last).as_millis()).unwrap_or(0);
+			let next_pos = self.demo_position_ms.saturating_add(dt);
+			// Only roll over once playback passes the end, so an exact seek to the
+			// duration still reads back as that position instead of skipping a track.
+			if next_pos > spec.duration_ms {
+				self.demo_index = (self.demo_index + 1) % DEMO_TRACKS.len();
+				self.demo_position_ms = 0;
+			} else {
+				self.demo_position_ms = next_pos;
 			}
 		}
 		self.demo_updated_at = Some(now);

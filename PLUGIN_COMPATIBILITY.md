@@ -32,15 +32,31 @@ are inventoried as Equicord-only.
 
 ## Melon built-in controls
 
-Settings → Customization → Plugins lists 28 bundled controls. Current implementations include:
+Settings → Customization → Plugins lists 33 bundled controls (as of 1.2.0). Native implementations include:
 
 - **PermissionsViewer** and **ServerInfo** expose read-only effective permissions
   and server details from the server menu.
 - **ShowMeYourName** shows the username beside the message author’s display name.
 - **MemberCount** shows online and total counts in the member list. Voice counts
   and a server tooltip are pending.
-- **MessageLogger** displays up to eight prior versions of an edited message from
-  the session cache. Revision search and export are pending.
+- **MessageLogger** (v2) preserves deleted messages and up to eight prior versions of an
+  edited message in session memory, with one-click copy of deleted text or full edit history
+  and a dedicated session matches section in the search panel.
+- **ShowHiddenChannels** displays hidden channels with a lock icon and opens a read-only
+  metadata dialog showing the channel topic and roles granted `VIEW_CHANNEL` / `ADMINISTRATOR`
+  (never navigates or fetches message history).
+- **RelationshipNotifier** (opt-in) raises bounded session alerts when unfriended, removed
+  from a group DM, or kicked/banned from a server (`GUILD_DELETE` outages with
+  `unavailable: true` are ignored).
+- **UserVoiceShow** (on by default) gates voice presence badges across profile cards, member
+  lists, and DM rows, and makes DM voice badges clickable to join the active channel.
+- **ReadAllNotificationsButton** (opt-in) pins a "Mark All Read" tile directly below Home on
+  the server rail.
+- **VoiceChatDoubleClick** (on by default) requires a double-click to join a voice channel;
+  switching it off enables single-click join.
+- **Translate** (opt-in) adds single-message inline translation via
+  `https://translate.googleapis.com/translate_a/single` with a target-language picker,
+  reversible original/translated toggle, and a bounded memory-only session cache.
 
 ## Status summary
 

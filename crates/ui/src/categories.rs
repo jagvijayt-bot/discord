@@ -1032,7 +1032,7 @@ impl MessagingUi {
 					// row paints, so the transform applies to exactly the rows below the fold.
 					let wanted: f32 = folds
 						.iter()
-						.filter(|fold| index >= fold.header + fold.children + 1)
+						.filter(|fold| index > fold.header + fold.children)
 						.map(|fold| fold.shift)
 						.sum();
 					if (wanted - applied_shift).abs() > 0.01 {
@@ -1355,16 +1355,32 @@ impl MessagingUi {
 										shortcuts_available,
 									),
 								);
-								self.preload.conversation(&response, || Some(channel.id));
-								if open_chat {
+								let viewable = !state.channel_access(channel.id).hidden();
+								// A hidden voice channel never preloads the history it cannot show.
+								if viewable {
+									self.preload.conversation(&response, || Some(channel.id));
+								}
+								if !viewable {
+									// A hidden voice channel only previews: it never joins, opens its
+									// chat or becomes the selected conversation.
+									if response.clicked() {
+										self.hidden_channel_preview = Some(channel.id);
+									}
+								} else if open_chat {
 									self.voice_chat_open = true;
 									self.focus_switched_composer = true;
 									selected = Some(channel.id);
+								} else if response.double_clicked()
+									|| (!crate::built_in_plugins::on(
+										ui.ctx(),
+										crate::built_in_plugins::VOICE_CHAT_DOUBLE_CLICK,
+									) && response.clicked())
+								{
+									// Double-click is checked before click, so a quick second press
+									// joins instead of only selecting the conversation.
+									self.voice_join = Some(channel.id);
 								} else if response.clicked() {
 									selected = Some(channel.id);
-								}
-								if !open_chat && response.double_clicked() {
-									self.voice_join = Some(channel.id);
 								}
 								paint_shelf_rule(
 									ui,
@@ -1402,7 +1418,7 @@ impl MessagingUi {
 								.push_id((channel.id, slot), |ui| {
 									ui.allocate_exact_size(
 										egui::vec2(ui.available_width(), row_height),
-										if enabled || channel.guild.is_some() {
+										if enabled || channel.guild.is_some() || !visible {
 											if draggable || draggable_pin {
 												egui::Sense::click_and_drag()
 											} else {
@@ -1677,8 +1693,31 @@ impl MessagingUi {
 							let direct_user = (dm_list && channel.kind == 1)
 								.then(|| channel.recipients.first())
 								.flatten();
-							let in_voice =
-								direct_user.is_some_and(|user| voice_users.contains(&user.id));
+							// User Voice Show owns every voice indicator, so its switch also
+							// keeps the badge, its extra row height and the jump out of here.
+							let voice_show = crate::built_in_plugins::on(
+								ui.ctx(),
+								crate::built_in_plugins::USER_VOICE_SHOW,
+							);
+							let in_voice = voice_show
+								&& direct_user.is_some_and(|user| voice_users.contains(&user.id));
+							// The voice channel a direct conversation's member is in, for the
+							// badge's click: the name names the destination in its tooltip.
+							let voice_spot = direct_user.filter(|_| voice_show).and_then(|user| {
+								state
+									.voice
+									.roster
+									.iter()
+									.find(|entry| {
+										entry.participant.user == user.id
+											&& state.can_view(entry.channel)
+									})
+									.and_then(|entry| {
+										state
+											.channel(entry.channel)
+											.map(|channel| (entry.channel, channel.name.clone()))
+									})
+							});
 							let mut show_name = |ui: &mut egui::Ui| {
 								ui.allocate_ui_with_layout(
 									egui::vec2(ui.available_width(), 18.0_f32.max(name_size + 2.0)),
@@ -1735,11 +1774,30 @@ impl MessagingUi {
 										show_name(ui);
 										ui.horizontal(|ui| {
 											ui.spacing_mut().item_spacing.x = 4.0;
-											crate::profiles::voice_badge(
-												ui,
-												in_voice,
-												subtitle.is_some(),
-											);
+											let mut jump = None;
+											if let Some((channel, name)) = &voice_spot {
+												let tooltip = crate::i18n::translate_args(
+													"user-voice-show-jump",
+													&[("channel", name.as_str())],
+												);
+												if crate::profiles::voice_badge_clickable(
+													ui,
+													in_voice,
+													subtitle.is_some(),
+													&tooltip,
+												) {
+													jump = Some(*channel);
+												}
+											} else {
+												crate::profiles::voice_badge(
+													ui,
+													in_voice,
+													subtitle.is_some(),
+												);
+											}
+											if let Some(channel) = jump {
+												self.voice_join = Some(channel);
+											}
 											if let Some(subtitle) = subtitle {
 												ui.add(
 													egui::Label::new(
@@ -1906,6 +1964,11 @@ impl MessagingUi {
 							}
 							if enabled && response.clicked() {
 								selected = Some(channel.id);
+							}
+							// A channel hidden from this account only previews: its row never
+							// opens history and never becomes the selected conversation.
+							if !visible && response.clicked() {
+								self.hidden_channel_preview = Some(channel.id);
 							}
 							if !enabled
 								&& response.clicked()
@@ -2448,6 +2511,7 @@ mod tests {
 	}
 	fn channel(id: u64, kind: u8, position: i32, parent_id: Option<Id>) -> Channel {
 		Channel {
+			topic: String::new(),
 			user_limit: None,
 			bitrate: None,
 			slowmode: 0,

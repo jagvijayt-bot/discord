@@ -713,6 +713,7 @@ mod tests {
 		let mut state = test_support::demo_state();
 		state.channels = (1..=30)
 			.map(|id| Channel {
+				topic: String::new(),
 				user_limit: None,
 				bitrate: None,
 				slowmode: 0,

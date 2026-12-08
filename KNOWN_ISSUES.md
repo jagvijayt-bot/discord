@@ -62,25 +62,21 @@ Discord login window. It does not claim a completed account sign-in or live voic
 
 ## KI-004 — Build needs an explicit Swift library search path
 
-- **Symptom:** linking fails with undefined `__swift_FORCE_LOAD_$_swiftCompatibility*` symbols.
-- **Cause:** `apple-metal`'s build script assumes a full Xcode toolchain path; this Mac has
-  Command Line Tools only.
-- **Workaround:** link with
-  `-L native=/Library/Developer/CommandLineTools/usr/lib/swift/macosx`.
-  `~/.cargo/config.toml` was temporarily removed while diagnosing; restore it or document a
-  single build command.
-- **Status:** open until the build command is made uniform.
+- **Status:** **resolved in 1.2.0.** `crates/discord-voice/build.rs` and `apps/desktop/build.rs`
+  now auto-discover Command Line Tools and Xcode Swift compatibility library directories so
+  `cargo build` and `cargo xtask package` work without a custom `~/.cargo/config.toml`.
 
 ## KI-005 — Upstream updater can overwrite the Melon app
 
-- **Risk:** the in-app updater points at upstream Serein releases.
-- **Required action:** disable or repoint the updater **before** changing the bundle identifier.
-- **Status:** not yet changed.
+- **Status:** **resolved.** The in-app updater targets `Melondevv/Melon-Discord` releases,
+  compares owner/repo case-insensitively, verifies macOS `.zip` and Windows `.zip` layouts,
+  and never pulls upstream Serein releases.
 
 ## KI-006 — Branding is still Serein
 
-- **Status:** audit complete, icon candidates generated, no application code renamed yet.
-- **Reference:** `docs/melon/MELON_BRANDING_AUDIT.md`.
+- **Status:** **resolved.** App name, bundle ID (`shop.melondev.melondiscord`), macOS `.icns` /
+  `.dmg` installer artwork, Windows icon/NSIS installer, and network `User-Agent` (`MelonDiscord/`)
+  are all Melon Discord branded.
 
 ## KI-007 — Vencord/Equicord plugins cannot be loaded as-is
 
@@ -97,9 +93,13 @@ Discord login window. It does not claim a completed account sign-in or live voic
 
 ## KI-009 — Corrupt local store degrades silently
 
-- **Status:** safe mode is implemented for a single run. Corrupt-store quarantine and reset remain open.
+- **Status:** **resolved in 1.2.0.** `LocalStore::open_default_recovering` runs
+  `PRAGMA quick_check(1)` on startup, moves damaged databases (and `-wal`/`-shm`/`-journal`
+  sidecars) into bounded quarantine copies (at most 3 retained), recreates a clean store,
+  and displays a localized warning toast without touching Discord credentials.
 
 ## KI-010 — Temporary diagnostics in the auth path
 
-- **Status:** `[login-webview]` / `[qr-exchange]` logging and the `SEREIN_WEB_LOGIN_TEST` hook are
-  still present. Remove before committing the auth work.
+- **Status:** **resolved in 1.2.0.** Temporary `[login-webview]` / `[qr-exchange]` hooks and
+  `SEREIN_WEB_LOGIN_TEST` are removed from source, and `cargo xtask policy` rejects any
+  reintroduction of `SEREIN_WEB_LOGIN_TEST` in `apps/` or `crates/`.

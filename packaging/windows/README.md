@@ -76,7 +76,9 @@ powershell -ExecutionPolicy Bypass -File packaging/windows/build-installer.ps1
 ```
 
 The script reads the workspace version from `Cargo.toml`, regenerates missing artwork, validates
-the payload, and writes `dist-installer/melon-discord-<version>-setup.exe`. It never runs Cargo.
+the payload, and writes `dist-installer/melon-discord-<version>-setup.exe`. By default it wraps
+the NSIS wizard in the branded Melon Discord setup window (`apps/setup`), which builds that small
+Cargo package. Pass `-NoWrapper` to ship the plain NSIS wizard and skip Cargo.
 
 Useful options:
 
@@ -91,6 +93,9 @@ powershell -ExecutionPolicy Bypass -File packaging/windows/build-installer.ps1 `
 # The names release.yml uses: payload directory plus an exact installer path.
 powershell -ExecutionPolicy Bypass -File packaging/windows/build-installer.ps1 `
   -Payload dist -Version 1.0.0 -Output release-assets/melon-discord-1.0.0-setup.exe
+
+# Plain NSIS wizard without the setup-window wrapper (no Cargo build).
+powershell -ExecutionPolicy Bypass -File packaging/windows/build-installer.ps1 -NoWrapper
 
 # Build, then run the offline install/uninstall check.
 powershell -ExecutionPolicy Bypass -File packaging/windows/build-installer.ps1 -Test

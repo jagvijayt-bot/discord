@@ -1474,7 +1474,19 @@ async fn run_stream_inner(
 	let mut audio_encoded = [0u8; 1275];
 	getrandom::fill(&mut audio_encoded[..2]).map_err(|_| "Stream random initialization failed")?;
 	let mut audio_sequence = u16::from_be_bytes([audio_encoded[0], audio_encoded[1]]);
-	let mut audio_timestamp = 0u32;
+	// Shared audio's RTP clock follows the share's own elapsed time rather than the tick
+	// count: a tick skipped by `MissedTickBehavior::Skip` drops a frame, and a fixed 960
+	// per packet would then leave every later frame early on Discord's timeline.
+	let stream_origin = Instant::now();
+	let mut audio_base = [0u8; 4];
+	getrandom::fill(&mut audio_base).map_err(|_| "Stream random initialization failed")?;
+	// A random base offset keeps a viewer's first report from looking like a restart.
+	let audio_timestamp_base = u32::from_be_bytes(audio_base);
+	let mut audio_samples = 0u32;
+	let mut audio_packets = 0u32;
+	let mut audio_octets = 0u32;
+	// None until a shared audio frame has actually been sent with a real timestamp.
+	let mut last_audio_timestamp = None;
 	let stream_server = credentials
 		.guild
 		.ok_or("Stream is missing its RTC server")?
@@ -1702,10 +1714,17 @@ async fn run_stream_inner(
 				// Discord's video pipeline expects a sender report per sent media SSRC about
 				// every five seconds. They share the sealed RTCP path with receiver reports.
 				if secure && announced && video.is_some() && video_ssrc!=0 && now>=next_sender_report {
-					let (header,body)=Encryption::sender_report(video_ssrc,ntp_now(),video_timestamp,video_packets,video_octets);
+					let ntp=ntp_now();
+					let (header,body)=Encryption::sender_report(video_ssrc,ntp,video_timestamp,video_packets,video_octets);
 					let crypto=encryption.as_mut().ok_or("Missing stream transport key")?;
 					let socket=udp.as_ref().ok_or("Missing stream UDP socket")?;
 					udp_failures.send(socket,&crypto.seal_rtcp(&header,&body)?,"Stream sender report failed")?;
+					// Official viewers place shared audio against video on these two clocks;
+					// reporting only the video SSRC leaves them drifting apart.
+					if audio_ssrc!=0 && audio_packets>0 && let Some(timestamp)=last_audio_timestamp {
+						let (header,body)=Encryption::sender_report(audio_ssrc,ntp,timestamp,audio_packets,audio_octets);
+						udp_failures.send(socket,&crypto.seal_rtcp(&header,&body)?,"Stream audio sender report failed")?;
+					}
 					next_sender_report=now+Duration::from_secs(5);
 				}
 				if !secure && announced {announced=false;awaiting_keyframe=true;invalidate_stream(&mut video, &mut share_audio);emit(Status::Securing).map_err(|_|"Stream interface closed")?;}
@@ -1813,14 +1832,25 @@ async fn run_stream_inner(
 					let start=metrics.start();
 					let length=shared.encoder.encode_float(&frame,&mut audio_encoded).map_err(|_|"Stream audio encoding failed")?;
 					let data=dave.session.encrypt_opus(&audio_encoded[..length]).map_err(|_|"DAVE stream audio encryption failed")?.into_owned();
+					let elapsed=now.saturating_duration_since(stream_origin).as_nanos();
+					// Quantize wall-clock elapsed time to 20 ms Opus frames (960 samples at 48 kHz)
+					// so skipped ticks jump by whole frames without introducing sub-frame jitter.
+					let samples=((elapsed/20_000_000) as u32).wrapping_mul(960);
+					let delta=samples.wrapping_sub(audio_samples);
+					// Back-to-back frames inside one tick still advance a full 20 ms.
+					audio_samples=if delta>=960 && delta<0x8000_0000 {samples} else {audio_samples.wrapping_add(960)};
+					let audio_timestamp=audio_timestamp_base.wrapping_add(audio_samples);
 					let mut header=[0;12];header[0]=0x80;header[1]=120;header[2..4].copy_from_slice(&audio_sequence.to_be_bytes());header[4..8].copy_from_slice(&audio_timestamp.to_be_bytes());header[8..12].copy_from_slice(&audio_ssrc.to_be_bytes());
 					let crypto=encryption.as_mut().ok_or("Missing stream transport key")?;
 					let socket=udp.as_ref().ok_or("Missing stream UDP socket")?;
 					udp_failures.send(socket,&crypto.seal_soundshare(&header,&data)?,"Stream audio UDP send failed")?;
 					metrics.finish(crate::diagnostics::Stage::Encode,start);
 					audio_sequence=audio_sequence.wrapping_add(1);
+					// RFC 3550 counts the payload octets actually sent, as the video report does.
+					audio_packets=audio_packets.wrapping_add(1);
+					audio_octets=audio_octets.wrapping_add(data.len() as u32);
+					last_audio_timestamp=Some(audio_timestamp);
 				}
-				audio_timestamp=audio_timestamp.wrapping_add(960);
 				metrics.poll(false,0,false,0);
 			},
 			frame=async {match video.as_mut() {Some(video)=>video.frames.recv().await,None=>std::future::pending().await}}, if outgoing.is_empty()=>{

@@ -1,5 +1,25 @@
 # Local storage policy and audit
 
+## Corrupt local-store quarantine and opt-in translation (December 7, 2026)
+
+- **Corrupt database recovery (`KI-009`).** On startup, `LocalStore::open_default_recovering`
+  runs `PRAGMA quick_check(1)` after opening the SQLite store. If integrity verification fails
+  or SQLite reports database corruption, the damaged `.sqlite` file and any companion `-wal`,
+  `-shm`, and `-journal` sidecars are moved to a timestamped quarantine filename in the same
+  data directory, at most 3 quarantine copies are retained (oldest pruned), a fresh local store
+  is created, and the UI surfaces a localized warning toast. Saved OS keychain / login
+  credentials are never touched.
+- **Opt-in inline Translate.** Off by default. When enabled and the owner clicks Translate on a
+  single message, only that message's text (capped at 2,048 bytes) and the chosen BCP-47 target
+  language code are sent to `https://translate.googleapis.com/translate_a/single` using a
+  credential-free, cookie-free, no-redirect client (64 KiB response cap). Results are kept only
+  in bounded session memory (at most 128 entries / 256 KiB in UI state and 64 entries in the
+  HTTP bridge), cleared on logout or via "Clear translations", and never written to disk.
+- **macOS Spotify album artwork.** When Spotify Dynamic Island is enabled on macOS, the local
+  JXA bridge reads the current track's `artworkUrl()` and fetches cover art over HTTPS only
+  from allowlisted Spotify CDN hosts (`i.scdn.co`, `mosaic.scdn.co`, `image-cdn-ak.spotifycdn.com`,
+  `image-cdn-fa.spotifycdn.com`), capped at 2 MiB and decoded in memory only.
+
 ## Startup snapshot (December 4, 2026)
 
 A saved login now opens the account's last known state while the Gateway connects, instead

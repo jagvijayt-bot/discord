@@ -413,6 +413,7 @@ mod tests {
 			freshness: Freshness::Fresh,
 			selected: Some(Id(2)),
 			channels: vec![Channel {
+				topic: String::new(),
 				user_limit: None,
 				bitrate: None,
 				slowmode: 0,

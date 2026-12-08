@@ -447,6 +447,7 @@ mod tests {
 			gateway_connected: true,
 			channels: (1..=MAX_WINDOWS as u64 + 2)
 				.map(|id| Channel {
+					topic: String::new(),
 					user_limit: None,
 					bitrate: None,
 					slowmode: 0,
@@ -855,6 +856,7 @@ mod tests {
 		{
 			for event in [
 				Event::ChannelChanged(model::ChannelPatch {
+					topic: model::Patch::Absent,
 					user_limit: Patch::Absent,
 					bitrate: Patch::Absent,
 					slowmode: Patch::Absent,

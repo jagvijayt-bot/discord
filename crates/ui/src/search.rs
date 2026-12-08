@@ -1278,8 +1278,7 @@ impl SearchUi {
 							);
 						}
 						let mut previous = None;
-						let mut cascade_index = 0;
-						for hit in &page.hits {
+						for (cascade_index, hit) in page.hits.iter().enumerate() {
 							// Consecutive hits from one channel share its heading, as in Discord.
 							if previous != Some(hit.channel) {
 								if previous.is_some() {
@@ -1301,7 +1300,6 @@ impl SearchUi {
 								)),
 								cascade_index,
 							);
-							cascade_index += 1;
 							let cascade_mark = crate::motion::paint_mark(ui);
 							ui.push_id(hit.id, |ui| {
 								if cascade < 1.0 {
@@ -1328,6 +1326,7 @@ impl SearchUi {
 								egui::vec2(0.0, 10.0 * (1.0 - cascade)),
 							);
 						}
+						self.message_logger_matches(ui, state, &content_query);
 						ui.add_space(4.0);
 					});
 			}
@@ -1787,6 +1786,83 @@ impl SearchUi {
 						author: hit.author.id,
 					},
 				));
+			}
+		});
+	}
+	/// MessageLogger's local matches: deleted messages and earlier revisions whose text holds
+	/// the query in the loaded window. The query never leaves Serein for these, and the list is
+	/// capped at `MAX_LOCAL_MATCHES`.
+	fn message_logger_matches(&self, ui: &mut egui::Ui, state: &State, query: &str) {
+		const MAX_LOCAL_MATCHES: usize = 20;
+		let needle = query.trim().to_lowercase();
+		if needle.is_empty()
+			|| !crate::built_in_plugins::on(ui.ctx(), crate::built_in_plugins::MESSAGE_LOGGER)
+		{
+			return;
+		}
+		let mut matches = Vec::new();
+		for message in state.timeline.display_iter() {
+			if matches.len() >= MAX_LOCAL_MATCHES {
+				break;
+			}
+			// Deleted payloads stay display-only; revisions exist for edited messages.
+			if state.timeline.is_deleted(message.id)
+				&& message.content.to_lowercase().contains(&needle)
+			{
+				matches.push((message.author.name.clone(), true, message.content.clone()));
+			}
+			for revision in state.timeline.revisions(message.id) {
+				if matches.len() >= MAX_LOCAL_MATCHES {
+					break;
+				}
+				if revision.to_lowercase().contains(&needle) {
+					matches.push((message.author.name.clone(), false, revision.clone()));
+				}
+			}
+		}
+		if matches.is_empty() {
+			return;
+		}
+		let colors = design::palette(ui);
+		egui::CollapsingHeader::new(
+			RichText::new(crate::i18n::translate_args(
+				"message-logger-local-matches",
+				&[("count", &matches.len().to_string())],
+			))
+			.small()
+			.color(colors.muted),
+		)
+		.id_salt("message-logger-local-matches")
+		.default_open(false)
+		.show(ui, |ui| {
+			for (author, deleted, text) in &matches {
+				ui.horizontal(|ui| {
+					ui.label(
+						RichText::new(author)
+							.small()
+							.strong()
+							.color(colors.text_strong),
+					);
+					ui.label(
+						RichText::new(crate::i18n::translate(if *deleted {
+							"timeline-show-with-scroll-message-deleted"
+						} else {
+							"timeline-show-with-scroll-edited"
+						}))
+						.small()
+						.color(colors.muted),
+					);
+				});
+				// Clicking copies the match, as the deleted-message menu does.
+				let response = ui
+					.add(
+						egui::Label::new(RichText::new(text).small().color(colors.muted))
+							.sense(egui::Sense::click()),
+					)
+					.on_hover_text(crate::i18n::translate("message-logger-copy-text"));
+				if response.clicked() {
+					ui.ctx().copy_text(text.clone());
+				}
 			}
 		});
 	}
@@ -2601,6 +2677,7 @@ mod tests {
 				gateway_connected: true,
 				selected: Some(Id(1)),
 				channels: vec![model::Channel {
+					topic: String::new(),
 					user_limit: None,
 					bitrate: None,
 					slowmode: 0,
@@ -2912,6 +2989,7 @@ mod tests {
 				..State::default()
 			};
 			state.channels.push(model::Channel {
+				topic: String::new(),
 				user_limit: None,
 				bitrate: None,
 				slowmode: 0,
@@ -2986,6 +3064,7 @@ mod tests {
 	#[test]
 	fn search_results_resolve_payload_mentions_and_queue_unknown_channels() {
 		let channel = model::Channel {
+			topic: String::new(),
 			user_limit: None,
 			bitrate: None,
 			slowmode: 0,

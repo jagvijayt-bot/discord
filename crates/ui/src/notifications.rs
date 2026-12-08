@@ -388,6 +388,55 @@ impl MessagingUi {
 					}
 					self.search.open = false;
 				}
+				// A pinned shortcut above the list: marks every server and direct message read.
+				if crate::built_in_plugins::on(
+					ui.ctx(),
+					crate::built_in_plugins::READ_ALL_NOTIFICATIONS_BUTTON,
+				) {
+					let enabled = state.can_mark_all_read();
+					let (rect, response) = ui.allocate_exact_size(
+						egui::Vec2::splat(RAIL_TILE),
+						if enabled {
+							egui::Sense::click()
+						} else {
+							egui::Sense::hover()
+						},
+					);
+					let hovered = enabled && (response.hovered() || response.has_focus());
+					ui.painter().rect_filled(
+						rect,
+						(RAIL_TILE * 0.35) as u8,
+						if hovered {
+							colors.accent
+						} else {
+							colors.raised
+						},
+					);
+					crate::icons::paint(
+						ui.painter(),
+						crate::icons::Icon::Check,
+						rect.shrink(RAIL_TILE * 0.25),
+						if hovered {
+							colors.accent_text
+						} else if enabled {
+							colors.text
+						} else {
+							colors.muted
+						},
+					);
+					let label = crate::i18n::translate(if enabled {
+						"read-all-notifications-label"
+					} else {
+						"read-all-notifications-empty"
+					});
+					response.widget_info(|| {
+						egui::WidgetInfo::labeled(egui::Role::Button, enabled, label.clone())
+					});
+					design::rail_name(&response, &label);
+					if response.clicked() {
+						self.server_menu.mark_all_read_requested = true;
+					}
+				}
 				self.scroll
 					.attach(
 						ui,
@@ -769,6 +818,7 @@ mod tests {
 		apply(
 			&mut state,
 			Event::ChannelCreated(model::Channel {
+				topic: String::new(),
 				user_limit: None,
 				bitrate: None,
 				slowmode: 0,
@@ -800,6 +850,7 @@ mod tests {
 		apply(
 			&mut state,
 			Event::ChannelCreated(model::Channel {
+				topic: String::new(),
 				user_limit: None,
 				bitrate: None,
 				slowmode: 0,

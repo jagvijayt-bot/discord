@@ -1493,6 +1493,7 @@ mod tests {
 				stickers: None,
 			}],
 			channels: vec![Channel {
+				topic: String::new(),
 				user_limit: None,
 				bitrate: None,
 				slowmode: 0,
@@ -1710,6 +1711,7 @@ mod tests {
 	fn channel_updates_change_and_clear_the_voice_bitrate() {
 		let mut state = ClientState {
 			channels: vec![Channel {
+				topic: String::new(),
 				user_limit: None,
 				bitrate: Some(64_000),
 				slowmode: 0,
@@ -1730,6 +1732,7 @@ mod tests {
 		};
 		let patch = |bitrate| {
 			CoreEvent::ChannelChanged(model::ChannelPatch {
+				topic: model::Patch::Absent,
 				user_limit: model::Patch::Absent,
 				bitrate,
 				slowmode: model::Patch::Absent,
@@ -1786,6 +1789,7 @@ mod tests {
 				channels: [20, 21]
 					.into_iter()
 					.map(|id| Channel {
+						topic: String::new(),
 						user_limit: None,
 						bitrate: None,
 						slowmode: 0,
@@ -2073,6 +2077,7 @@ mod tests {
 				channels: [20, 21]
 					.into_iter()
 					.map(|id| Channel {
+						topic: String::new(),
 						user_limit: None,
 						bitrate: None,
 						slowmode: 0,
@@ -2245,6 +2250,7 @@ mod tests {
 				discriminator: 0,
 			}),
 			channels: vec![Channel {
+				topic: String::new(),
 				user_limit: None,
 				bitrate: None,
 				slowmode: 0,
@@ -2541,6 +2547,7 @@ mod tests {
 					discriminator: 0,
 				}),
 				channels: vec![Channel {
+					topic: String::new(),
 					user_limit: None,
 					bitrate: None,
 					slowmode: 0,

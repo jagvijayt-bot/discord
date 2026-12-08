@@ -559,7 +559,8 @@ impl State {
 		self.status = status;
 		Ok(())
 	}
-	fn remove_server(&mut self, guild: Id) {
+	/// Drops a server and everything scoped to it; the caller reports the outcome.
+	pub(crate) fn remove_server(&mut self, guild: Id) {
 		let removed = self
 			.channels
 			.iter()
@@ -611,6 +612,7 @@ mod tests {
 				id: Id(3),
 				guild: Some(Id(2)),
 				name: "general".into(),
+				topic: String::new(),
 				kind: 0,
 				parent_id: None,
 				position: 0,

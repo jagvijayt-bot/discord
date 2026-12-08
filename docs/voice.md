@@ -12,6 +12,23 @@ Voice is included in every build without a feature flag. Source builds require C
 
 ## Implemented behavior and limits
 
+### Voice messages and stream RTCP synchronization (1.2.0)
+
+- **Native voice messages (unofficial; live Discord send unverified).** Clicking the composer
+  microphone button (or **Record voice message** in the attach menu) requests OS microphone
+  permission, captures mono 48 kHz audio through a lock-free ring buffer (`cpal` + `rtrb`),
+  encodes Opus (`opus2`) on a dedicated worker thread, muxes an RFC 7845 Ogg/Opus container
+  with a 256-bucket peak waveform (`apps/desktop/src/recorder.rs`), and stages the clip
+  (`voice-message.ogg`, capped at 10 minutes / 8 MiB) for upload with `duration_secs`,
+  base64 `waveform`, and Discord's `IS_VOICE_MESSAGE` flag (`1 << 13`). Round-trip Ogg/Opus
+  encoding and Symphonia decoding are verified offline; live Discord server acceptance and
+  official client playback remain unverified.
+- **RFC 3550 Sender Reports & stream audio A/V sync.** `Encryption::sender_report` produces a
+  spec-compliant 28-byte RTCP SR (8-byte clear header including SSRC + 20-byte sealed sender
+  info). Screen share emits 5-second Sender Reports for both `video_ssrc` and `audio_ssrc`
+  using the same NTP timestamp, and derives soundshare audio RTP timestamps from wall-clock
+  elapsed time quantized to 20 ms (960-sample) frames so skipped ticks do not cause A/V drift.
+
 Hover over the connection icon in the account card to see the latest voice ping.
 Click the icon for the latest and average RTT and a chart of up to 24 recent samples.
 RTT measures the existing voice WebSocket heartbeat and matching ACK. Audio packet

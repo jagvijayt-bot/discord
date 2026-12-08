@@ -802,6 +802,52 @@ impl Uploads {
 		}
 		Some(command)
 	}
+	/// Stages one recorded voice clip and arms the same one-shot send as submitted artwork, so the
+	/// clip leaves on the next frame while the composer keeps whatever text was typed.
+	pub fn select_voice(
+		&mut self,
+		generation: u64,
+		channel: Id,
+		source: Source,
+		_runtime: &tokio::runtime::Runtime,
+		context: &egui::Context,
+	) -> Result<(), &'static str> {
+		// Work still being inspected or uploaded cannot be replaced without losing a message.
+		if self.busy() {
+			return Err("Wait for the current attachment operation to finish");
+		}
+		if channel.0 == 0 {
+			return Err("Select the conversation that recorded the voice message");
+		}
+		// A clip belongs to the conversation it was recorded in; `follow_conversation` keeps
+		// `scope` on the selected conversation, so a mismatch means the user navigated away.
+		if self
+			.scope
+			.is_some_and(|staged| staged != (generation, channel))
+		{
+			return Err("Go back to the conversation that recorded the voice message");
+		}
+		if source.filename() != "voice-message.ogg" {
+			return Err("Stage a recorded voice message");
+		}
+		if self.image_draft.is_some() {
+			// Replace a queued artwork send instead of merging two explicit sends.
+			self.selected.clear();
+			self.previewing.clear();
+			self.cancel_view();
+		} else if !self.selected.is_empty() {
+			return Err("Send or remove existing attachments before sending a voice message");
+		}
+		self.admit(std::slice::from_ref(&source))?;
+		self.scope = Some((generation, channel));
+		self.clear_finished_progress();
+		self.push(source, None);
+		// The empty draft sends the clip alone: `prepare_image_send` never reads or consumes the
+		// typed text, and `image_send` only drops a draft that equals this one.
+		self.image_draft = Some(String::new());
+		context.request_repaint();
+		Ok(())
+	}
 	pub fn select_pasted(
 		&mut self,
 		generation: u64,

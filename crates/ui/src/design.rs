@@ -4443,7 +4443,7 @@ mod sign_in_widget_tests {
 		set_window_effects(false, 15, 50);
 		apply(&ctx);
 		let off = ctx.run_ui(input.clone(), |ui| {
-			egui::CentralPanel::default().show_inside(ui, |ui| {
+			egui::CentralPanel::default().show(ui, |ui| {
 				card(ui, |ui| {
 					ui.label("Glass card");
 				});
@@ -4459,7 +4459,7 @@ mod sign_in_widget_tests {
 		apply(&ctx);
 		input.time = Some(0.25);
 		ctx.run_ui(input.clone(), |ui| {
-			egui::CentralPanel::default().show_inside(ui, |ui| {
+			egui::CentralPanel::default().show(ui, |ui| {
 				card(ui, |ui| {
 					ui.label("Glass card");
 				});
@@ -4471,7 +4471,7 @@ mod sign_in_widget_tests {
 		input.time = Some(0.5);
 		input.events.clear();
 		let hovered = ctx.run_ui(input.clone(), |ui| {
-			egui::CentralPanel::default().show_inside(ui, |ui| {
+			egui::CentralPanel::default().show(ui, |ui| {
 				card(ui, |ui| {
 					ui.label("Glass card");
 				});
@@ -4496,7 +4496,7 @@ mod sign_in_widget_tests {
 		input.time = Some(0.75);
 		input.events = vec![egui::Event::PointerMoved(egui::pos2(550.0, 360.0))];
 		let unhovered = ctx.run_ui(input, |ui| {
-			egui::CentralPanel::default().show_inside(ui, |ui| {
+			egui::CentralPanel::default().show(ui, |ui| {
 				card(ui, |ui| {
 					ui.label("Glass card");
 				});

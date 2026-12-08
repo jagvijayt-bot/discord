@@ -417,7 +417,7 @@ mod tests {
 		let ctx = Context::default();
 		let id = Id::unique("ui-fx-pop-replay");
 		let mut time = 0.0;
-		let mut sample = |time: f64, show: bool| {
+		let sample = |time: f64, show: bool| {
 			let mut pop = None;
 			ctx.run_ui(
 				RawInput {
