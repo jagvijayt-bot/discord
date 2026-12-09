@@ -5717,3 +5717,17 @@ blur-nsfw-reveal-on-hover-description = 游標停留在上方時顯示年齡限�
 blur-nsfw-hidden = NSFW 媒體已隱藏。點擊即可顯示。
 blur-nsfw-plugin-name = BlurNSFW
 blur-nsfw-plugin-description = 在年齡限制頻道中，將圖片、GIF、貼圖與影片縮圖像素化，直到游標停留或點擊。
+## 1.4.0 voice changer
+voice-changer-title = 變聲器
+voice-changer-preset = 預設
+voice-changer-off = 關閉
+voice-changer-deeper = 更低沉
+voice-changer-higher = 更高亢
+voice-changer-chipmunk = 花栗鼠
+voice-changer-demon = 惡魔
+voice-changer-robot = 機器人
+voice-changer-radio = 收音機
+voice-changer-custom = 自訂
+voice-changer-pitch = 音高
+voice-changer-semitones = 半音
+voice-changer-preview-hint = 使用上方的麥克風測試，在通話前試聽效果。

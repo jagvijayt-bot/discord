@@ -10,7 +10,9 @@ use egui::RichText;
 use model::{
 	Id,
 	server_admin::VoiceChange,
-	voice_settings::{CameraFrameRate, InputProfile, MicrophoneQuality, NoiseSuppression},
+	voice_settings::{
+		CameraFrameRate, InputProfile, MicrophoneQuality, NoiseSuppression, VoiceChangerPreset,
+	},
 };
 
 /// Local mutes share the 64 per-user volume slots sent to the mixer.
@@ -3084,6 +3086,13 @@ impl MessagingUi {
 					None,
 					&mut self.voice_push_to_talk,
 				);
+				ui.separator();
+				ui.label(design::medium(
+					ui,
+					crate::i18n::translate("voice-changer-title"),
+					15.0,
+				));
+				self.voice_changer_controls(ui);
 			}
 		});
 		if self.voice_microphone_unavailable {
@@ -3248,6 +3257,9 @@ impl MessagingUi {
 					&crate::i18n::translate("voice-voice-settings-content-voice-processing"),
 					|ui| self.voice_processing_controls(ui),
 				);
+				design::group(ui, &crate::i18n::translate("voice-changer-title"), |ui| {
+					self.voice_changer_controls(ui)
+				});
 			}
 		});
 		if !compact {
@@ -3537,6 +3549,55 @@ impl MessagingUi {
 				),
 			);
 		}
+	}
+
+	fn voice_changer_controls(&mut self, ui: &mut egui::Ui) {
+		let choices = [
+			(VoiceChangerPreset::Off, "voice-changer-off"),
+			(VoiceChangerPreset::Deeper, "voice-changer-deeper"),
+			(VoiceChangerPreset::Higher, "voice-changer-higher"),
+			(VoiceChangerPreset::Chipmunk, "voice-changer-chipmunk"),
+			(VoiceChangerPreset::Demon, "voice-changer-demon"),
+			(VoiceChangerPreset::Robot, "voice-changer-robot"),
+			(VoiceChangerPreset::Radio, "voice-changer-radio"),
+			(VoiceChangerPreset::Custom, "voice-changer-custom"),
+		];
+		let mut preset = self.voice_changer.preset;
+		design::row(ui, "voice-changer-preset", None, |ui| {
+			design::Select::from_id_salt("voice-changer-preset")
+				.selected_text(crate::i18n::translate_if_key(
+					choices
+						.iter()
+						.find(|(value, _)| *value == preset)
+						.map_or("voice-changer-off", |(_, label)| *label),
+				))
+				.width(ui.available_width().min(180.0))
+				.show_ui(ui, |ui| {
+					for (value, label) in choices {
+						ui.selectable_value(
+							&mut preset,
+							value,
+							crate::i18n::translate_if_key(label),
+						);
+					}
+				});
+		});
+		self.voice_changer.preset = preset;
+		if self.voice_changer.preset == VoiceChangerPreset::Custom {
+			let mut pitch = self.voice_changer.pitch_semitones;
+			let suffix = format!(" {}", crate::i18n::translate("voice-changer-semitones"));
+			design::slider_row(
+				ui,
+				"voice-changer-pitch",
+				None,
+				&mut pitch,
+				model::voice_settings::VoiceChanger::MIN_SEMITONES
+					..=model::voice_settings::VoiceChanger::MAX_SEMITONES,
+				&suffix,
+			);
+			self.voice_changer.pitch_semitones = pitch;
+		}
+		design::hint(ui, &crate::i18n::translate("voice-changer-preview-hint"));
 	}
 
 	fn voice_processing_controls(&mut self, ui: &mut egui::Ui) {

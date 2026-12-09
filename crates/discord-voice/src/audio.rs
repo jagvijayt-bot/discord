@@ -9,7 +9,7 @@ mod permission_macos;
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use std::sync::{
 	Arc,
-	atomic::{AtomicBool, AtomicU16, AtomicU64, Ordering},
+	atomic::{AtomicBool, AtomicI8, AtomicU8, AtomicU16, AtomicU64, Ordering},
 	mpsc,
 };
 use std::time::{Duration, Instant};
@@ -74,6 +74,10 @@ pub struct Gate {
 	input_enabled: AtomicBool,
 	input_gain: AtomicU16,
 	output_gain: AtomicU16,
+	/// Selected [`model::voice_settings::VoiceChangerPreset`] discriminant; read per frame.
+	voice_changer: AtomicU8,
+	/// Custom voice-changer pitch in semitones, read per frame.
+	voice_changer_pitch: AtomicI8,
 	echo_reset: AtomicBool,
 	preview_level: AtomicU16,
 	processing_ready: AtomicBool,
@@ -102,6 +106,8 @@ impl Default for Gate {
 			input_enabled: AtomicBool::new(true),
 			input_gain: AtomicU16::new(100),
 			output_gain: AtomicU16::new(100),
+			voice_changer: AtomicU8::new(0),
+			voice_changer_pitch: AtomicI8::new(0),
 			echo_reset: AtomicBool::new(false),
 			preview_level: AtomicU16::new(0),
 			processing_ready: AtomicBool::new(true),
@@ -214,6 +220,8 @@ impl Audio {
 				// Calls apply speaker volume in the transport; the microphone test applies it here.
 				let mut preview_gain = crate::limiter::Ramp::default();
 				let mut preview_limiter = crate::limiter::Limiter::default();
+				// Every capture stream is resampled to 48 kHz before its frames reach this loop.
+				let mut voice_changer = crate::voice_changer::VoiceChanger::new(48_000.0);
 				let mut opened_at: Option<Instant> = None;
 				let mut last_selection: Option<Devices> = None;
 				let mut opened_once = false;
@@ -461,6 +469,17 @@ impl Audio {
 							for sample in &mut frame {
 								*sample = amplify(*sample, gain);
 							}
+							// After suppression and gain, so the preview and the encoded frame
+							// both carry the effect. Off leaves the frame untouched.
+							let changer = model::voice_settings::VoiceChanger {
+								preset: model::voice_settings::VoiceChangerPreset::from_u8(
+									worker_gate.voice_changer.load(Ordering::Relaxed),
+								),
+								pitch_semitones: worker_gate
+									.voice_changer_pitch
+									.load(Ordering::Relaxed),
+							};
+							voice_changer.process(&mut frame, changer);
 							if worker_gate.capture()
 								&& !worker_gate.echo_reset.load(Ordering::Acquire)
 							{
@@ -629,6 +648,16 @@ impl Audio {
 		self.gate
 			.output_gain
 			.store(output_percent.min(200), Ordering::Relaxed);
+	}
+	/// Changes the microphone effect live; the capture worker reads it on the next frame.
+	pub fn set_voice_changer(&self, settings: model::voice_settings::VoiceChanger) {
+		let settings = settings.sanitized();
+		self.gate
+			.voice_changer
+			.store(settings.preset.as_u8(), Ordering::Relaxed);
+		self.gate
+			.voice_changer_pitch
+			.store(settings.pitch_semitones, Ordering::Relaxed);
 	}
 }
 impl Drop for Audio {

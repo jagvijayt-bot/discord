@@ -109,6 +109,78 @@ impl Processing {
 	}
 }
 
+/// Microphone effect applied after noise suppression and gain, before Opus encoding.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum VoiceChangerPreset {
+	#[default]
+	Off,
+	/// Pitch down four semitones.
+	Deeper,
+	/// Pitch up four semitones.
+	Higher,
+	/// Pitch up eight semitones.
+	Chipmunk,
+	/// Pitch down eight semitones with a low-pass.
+	Demon,
+	/// Ring modulation with a fixed carrier.
+	Robot,
+	/// Telephone band-pass with light saturation.
+	Radio,
+	/// The pitch slider below.
+	Custom,
+}
+impl VoiceChangerPreset {
+	pub const fn as_u8(self) -> u8 {
+		match self {
+			Self::Off => 0,
+			Self::Deeper => 1,
+			Self::Higher => 2,
+			Self::Chipmunk => 3,
+			Self::Demon => 4,
+			Self::Robot => 5,
+			Self::Radio => 6,
+			Self::Custom => 7,
+		}
+	}
+	pub const fn from_u8(value: u8) -> Self {
+		match value {
+			1 => Self::Deeper,
+			2 => Self::Higher,
+			3 => Self::Chipmunk,
+			4 => Self::Demon,
+			5 => Self::Robot,
+			6 => Self::Radio,
+			7 => Self::Custom,
+			_ => Self::Off,
+		}
+	}
+}
+
+/// Device-local voice changer choice. Absent in preferences saved before 1.4.0.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct VoiceChanger {
+	pub preset: VoiceChangerPreset,
+	/// Custom pitch in semitones, from -12 to +12.
+	pub pitch_semitones: i8,
+}
+impl VoiceChanger {
+	pub const MIN_SEMITONES: i8 = -12;
+	pub const MAX_SEMITONES: i8 = 12;
+
+	pub fn sanitized(self) -> Self {
+		Self {
+			preset: self.preset,
+			pitch_semitones: self
+				.pitch_semitones
+				.clamp(Self::MIN_SEMITONES, Self::MAX_SEMITONES),
+		}
+	}
+	pub fn is_valid(self) -> bool {
+		(Self::MIN_SEMITONES..=Self::MAX_SEMITONES).contains(&self.pitch_semitones)
+	}
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct VoiceProcessing {

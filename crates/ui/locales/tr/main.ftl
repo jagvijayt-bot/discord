@@ -5691,3 +5691,17 @@ blur-nsfw-reveal-on-hover-description = İşaretçi üzerindeyken yaş kısıtl�
 blur-nsfw-hidden = NSFW medyası gizli. Göstermek için tıklayın.
 blur-nsfw-plugin-name = BlurNSFW
 blur-nsfw-plugin-description = Yaş kısıtlı kanallarda görselleri, GIF'leri, çıkartmaları ve video küçük resimlerini üzerine gelene veya tıklayana kadar pikseller.
+## 1.4.0 voice changer
+voice-changer-title = Ses değiştirici
+voice-changer-preset = Ön ayar
+voice-changer-off = Kapalı
+voice-changer-deeper = Daha kalın
+voice-changer-higher = Daha ince
+voice-changer-chipmunk = Sincap
+voice-changer-demon = Şeytan
+voice-changer-robot = Robot
+voice-changer-radio = Radyo
+voice-changer-custom = Özel
+voice-changer-pitch = Perde
+voice-changer-semitones = yarım ton
+voice-changer-preview-hint = Efekti aramadan önce duymak için yukarıdaki mikrofon testini kullanın.

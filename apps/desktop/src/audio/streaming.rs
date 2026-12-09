@@ -3,6 +3,7 @@
 //! threshold, so a slow network pauses audio once instead of stuttering.
 use super::*;
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
+use discord_voice::voice_changer::Stretch;
 use rtrb::{Consumer, Producer, RingBuffer};
 
 struct Playback {
@@ -15,6 +16,11 @@ struct Playback {
 	finished: Arc<AtomicBool>,
 	/// Set by an underrun; cleared once `REBUFFER_FRAMES` are queued again or decoding ended.
 	rebuffering: bool,
+	/// Pitch-preserving time stretch for rates above 1×; unused at normal speed.
+	stretch: Stretch<2>,
+	stretched: bool,
+	/// Input length already queued when decoding ended, so the flush can stop at the real tail.
+	stretch_end: Option<f64>,
 }
 
 /// Queued audio required to start or resume output, in fractions of a second.
@@ -47,6 +53,72 @@ impl Playback {
 			self.rebuffering = false;
 		}
 		let volume = f32::from_bits(gate.volume.load(Ordering::Acquire));
+		let rate = f64::from(f32::from_bits(gate.speed.load(Ordering::Acquire))).clamp(1.0, 2.0);
+		let step = f64::from(self.rate) / f64::from(output_rate);
+		if rate > 1.0 {
+			self.stretched = true;
+			let speed = step * rate;
+			for output in data.chunks_exact_mut(output_channels) {
+				let mut frame = None;
+				let mut underrun = false;
+				for _ in 0..4096 {
+					if let Some(value) = self.stretch.pull(speed as f32, step as f32) {
+						frame = Some(value);
+						break;
+					}
+					match self.frames.pop() {
+						Ok(value) => self.stretch.push(value),
+						Err(_) => {
+							if !self.eof.load(Ordering::Acquire) {
+								underrun = true;
+								break;
+							}
+							// Flush the shifter's look-ahead with silence, but only until every
+							// queued sample has been read.
+							let end = *self
+								.stretch_end
+								.get_or_insert_with(|| self.stretch.buffered() as f64);
+							if self.stretch.consumed() < end {
+								self.stretch.push([0.0; 2]);
+							} else {
+								break;
+							}
+						}
+					}
+				}
+				let Some(frame) = frame else {
+					if underrun {
+						gate.buffering.store(true, Ordering::Release);
+						self.rebuffering = true;
+					} else {
+						self.finished
+							.store(self.eof.load(Ordering::Acquire), Ordering::Release);
+						gate.buffering.store(false, Ordering::Release);
+					}
+					return;
+				};
+				let stereo = [frame[0] * volume, frame[1] * volume];
+				if output_channels == 1 {
+					output[0] = T::from_sample((stereo[0] + stereo[1]) * 0.5);
+				} else {
+					output[0] = T::from_sample(stereo[0]);
+					output[1] = T::from_sample(stereo[1]);
+				}
+				self.position += speed;
+				gate.position_frames
+					.store(self.position as u64, Ordering::Release);
+				gate.buffering.store(false, Ordering::Release);
+			}
+			return;
+		}
+		if self.stretched {
+			// Speed returned to 1×: resume the untouched linear path from fresh state.
+			self.stretched = false;
+			self.stretch.reset();
+			self.stretch_end = None;
+			self.current = None;
+			self.phase = 0.0;
+		}
 		for output in data.chunks_exact_mut(output_channels) {
 			// Observe EOF before reading the queue, so its final frames are visible before ending.
 			let eof = self.eof.load(Ordering::Acquire);
@@ -93,8 +165,6 @@ impl Playback {
 				output[1] = T::from_sample(stereo[1]);
 			}
 			// The resampler steps through source frames; a higher rate replays them faster.
-			let rate = f64::from(f32::from_bits(gate.speed.load(Ordering::Acquire)));
-			let step = f64::from(self.rate) / f64::from(output_rate) * rate;
 			self.phase += step;
 			self.position += step;
 			gate.position_frames
@@ -266,6 +336,9 @@ impl<'a, P: Fn(Status)> Feed<'a, P> {
 				eof: self.eof.clone(),
 				finished: self.finished.clone(),
 				rebuffering: false,
+				stretch: Stretch::new(),
+				stretched: false,
+				stretch_end: None,
 			});
 			self.producer = Some(sender);
 		}
@@ -461,6 +534,9 @@ pub(super) fn debug_check() {
 		eof: eof.clone(),
 		finished: finished.clone(),
 		rebuffering: false,
+		stretch: Stretch::new(),
+		stretched: false,
+		stretch_end: None,
 	};
 	let mut output = [1.0f32; 4];
 	playback.render(&mut output, 2, 48000, &gate, 0);
@@ -494,6 +570,61 @@ mod tests {
 	use super::*;
 
 	#[test]
+	fn double_speed_keeps_the_pitch_of_a_voice_message() {
+		use std::f32::consts::TAU;
+		let gate = Gate::default();
+		gate.speed.store(2.0f32.to_bits(), Ordering::Release);
+		let (mut sender, frames) = RingBuffer::new(48_000);
+		let eof = Arc::new(AtomicBool::new(false));
+		let mut playback = Playback {
+			frames,
+			current: None,
+			phase: 0.0,
+			position: 0.0,
+			rate: 48_000,
+			eof: eof.clone(),
+			finished: Arc::new(AtomicBool::new(false)),
+			rebuffering: false,
+			stretch: Stretch::new(),
+			stretched: false,
+			stretch_end: None,
+		};
+		let mut input = Vec::new();
+		for index in 0..48_000 {
+			let sample = (TAU * 750.0 * index as f32 / 48_000.0).sin() * 0.4;
+			sender.push([sample; 2]).unwrap();
+			input.push(sample);
+		}
+		eof.store(true, Ordering::Release);
+		let mut output = Vec::new();
+		let mut buffer = [0.0f32; 2_048];
+		for _ in 0..200 {
+			playback.render(&mut buffer, 2, 48_000, &gate, 0);
+			output.extend(buffer.as_chunks::<2>().0.iter().map(|frame| frame[0]));
+			if playback.finished.load(Ordering::Acquire) {
+				break;
+			}
+		}
+		let played = output.len() as f32 / input.len() as f32;
+		assert!(
+			(0.45..=0.55).contains(&played),
+			"2x playback should consume about half the input, played {played}"
+		);
+		let crossings = |samples: &[f32]| {
+			samples
+				.windows(2)
+				.filter(|pair| pair[0] <= 0.0 && pair[1] > 0.0)
+				.count() as f32
+		};
+		let before = crossings(&input[2_000..]) * 48_000.0 / (input.len() - 2_000) as f32;
+		let after = crossings(&output[2_000..]) * 48_000.0 / (output.len() - 2_000) as f32;
+		assert!(
+			(after / before - 1.0).abs() < 0.05,
+			"2x playback must keep pitch: {before} Hz became {after} Hz"
+		);
+	}
+
+	#[test]
 	fn an_underrun_resumes_only_after_the_rebuffer_threshold() {
 		// 20 Hz in and out: one frame per output frame, threshold rate / 5 = 4 frames.
 		let gate = Gate::default();
@@ -508,6 +639,9 @@ mod tests {
 			eof: eof.clone(),
 			finished: Arc::new(AtomicBool::new(false)),
 			rebuffering: false,
+			stretch: Stretch::new(),
+			stretched: false,
+			stretch_end: None,
 		};
 		let mut output = [1.0f32; 4];
 		sender.push([0.5; 2]).unwrap();

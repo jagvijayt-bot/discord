@@ -5725,3 +5725,17 @@ blur-nsfw-reveal-on-hover-description = 포인터가 위에 있는 동안 연령
 blur-nsfw-hidden = NSFW 미디어가 가려져 있습니다. 클릭하여 표시하세요.
 blur-nsfw-plugin-name = BlurNSFW
 blur-nsfw-plugin-description = 연령 제한 채널에서 마우스를 올리거나 클릭할 때까지 이미지, GIF, 스티커, 동영상 썸네일을 픽셀화합니다.
+## 1.4.0 voice changer
+voice-changer-title = 음성 변조기
+voice-changer-preset = 프리셋
+voice-changer-off = 끔
+voice-changer-deeper = 더 낮게
+voice-changer-higher = 더 높게
+voice-changer-chipmunk = 다람쥐
+voice-changer-demon = 악마
+voice-changer-robot = 로봇
+voice-changer-radio = 라디오
+voice-changer-custom = 사용자 지정
+voice-changer-pitch = 음높이
+voice-changer-semitones = 반음
+voice-changer-preview-hint = 위의 마이크 테스트로 통화 전에 효과를 들어 보세요.

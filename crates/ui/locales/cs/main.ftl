@@ -5742,3 +5742,17 @@ blur-nsfw-reveal-on-hover-description = Zobrazuje věkově omezený obsah, dokud
 blur-nsfw-hidden = Obsah NSFW je skrytý. Kliknutím ho zobrazíte.
 blur-nsfw-plugin-name = BlurNSFW
 blur-nsfw-plugin-description = Pixelizuje obrázky, GIFy, samolepky a náhledy videí ve věkově omezených kanálech, dokud na ně nenajedete nebo nekliknete.
+## 1.4.0 voice changer
+voice-changer-title = Změna hlasu
+voice-changer-preset = Předvolba
+voice-changer-off = Vypnuto
+voice-changer-deeper = Hlubší
+voice-changer-higher = Vyšší
+voice-changer-chipmunk = Veverka
+voice-changer-demon = Démon
+voice-changer-robot = Robot
+voice-changer-radio = Rádio
+voice-changer-custom = Vlastní
+voice-changer-pitch = Výška
+voice-changer-semitones = půltóny
+voice-changer-preview-hint = Pomocí testu mikrofonu výše si efekt poslechněte ještě před hovorem.

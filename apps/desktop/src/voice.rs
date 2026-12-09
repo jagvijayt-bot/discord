@@ -1278,6 +1278,7 @@ impl Voice {
 			live.audio.set_input_enabled(state.can_speak(call.channel));
 			live.audio
 				.set_gain(ui.voice_gain.input_percent, ui.voice_gain.output_percent);
+			live.audio.set_voice_changer(ui.voice_changer);
 			let user_volumes = ui.voice_user_volumes();
 			let stream_volume = ui.voice_stream_volume();
 			let output_volume = ui.voice_gain.output_percent;
@@ -1703,6 +1704,7 @@ impl Voice {
 		preview
 			.audio
 			.set_gain(ui.voice_gain.input_percent, ui.voice_gain.output_percent);
+		preview.audio.set_voice_changer(ui.voice_changer);
 		preview
 			.audio
 			.set_processing(ui.voice_processing.effective());
@@ -2102,6 +2104,7 @@ impl Voice {
 		audio.set_controls(listen_only || ui.voice_push_to_talk, false);
 		audio.set_input_enabled(input_enabled);
 		audio.set_processing(ui.voice_processing.effective());
+		audio.set_voice_changer(ui.voice_changer);
 		audio.set_gain(ui.voice_gain.input_percent, ui.voice_gain.output_percent);
 		let session = Secret::new(
 			pending

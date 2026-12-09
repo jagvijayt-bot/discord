@@ -5687,3 +5687,17 @@ blur-nsfw-reveal-on-hover-description = ポインターを合わせている間�
 blur-nsfw-hidden = NSFW メディアは非表示です。クリックで表示します。
 blur-nsfw-plugin-name = BlurNSFW
 blur-nsfw-plugin-description = 年齢制限のあるチャンネルで、ホバーまたはクリックするまで画像、GIF、スタンプ、動画のサムネイルをピクセル化します。
+## 1.4.0 voice changer
+voice-changer-title = ボイスチェンジャー
+voice-changer-preset = プリセット
+voice-changer-off = オフ
+voice-changer-deeper = 低く
+voice-changer-higher = 高く
+voice-changer-chipmunk = リス
+voice-changer-demon = デーモン
+voice-changer-robot = ロボット
+voice-changer-radio = ラジオ
+voice-changer-custom = カスタム
+voice-changer-pitch = ピッチ
+voice-changer-semitones = 半音
+voice-changer-preview-hint = 上のマイクテストで、通話前に効果を確認できます。

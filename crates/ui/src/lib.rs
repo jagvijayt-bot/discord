@@ -725,6 +725,7 @@ pub struct MessagingUi {
 	pub voice_rejoin_start_unmuted: bool,
 	pub voice_processing: model::voice_settings::VoiceProcessing,
 	pub voice_microphone_quality: model::voice_settings::MicrophoneQuality,
+	pub voice_changer: model::voice_settings::VoiceChanger,
 	pub voice_preview_requested: bool,
 	pub voice_preview_level: Option<f32>,
 	pub voice_preview_status: &'static str,

@@ -140,6 +140,8 @@ pub struct AppPreferences {
 	pub voice_processing: Option<model::voice_settings::VoiceProcessing>,
 	/// Absent in older preferences, which then follow the channel bitrate.
 	pub voice_microphone_quality: model::voice_settings::MicrophoneQuality,
+	/// Microphone effect applied before encoding; older preferences start with it off.
+	pub voice_changer: model::voice_settings::VoiceChanger,
 	pub voice_push_to_talk: bool,
 	/// Ask before leaving one call to join another; older preferences keep asking.
 	pub confirm_call_switch: bool,
@@ -468,6 +470,7 @@ impl Default for AppPreferences {
 			voice_noise_suppression: true,
 			voice_processing: Some(model::voice_settings::VoiceProcessing::default()),
 			voice_microphone_quality: Default::default(),
+			voice_changer: Default::default(),
 			voice_push_to_talk: false,
 			confirm_call_switch: true,
 			voice_muted: false,
@@ -522,6 +525,7 @@ impl AppPreferences {
 			&& self
 				.voice_processing
 				.is_none_or(|value| value.custom.is_valid())
+			&& self.voice_changer.is_valid()
 			&& self.expanded_folders.len() <= 256
 			&& self.user_volumes.len() <= 64
 			&& self.user_volumes.iter().all(|(_, volume)| *volume <= 200)

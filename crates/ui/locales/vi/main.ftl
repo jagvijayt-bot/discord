@@ -5762,3 +5762,17 @@ blur-nsfw-reveal-on-hover-description = Hiện phương tiện bị giới hạn
 blur-nsfw-hidden = Phương tiện NSFW đã bị ẩn. Nhấp để hiện.
 blur-nsfw-plugin-name = BlurNSFW
 blur-nsfw-plugin-description = Làm mờ pixel ảnh, GIF, nhãn dán và hình thu nhỏ video trong kênh giới hạn độ tuổi cho đến khi di chuột hoặc nhấp.
+## 1.4.0 voice changer
+voice-changer-title = Bộ đổi giọng
+voice-changer-preset = Cài đặt sẵn
+voice-changer-off = Tắt
+voice-changer-deeper = Trầm hơn
+voice-changer-higher = Cao hơn
+voice-changer-chipmunk = Sóc chuột
+voice-changer-demon = Ác quỷ
+voice-changer-robot = Robot
+voice-changer-radio = Radio
+voice-changer-custom = Tùy chỉnh
+voice-changer-pitch = Cao độ
+voice-changer-semitones = nửa cung
+voice-changer-preview-hint = Dùng bài kiểm tra micrô ở trên để nghe hiệu ứng trước khi gọi.

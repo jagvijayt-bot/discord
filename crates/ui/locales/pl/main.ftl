@@ -5738,3 +5738,17 @@ blur-nsfw-reveal-on-hover-description = Pokazuje treści z ograniczeniem wieku, 
 blur-nsfw-hidden = Treści NSFW są ukryte. Kliknij, aby je pokazać.
 blur-nsfw-plugin-name = BlurNSFW
 blur-nsfw-plugin-description = Pikselizuje obrazy, GIF-y, naklejki i miniatury filmów w kanałach z ograniczeniem wieku, dopóki nie najedziesz lub nie klikniesz.
+## 1.4.0 voice changer
+voice-changer-title = Zmiana głosu
+voice-changer-preset = Ustawienie
+voice-changer-off = Wyłączone
+voice-changer-deeper = Niższy
+voice-changer-higher = Wyższy
+voice-changer-chipmunk = Wiewiórka
+voice-changer-demon = Demon
+voice-changer-robot = Robot
+voice-changer-radio = Radio
+voice-changer-custom = Własne
+voice-changer-pitch = Wysokość
+voice-changer-semitones = półtony
+voice-changer-preview-hint = Użyj testu mikrofonu powyżej, aby usłyszeć efekt przed rozmową.

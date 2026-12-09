@@ -2,11 +2,10 @@
 
 ## Melon Discord 1.3.0
 
-### KI-011 — Voice message speed-up changes pitch
+### KI-011 — Voice message speed-up changes pitch — fixed in 1.4.0
 
-The 1.5× / 2× voice-message playback rates resample faster (chipmunk-style pitch change), not a
-pitch-preserving time-stretch. A WSOLA/granular shifter would be a separate change in the same
-output loop (`apps/desktop/src/audio/streaming.rs`).
+Fixed in 1.4.0: the 1.5× / 2× voice-message playback rates now run through a WSOLA-style
+time-stretch, so speech plays faster at its normal pitch. Normal-speed playback is unchanged.
 
 ### KI-012 — Message-menu Copy can grab stale text with a collapsed selection (fixed in 1.4.0)
 
