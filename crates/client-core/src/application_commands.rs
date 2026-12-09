@@ -200,20 +200,24 @@ impl State {
 		}
 		self.application_commands.loading = false;
 		match result {
-			Ok(commands) => {
+			Ok(mut commands) => {
 				let guild = self.channel(channel).and_then(|c| c.guild);
 				let context = if guild.is_some() { 0 } else { 1 };
+				// A command scoped to another guild or context is simply absent here; it must
+				// not invalidate the rest of the index.
+				commands.retain(|command| {
+					!(command.guild_id.is_some() && command.guild_id != guild
+						|| command
+							.contexts
+							.as_ref()
+							.is_some_and(|contexts| !contexts.contains(&context)))
+				});
+				commands.shrink_to_fit();
 				if !schema::valid_catalog(&commands)
 					|| schema::catalog_bytes(&commands)
 						+ (commands.capacity() - commands.len()) * size_of::<schema::Command>()
 						> schema::MAX_CATALOG_BYTES
-					|| commands.iter().any(|command| {
-						command.guild_id.is_some() && command.guild_id != guild
-							|| command
-								.contexts
-								.as_ref()
-								.is_some_and(|contexts| !contexts.contains(&context))
-					}) {
+				{
 					self.application_commands.error =
 						Some("Application command list is invalid or exceeds its limits");
 				} else {
@@ -863,5 +867,89 @@ mod tests {
 			"sibling channels share the guild index"
 		);
 		assert!(state.request_application_commands(Id(3), true).is_some());
+	}
+	#[test]
+	fn guild_index_drops_mismatched_commands_but_keeps_the_rest() {
+		let mut state = bot_state();
+		state.user = Some(state.channels[0].recipients[0].clone());
+		state.channels[0].guild = Some(Id(10));
+		state.channels[0].kind = 0;
+		state.guilds.push(model::Guild {
+			banner: None,
+			default_message_notifications: None,
+			id: Id(10),
+			name: "Synthetic guild".into(),
+			icon: None,
+			emojis: None,
+			stickers: None,
+		});
+		use model::permissions as p;
+		state
+			.permissions
+			.replace(p::Snapshot {
+				guilds: vec![p::Guild {
+					id: Id(10),
+					owner: Some(Id(99)),
+					roles: Some(vec![p::Role {
+						id: Id(10),
+						bits: p::VIEW_CHANNEL | p::USE_APPLICATION_COMMANDS | p::SEND_MESSAGES,
+						name: "Synthetic role".into(),
+						color: 0,
+						secondary_color: None,
+						tertiary_color: None,
+						position: 0,
+						hoist: false,
+						managed: false,
+					}]),
+					member: Some(p::Member {
+						roles: vec![],
+						timeout_until: None,
+					}),
+				}],
+				channels: [Id(2)]
+					.into_iter()
+					.map(|id| p::Channel {
+						id,
+						guild: Id(10),
+						overwrites: Some(vec![]),
+					})
+					.collect(),
+			})
+			.unwrap();
+		let Some(Command::ApplicationCommands { request, .. }) =
+			state.request_application_commands(Id(2), false)
+		else {
+			panic!("guild index request");
+		};
+		let mut good = command();
+		good.contexts = None;
+		let mut dm_only = command();
+		dm_only.id = Id(6);
+		dm_only.contexts = Some(vec![1]);
+		let mut other_guild = command();
+		other_guild.id = Id(7);
+		other_guild.guild_id = Some(Id(11));
+		other_guild.contexts = None;
+		state.apply_application_commands(
+			Id(2),
+			request,
+			Ok(vec![good.clone(), dm_only, other_guild]),
+		);
+		assert_eq!(state.application_commands.error, None);
+		assert_eq!(state.application_commands.commands, vec![good]);
+
+		let Some(Command::ApplicationCommands { request, .. }) =
+			state.request_application_commands(Id(2), true)
+		else {
+			panic!("guild index refresh");
+		};
+		let mut duplicate = command();
+		duplicate.contexts = None;
+		state.apply_application_commands(Id(2), request, Ok(vec![duplicate.clone(), duplicate]));
+		assert_eq!(
+			state.application_commands.error,
+			Some("Application command list is invalid or exceeds its limits")
+		);
+		assert!(state.application_commands.commands.is_empty());
 	}
 }
