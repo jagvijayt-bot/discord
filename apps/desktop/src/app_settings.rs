@@ -116,7 +116,7 @@ impl Settings {
 	/// Marks changed, valid device preferences for asynchronous persistence.
 	pub fn observe(&mut self, ui: &ui::MessagingUi) {
 		let background = ui::background::style();
-		let value = AppPreferences {
+		let mut value = AppPreferences {
 			window_geometry: self.current.window_geometry,
 			language: ui.language.preference().map(str::to_owned),
 			notifications_enabled: ui.notifications_enabled,
@@ -239,7 +239,13 @@ impl Settings {
 				start_muted: !ui.voice_rejoin_start_unmuted,
 			},
 			blur_nsfw_reveal_on_hover: (!ui.nsfw.reveal_on_hover).then_some(false),
+			built_in_plugins_revision: self.current.built_in_plugins_revision,
 		};
+		// A list this build writes already knows its defaults; safe mode and the untouched
+		// default list leave the saved revision alone.
+		if !ui.safe_mode && value.built_in_plugins.is_some() {
+			value.built_in_plugins_revision = ui::BUILT_IN_PLUGINS_REVISION;
+		}
 		if value != self.current {
 			self.state.touched = true;
 			self.state.failed = !value.is_valid();
@@ -324,6 +330,7 @@ impl Settings {
 			ui.set_built_in_plugins_migrated(
 				value.built_in_plugins.as_deref(),
 				value.animations.is_none(),
+				value.built_in_plugins_revision,
 			);
 		}
 		// Unreadable preferences fall back to defaults; never nag with setup on every launch.

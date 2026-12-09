@@ -196,6 +196,11 @@ pub struct AppPreferences {
 	/// Switched-on built-in plugins (Settings > Plugins) by id. Absent in older preferences,
 	/// which then get the default set. At most 64 IDs.
 	pub built_in_plugins: Option<Vec<String>>,
+	/// Which built-in plugin defaults the saved list already knows about. Absent (0) in
+	/// preferences saved before 1.4.0, so plugins that became on-by-default since then are
+	/// switched on once for upgrades; the owner's later choices are kept.
+	#[serde(default)]
+	pub built_in_plugins_revision: u32,
 	/// Settings for the built-in Animations plugin (per-category switches and playback speed).
 	/// Absent in older preferences, which migrate with Animations switched on and defaults.
 	#[serde(default)]
@@ -500,6 +505,7 @@ impl Default for AppPreferences {
 			grouped_plugins: Vec::new(),
 			plugin_bar_left: false,
 			built_in_plugins: None,
+			built_in_plugins_revision: 0,
 			animations: Some(AnimationPreferences::default()),
 			spotify_island: Some(SpotifyIslandPreferences::default()),
 			timezones: TimezonePreferences::default(),

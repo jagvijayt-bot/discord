@@ -70,6 +70,7 @@ pub use built_in_plugins::MESSAGE_LOGGER as BUILT_IN_MESSAGE_LOGGER;
 pub use built_in_plugins::PERFORMANCE_OVERLAY as BUILT_IN_PERFORMANCE_OVERLAY;
 pub use built_in_plugins::READ_ALL_NOTIFICATIONS_BUTTON as BUILT_IN_READ_ALL_NOTIFICATIONS_BUTTON;
 pub use built_in_plugins::RELATIONSHIP_NOTIFIER as BUILT_IN_RELATIONSHIP_NOTIFIER;
+pub use built_in_plugins::REVISION as BUILT_IN_PLUGINS_REVISION;
 pub use built_in_plugins::SPOTIFY_ISLAND as BUILT_IN_SPOTIFY_ISLAND;
 pub use built_in_plugins::TRANSLATE as BUILT_IN_TRANSLATE;
 pub use built_in_plugins::USER_VOICE_SHOW as BUILT_IN_USER_VOICE_SHOW;

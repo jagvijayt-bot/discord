@@ -567,13 +567,35 @@ pub fn from_saved(saved: Option<&[String]>) -> BTreeSet<String> {
 		.collect()
 }
 
+/// The built-in plugin defaults revision this build saves. Bump it, and list the plugins,
+/// whenever a release adds a plugin that is on by default.
+pub const REVISION: u32 = 1;
+
+/// Plugins that became on by default in 1.4.0 (revision 1).
+const NEW_IN_REVISION_1: [&str; 5] = [
+	HIDE_SERVERS,
+	MARKDOWN_TABLES,
+	MESSAGE_PEEK,
+	SPLIT_LARGE_MESSAGES,
+	TYPING_INDICATOR,
+];
+
 /// Restores saved plugin ids and enables the plugins new in 1.0 ([`ANIMATIONS`] and
 /// [`SPOTIFY_ISLAND`]) when migrating preferences saved before 1.0 (`include_animations == true`).
-pub fn from_saved_migrated(saved: Option<&[String]>, include_animations: bool) -> BTreeSet<String> {
+/// A saved list from before defaults `revision` 1 also gets the plugins that became on by
+/// default in 1.4.0, once; later saves record [`REVISION`] so the owner's choices stick.
+pub fn from_saved_migrated(
+	saved: Option<&[String]>,
+	include_animations: bool,
+	revision: u32,
+) -> BTreeSet<String> {
 	let mut ids = from_saved(saved);
 	if include_animations && saved.is_some() {
 		ids.insert(ANIMATIONS.to_owned());
 		ids.insert(SPOTIFY_ISLAND.to_owned());
+	}
+	if revision < 1 && saved.is_some() {
+		ids.extend(NEW_IN_REVISION_1.iter().map(|id| (*id).to_owned()));
 	}
 	ids
 }
@@ -586,16 +608,18 @@ pub fn default_ids() -> Vec<String> {
 impl MessagingUi {
 	/// Restores the saved built-in plugin switches; `None` means the defaults.
 	pub fn set_built_in_plugins(&mut self, saved: Option<&[String]>) {
-		self.set_built_in_plugins_migrated(saved, false);
+		self.set_built_in_plugins_migrated(saved, false, REVISION);
 	}
 	/// Restores saved built-in plugin switches, optionally enabling [`ANIMATIONS`] for
-	/// preference files saved before the Animations plugin existed.
+	/// preference files saved before the Animations plugin existed, and the 1.4.0 defaults for
+	/// lists saved before defaults `revision` 1.
 	pub fn set_built_in_plugins_migrated(
 		&mut self,
 		saved: Option<&[String]>,
 		include_animations: bool,
+		revision: u32,
 	) {
-		self.built_in_plugins = Arc::new(from_saved_migrated(saved, include_animations));
+		self.built_in_plugins = Arc::new(from_saved_migrated(saved, include_animations, revision));
 		self.refresh_interface_tweaks();
 	}
 	/// The switched-on built-in plugins, for saving.
@@ -1452,7 +1476,7 @@ mod tests {
 	#[test]
 	fn animations_migrate_on_for_saved_lists_from_before_it_existed() {
 		let saved = vec!["silent-typing".to_owned()];
-		let migrated = from_saved_migrated(Some(&saved), true);
+		let migrated = from_saved_migrated(Some(&saved), true, REVISION);
 		assert!(migrated.contains(ANIMATIONS));
 		assert!(
 			migrated.contains(SPOTIFY_ISLAND),
@@ -1460,10 +1484,27 @@ mod tests {
 		);
 		assert!(migrated.contains("silent-typing"));
 		// A list saved after these plugins existed keeps the user's own choice.
-		let kept = from_saved_migrated(Some(&saved), false);
+		let kept = from_saved_migrated(Some(&saved), false, REVISION);
 		assert!(!kept.contains(ANIMATIONS));
 		assert!(!kept.contains(SPOTIFY_ISLAND));
-		assert!(from_saved_migrated(None, true).contains(ANIMATIONS));
+		assert!(from_saved_migrated(None, true, REVISION).contains(ANIMATIONS));
+	}
+
+	#[test]
+	fn plugins_new_in_1_4_switch_on_once_for_lists_saved_before_them() {
+		let saved = vec!["silent-typing".to_owned()];
+		let upgraded = from_saved_migrated(Some(&saved), false, 0);
+		for id in NEW_IN_REVISION_1 {
+			assert!(upgraded.contains(id), "1.3.0 upgrades must get {id}");
+			assert!(
+				DEFAULTS.contains(&id),
+				"{id} must also be a fresh-install default"
+			);
+		}
+		assert!(upgraded.contains("silent-typing"));
+		// After 1.4.0 saved the list, switching one off sticks.
+		let kept = from_saved_migrated(Some(&saved), false, REVISION);
+		assert!(NEW_IN_REVISION_1.iter().all(|id| !kept.contains(*id)));
 	}
 
 	#[test]
