@@ -57,6 +57,7 @@ mod platform_indicators;
 mod role_colors;
 mod server_info;
 mod silent_message;
+mod split_messages;
 pub mod spotify_island;
 pub mod spotify_lyrics;
 pub mod translate;
@@ -374,6 +375,8 @@ pub struct MessagingUi {
 	pub animation_settings: motion::Settings,
 	/// Composer silent-send switch, owned by the SilentMessageToggle built-in plugin.
 	pub silent: silent_message::SilentState,
+	/// An over-limit draft being delivered in order, one message at a time.
+	split_send: split_messages::Sequence,
 	performance: performance::Overlay,
 	/// Built-in Spotify Dynamic Island state and emitted media commands.
 	pub spotify: spotify_island::SpotifyState,
@@ -3898,6 +3901,10 @@ impl MessagingUi {
 		let Some(channel) = state.selected else {
 			return;
 		};
+		if self.split_send.active() {
+			// Parts of the previous message still going out must keep their order.
+			return;
+		}
 		if self.upload_busy || self.image_share_requested.is_some() || !state.can_send(channel) {
 			return;
 		}
@@ -3948,6 +3955,21 @@ impl MessagingUi {
 		} else {
 			None
 		};
+		// SplitLargeMessages turns an over-limit draft into ordered messages instead of a
+		// failed send. Its own tests cover the boundaries; the cap is refused here.
+		if self.built_in_on(built_in_plugins::SPLIT_LARGE_MESSAGES) {
+			let (body, quiet) = state
+				.drafts
+				.get(&channel)
+				.map_or_else(Default::default, |draft| {
+					let (body, quiet) = model::message_options::content(draft);
+					(body.to_owned(), quiet)
+				});
+			if body.chars().count() > state.content_limit() {
+				self.start_split_send(state, ctx, channel, &body, quiet, commands);
+				return;
+			}
+		}
 		if let Some(command) = state.prepare_send_with_attachments(
 			&self
 				.selected_files()
@@ -3979,7 +4001,6 @@ impl MessagingUi {
 			state.drafts.insert(channel, original);
 		}
 	}
-	/// Submits message drafts or edits after applying the device conversion preference.
 	/// Accept or ignore a pending message request, as in Discord's request conversation view.
 	fn message_request_bar(&mut self, ui: &mut egui::Ui, state: &State, channel: Id) {
 		let colors = design::palette(ui);
@@ -4651,6 +4672,19 @@ impl MessagingUi {
 			// A menu that closed this frame must not leave Tab for the editor to indent with.
 			ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Tab));
 		}
+		let application_command = !editing_here && self.slash_commands.active.is_some();
+		// Over the account's limit, SplitLargeMessages can still send: show how many messages
+		// it will take, and keep the send button live so a refusal can explain itself. This
+		// runs before the edit is taken, while `effective` still borrows it.
+		let over_limit = count_before > max_content;
+		let split_send = !editing_here
+			&& !application_command
+			&& over_limit
+			&& self.built_in_on(built_in_plugins::SPLIT_LARGE_MESSAGES);
+		let split_plan = (split_send
+			&& count_before <= max_content.saturating_mul(split_messages::MAX_CHUNKS))
+		.then(|| split_messages::plan(effective, max_content))
+		.flatten();
 		let mut editing = if editing_here {
 			self.editing.take()
 		} else {
@@ -4689,7 +4723,6 @@ impl MessagingUi {
 			&& self.attachment_files.len() + self.attachment_loading < 10;
 		let can_create_poll =
 			!editing_here && self.slash_commands.active.is_none() && state.can_create_poll(channel);
-		let application_command = !editing_here && self.slash_commands.active.is_some();
 		let can_send = if let Some((edit_channel, message)) = editing_key {
 			state.freshness == Freshness::Fresh
 				&& state.can_edit(edit_channel, message)
@@ -4700,8 +4733,9 @@ impl MessagingUi {
 			state.can_send(channel)
 				&& (self.attachment.is_none() || state.can_attach(channel))
 				&& !self.upload_busy
+				&& !self.split_send.active()
 				&& !(state.demo && self.attachment.is_some())
-				&& new_content_valid
+				&& (new_content_valid || split_send)
 				&& !oversized
 		};
 		if cap_top.is_some() {
@@ -4833,8 +4867,16 @@ impl MessagingUi {
                             .inner;
                         let send = enter || send_button.clicked();
                         // Vencord CharacterCounter: show the typed length once there is text,
-                        // with a warning colour as the limit approaches.
-                        if count_before > 0 {
+                        // with a warning colour as the limit approaches. A splittable draft
+                        // says how many messages it becomes instead.
+                        if let Some(chunks) = &split_plan {
+                            let label = crate::i18n::translate_count(
+                                "split-large-messages-will-send",
+                                chunks.len(),
+                                &[],
+                            );
+                            ui.label(RichText::new(label).size(11.0).color(colors.muted));
+                        } else if count_before > 0 {
                             let ratio = count_before as f32 / max_content.max(1) as f32;
                             let color = if ratio >= 0.9 {
                                 colors.danger
@@ -6136,6 +6178,8 @@ impl MessagingUi {
 		self.timeline.video.position_shown = false;
 		let side = self.drain_side_press();
 		let mut commands = Vec::new();
+		// A split send keeps its order across frames: the next part waits for this acceptance.
+		self.split_tick(state, ui.ctx(), &mut commands);
 		commands.extend(cosmetics_refresh);
 		// A server joined from an invite opens as soon as the Gateway delivers it.
 		commands.extend(state.navigate_after_join());
@@ -8932,6 +8976,61 @@ mod composer_tests {
 		// These tests are about sending; the typing indicator has its own test.
 		commands.retain(|command| !matches!(command, Command::Typing { .. }));
 		commands
+	}
+
+	#[test]
+	fn split_send_keeps_order_and_puts_the_reply_on_the_first_part_only() {
+		let ctx = egui::Context::default();
+		let mut state = edit_state();
+		let channel = state.selected.unwrap();
+		let mut view = MessagingUi::default();
+		view.set_built_in_plugins(Some(&[built_in_plugins::SPLIT_LARGE_MESSAGES.to_owned()]));
+		state.drafts.insert(channel, "x".repeat(MAX_CONTENT + 50));
+		state.reply = Some(client_core::Reply::to(Id(20)));
+		let mut commands = Vec::new();
+		view.submit_composer(&mut state, &ctx, &mut commands);
+		assert_eq!(commands.len(), 1);
+		let Command::Send {
+			content,
+			reply,
+			nonce,
+			..
+		} = &commands[0]
+		else {
+			panic!("first part is a send");
+		};
+		assert_eq!(content.chars().count(), MAX_CONTENT);
+		assert!(reply.is_some(), "the first part carries the reply");
+		assert_eq!(state.reply, None);
+		assert!(
+			state.drafts.get(&channel).is_none_or(String::is_empty),
+			"the draft moves into the remaining parts"
+		);
+
+		// Accepting the first part prepares the next one, with no reply reference.
+		let first_nonce = nonce.clone();
+		state.pending.retain(|pending| pending.nonce != first_nonce);
+		commands.clear();
+		view.split_tick(&mut state, &ctx, &mut commands);
+		assert_eq!(commands.len(), 1);
+		let Command::Send {
+			content,
+			reply,
+			nonce,
+			..
+		} = &commands[0]
+		else {
+			panic!("second part is a send");
+		};
+		assert_eq!(content.chars().count(), 50);
+		assert!(reply.is_none(), "only the first part is a reply");
+
+		// Accepting the last part ends the sequence.
+		state.pending.retain(|pending| pending.nonce != *nonce);
+		commands.clear();
+		view.split_tick(&mut state, &ctx, &mut commands);
+		assert!(commands.is_empty());
+		assert!(!view.split_send.active());
 	}
 
 	#[test]

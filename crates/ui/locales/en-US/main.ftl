@@ -5707,3 +5707,12 @@ member-count-rail-total = Members: { $count }
 
 # Voice message waveform
 audio-speed = Playback speed
+
+## 1.4.0 split large messages
+split-large-messages-will-send =
+    { $count ->
+        [one] Will send as { $count } message
+       *[other] Will send as { $count } messages
+    }
+split-large-messages-too-long = This message is too long to split. It would need more than { $count } messages.
+split-large-messages-failed = Part of your message could not be sent. The rest is back in the composer.

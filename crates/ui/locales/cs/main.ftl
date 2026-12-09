@@ -5650,3 +5650,14 @@ member-count-rail-online = Online: { $count }
 member-count-rail-total = Členů: { $count }
 
 audio-speed = Rychlost přehrávání
+
+## 1.4.0 split large messages
+split-large-messages-will-send =
+    { $count ->
+        [one] Odešle se jako { $count } zpráva
+        [few] Odešle se jako { $count } zprávy
+        [many] Odešle se jako { $count } zpráv
+       *[other] Odešle se jako { $count } zprávy
+    }
+split-large-messages-too-long = Tato zpráva je pro rozdělení příliš dlouhá. Bylo by potřeba více než { $count } zpráv.
+split-large-messages-failed = Část zprávy se nepodařilo odeslat. Zbytek se vrátil do pole pro psaní.

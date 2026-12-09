@@ -5631,3 +5631,8 @@ member-count-rail-online = 在線：{ $count }
 member-count-rail-total = 成員：{ $count }
 
 audio-speed = 播放速度
+
+## 1.4.0 split large messages
+split-large-messages-will-send = 將以 { $count } 則訊息傳送
+split-large-messages-too-long = 這則訊息太長，無法分割。需要超過 { $count } 則訊息。
+split-large-messages-failed = 部分訊息無法傳送。其餘內容已放回輸入框。

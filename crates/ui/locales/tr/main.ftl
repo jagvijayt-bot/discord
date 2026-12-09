@@ -5601,3 +5601,12 @@ member-count-rail-online = Çevrimiçi: { $count }
 member-count-rail-total = Üyeler: { $count }
 
 audio-speed = Oynatma hızı
+
+## 1.4.0 split large messages
+split-large-messages-will-send =
+    { $count ->
+        [one] { $count } mesaj olarak gönderilecek
+       *[other] { $count } mesaj olarak gönderilecek
+    }
+split-large-messages-too-long = Bu mesaj bölünemeyecek kadar uzun. { $count } mesajdan fazlası gerekir.
+split-large-messages-failed = Mesajınızın bir kısmı gönderilemedi. Kalan kısım yazı alanına geri kondu.

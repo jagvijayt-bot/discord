@@ -5646,3 +5646,14 @@ member-count-rail-online = Online: { $count }
 member-count-rail-total = Członkowie: { $count }
 
 audio-speed = Szybkość odtwarzania
+
+## 1.4.0 split large messages
+split-large-messages-will-send =
+    { $count ->
+        [one] Zostanie wysłane jako { $count } wiadomość
+        [few] Zostanie wysłane jako { $count } wiadomości
+        [many] Zostanie wysłane jako { $count } wiadomości
+       *[other] Zostanie wysłane jako { $count } wiadomości
+    }
+split-large-messages-too-long = Ta wiadomość jest zbyt długa do podzielenia. Wymagałaby więcej niż { $count } wiadomości.
+split-large-messages-failed = Nie udało się wysłać części wiadomości. Reszta wróciła do pola tekstowego.

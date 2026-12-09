@@ -5631,3 +5631,8 @@ member-count-rail-online = 在线：{ $count }
 member-count-rail-total = 成员：{ $count }
 
 audio-speed = 播放速度
+
+## 1.4.0 split large messages
+split-large-messages-will-send = 将以 { $count } 条消息发送
+split-large-messages-too-long = 这条消息太长，无法拆分。需要超过 { $count } 条消息。
+split-large-messages-failed = 部分消息无法发送。其余内容已放回输入框。

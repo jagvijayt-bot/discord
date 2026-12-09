@@ -5676,3 +5676,8 @@ member-count-rail-online = Trực tuyến: { $count }
 member-count-rail-total = Thành viên: { $count }
 
 audio-speed = Tốc độ phát
+
+## 1.4.0 split large messages
+split-large-messages-will-send = Sẽ gửi thành { $count } tin nhắn
+split-large-messages-too-long = Tin nhắn này quá dài để chia nhỏ. Cần hơn { $count } tin nhắn.
+split-large-messages-failed = Một phần tin nhắn không thể gửi. Phần còn lại đã được đưa trở lại ô soạn thảo.

@@ -5601,3 +5601,8 @@ member-count-rail-online = オンライン: { $count }
 member-count-rail-total = メンバー: { $count }
 
 audio-speed = 再生速度
+
+## 1.4.0 split large messages
+split-large-messages-will-send = { $count } 件のメッセージとして送信します
+split-large-messages-too-long = このメッセージは分割するには長すぎます。{ $count } 件を超えるメッセージが必要です。
+split-large-messages-failed = メッセージの一部を送信できませんでした。残りは入力欄に戻しました。

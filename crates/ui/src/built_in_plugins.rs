@@ -31,13 +31,14 @@ pub const PARTY_MODE: &str = "party-mode";
 pub const SPOTIFY_ISLAND: &str = "spotify-island";
 pub const READ_ALL_NOTIFICATIONS_BUTTON: &str = "read-all-notifications-button";
 pub const RELATIONSHIP_NOTIFIER: &str = "relationship-notifier";
+pub const SPLIT_LARGE_MESSAGES: &str = "split-large-messages";
 pub const TRANSLATE: &str = "translate";
 pub const USER_VOICE_SHOW: &str = "user-voice-show";
 pub const VOICE_CHAT_DOUBLE_CLICK: &str = "voice-chat-double-click";
 const SHOW_HIDDEN_CHANNELS: &str = "show-hidden-channels";
 
 /// Switched on for new installs and for preferences saved before this list existed.
-pub const DEFAULTS: [&str; 11] = [
+pub const DEFAULTS: [&str; 12] = [
 	ANIMATIONS,
 	FAKE_NITRO,
 	MARKDOWN_TABLES,
@@ -46,6 +47,7 @@ pub const DEFAULTS: [&str; 11] = [
 	MEMBER_COUNT,
 	SERVER_INFO,
 	PERMISSIONS_VIEWER,
+	SPLIT_LARGE_MESSAGES,
 	SPOTIFY_ISLAND,
 	USER_VOICE_SHOW,
 	VOICE_CHAT_DOUBLE_CLICK,
@@ -109,6 +111,7 @@ impl Plugin {
 			SERVER_INFO => Icon::Servers,
 			SHOW_HIDDEN_CHANNELS => Icon::Hash,
 			"silent-message-toggle" => Icon::Bell,
+			SPLIT_LARGE_MESSAGES => Icon::Send,
 			SPOTIFY_ISLAND => Icon::Spotify,
 			TRANSLATE => Icon::Globe,
 			"typing-tweaks" => Icon::Pencil,
@@ -407,6 +410,12 @@ const PLUGINS: &[Plugin] = &[
 		id: "silent-message-toggle",
 		name: "SilentMessageToggle",
 		description: "Send messages without notifications from the composer bell.",
+		kind: Kind::Native,
+	},
+	Plugin {
+		id: SPLIT_LARGE_MESSAGES,
+		name: "SplitLargeMessages",
+		description: "Send a long message as a few shorter ones, splitting at paragraphs, lines or spaces and keeping code blocks, mentions and links whole.",
 		kind: Kind::Native,
 	},
 	Plugin {
