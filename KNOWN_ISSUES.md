@@ -1,10 +1,39 @@
 # Known issues
 
+## Melon Discord 1.4.0
+
+### KI-015 — Account-installed apps use an unofficial endpoint
+
+Right-click Apps loads the apps installed to your own account from
+`GET /users/@me/application-command-index`, which Discord does not document. If Discord changes
+or restricts it, server-installed bot commands keep working and only account-installed apps
+disappear. Running account-installed commands in friend DMs, group DMs and servers has only been
+tested against synthetic data.
+
+### KI-016 — Voice changer is a granular pitch shifter
+
+The voice changer and the 1.5× / 2× voice-message speed use a two-head granular overlap-add
+shifter, not a correlation-search WSOLA. Switching presets leaves a short (~11 ms) gap while it
+re-primes, there is a small added latency, and extreme Custom pitches (±12) sound processed.
+
+### KI-017 — Timezones are fixed UTC offsets
+
+The Timezones plugin stores a fixed UTC offset per person and has no timezone database, so
+daylight-saving changes must be updated by hand.
+
+### KI-018 — 1.4.0 features not yet confirmed on a live account
+
+Every 1.4.0 feature passed its automated tests with synthetic data only. Not yet confirmed on a
+real account: account-installed apps and their submissions, the voice changer as heard by other
+call members, VoiceRejoin after a restart, split-message ordering under rate limits, and memory
+use in large servers, calls and streams (the 500 MB target). Demo-mode memory is 124–147 MB
+(release build).
+
 ## Melon Discord 1.3.0
 
 ### KI-011 — Voice message speed-up changes pitch — fixed in 1.4.0
 
-Fixed in 1.4.0: the 1.5× / 2× voice-message playback rates now run through a WSOLA-style
+Fixed in 1.4.0: the 1.5× / 2× voice-message playback rates now run through a granular
 time-stretch, so speech plays faster at its normal pitch. Normal-speed playback is unchanged.
 
 ### KI-012 — Message-menu Copy can grab stale text with a collapsed selection (fixed in 1.4.0)

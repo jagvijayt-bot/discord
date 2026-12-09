@@ -8,6 +8,49 @@ as `-nightly.1`.
 
 ## [Unreleased]
 
+## [1.4.0] — 2026-12-09
+
+### Added
+
+- **Right-click Apps for every bot:** the Apps menu on messages, people and search results now
+  also lists apps installed to your own account (unofficial endpoint, see KI-015), works in
+  friend DMs and group DMs, groups commands by app, and shows a loading or error row instead of
+  nothing. Account-installed commands in servers follow the Use External Apps permission, and
+  `/` commands include them too.
+- **Voice changer:** Deeper, Higher, Chipmunk, Demon, Robot and Radio presets plus a Custom pitch
+  slider (−12…+12) in Settings → Voice & Video and the in-call microphone popout. Hear it with
+  the mic test; switch it live during a call. It runs after noise suppression and costs about
+  7 µs per 20 ms frame; Off leaves the microphone untouched.
+- **Memory budget and Low memory mode:** image textures (128 MiB) and animation frames (64 MiB)
+  share one budget with least-recently-used eviction that also frees GPU textures. Low memory
+  mode (Settings → General → Graphics) halves the budgets, keeps fewer channels in memory and
+  stills off-screen GIFs sooner. The performance overlay shows the breakdown.
+- **New built-in plugins** (all 15 languages):
+  - **MessagePeek** (on): last message and time under each DM and group DM.
+  - **TypingIndicator** (on): typing dots on server channels and collapsed categories.
+  - **MarkdownTables** (on): pipe tables render as real tables with aligned columns.
+  - **SplitLargeMessages** (on): over-limit messages send as up to 10 ordered parts, keeping
+    code blocks intact; the counter shows "Will send as N messages".
+  - **HideServers** (on): right-click a server or folder to hide it from the rail; a
+    "N hidden" pill brings them back.
+  - **BlurNSFW** (off): blurs media in age-restricted channels, revealed on hover or click.
+  - **VoiceRejoin** (off): rejoins your last server voice channel after a restart, muted by
+    default; never DM or group calls.
+  - **Timezones** (off): set someone's UTC offset to see their local time on their profile and,
+    optionally, on message timestamps.
+- Plugins that are new and on by default switch on once when upgrading from 1.3.0; turning one
+  off afterwards sticks.
+
+### Fixed
+
+- **One bot command could hide every bot in a server:** a single command scoped to another
+  server or context made the whole command list be rejected, so the Apps menu disappeared.
+  Mismatched commands are now dropped one by one.
+- **Interaction contexts:** friend DMs and group DMs now use Discord's private-channel context
+  (2) instead of the bot-DM context (1).
+- **Voice messages at 1.5× / 2× no longer sound high-pitched** (KI-011).
+- **Message-menu Copy could copy stale text after a plain click** (KI-012).
+
 ## [1.3.0] — 2026-12-08
 
 ### Added
