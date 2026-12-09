@@ -123,6 +123,15 @@ impl State {
 			.find(|entry| entry.identity == Identity::from(current))
 			.map(|entry| &entry.timeline)
 	}
+	/// The cached message `id` in `channel`: the open timeline when it is selected, otherwise
+	/// a dormant window. Never requests history, so an unknown row simply has no preview.
+	pub fn cached_message(&self, channel: Id, id: Id) -> Option<&Message> {
+		if self.selected == Some(channel) {
+			return self.timeline.get(id);
+		}
+		self.resident_timeline(channel)
+			.and_then(|timeline| timeline.get(id))
+	}
 	/// Active plus dormant reading rows, including deletion placeholders.
 	pub fn resident_history_rows(&self) -> usize {
 		self.timeline.row_count()

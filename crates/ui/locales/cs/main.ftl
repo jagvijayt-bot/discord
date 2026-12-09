@@ -5727,3 +5727,12 @@ timezones-cities-plus-840 = Kiritimati
 ## 1.4.0 bot apps
 apps-menu-loading = Načítání aplikací…
 apps-menu-error = Aplikace se nepodařilo načíst: { $error }
+## 1.4.0 message peek and channel typing
+message-peek-you = Vy: { $preview }
+message-peek-sent-attachment = Příloha
+message-peek-sent-sticker = Samolepka
+message-peek-spoiler = Spoiler
+message-peek-time-now = teď
+message-peek-time-minutes = { $count } min
+message-peek-time-hours = { $count } h
+message-peek-time-days = { $count } d

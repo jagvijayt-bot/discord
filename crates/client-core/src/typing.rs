@@ -12,19 +12,20 @@ pub struct Signal {
 /// How long a received indicator lasts, and how often this account's own is re-sent.
 const TYPING_LIFETIME: Duration = Duration::from_secs(10);
 const TYPING_RESEND: Duration = Duration::from_secs(8);
-/// DM and group DM conversations tracked at once for the conversation list.
-const DIRECT_TYPING: usize = 16;
+/// Conversations tracked at once for the conversation lists: DMs, group DMs and server text
+/// channels. Server channels keep one slot per channel; DMs keep one per typist for naming.
+const LISTED_TYPING: usize = 16;
 /// Recent outgoing channels; a full store suppresses new channels until a slot expires.
 const SENT_TYPING: usize = 16;
 
-/// Selected-conversation typists, plus who is typing in any direct conversation for the
-/// conversation list. Fixed storage with no per-signal allocation.
+/// Selected-conversation typists, plus who is typing in any listed conversation for the
+/// conversation lists. Fixed storage with no per-signal allocation.
 #[derive(Default)]
 pub struct Typing {
 	channel: Option<Id>,
 	users: [Option<(Id, Instant)>; 8],
-	/// (DM channel, typist, deadline).
-	direct: [Option<(Id, Id, Instant)>; DIRECT_TYPING],
+	/// (listed channel, typist, deadline).
+	direct: [Option<(Id, Id, Instant)>; LISTED_TYPING],
 	/// Recent indicators this account sent, to re-send no more than every `TYPING_RESEND`.
 	sent: [Option<(Id, Instant)>; SENT_TYPING],
 }
@@ -50,18 +51,28 @@ impl Typing {
 			}
 		}
 	}
-	fn observe_direct(&mut self, channel: Id, user: Id, expires: Instant, now: Instant) {
+	/// One listed channel's typists are tracked per user (DM names), while server channels
+	/// only need to know whether anyone is typing, so they share one slot per channel.
+	fn observe_direct(
+		&mut self,
+		channel: Id,
+		user: Id,
+		expires: Instant,
+		now: Instant,
+		per_channel: bool,
+	) {
 		for slot in &mut self.direct {
 			if slot.is_some_and(|(_, _, deadline)| deadline <= now) {
 				*slot = None;
 			}
 		}
-		if let Some(slot) = self
+		let existing = self
 			.direct
 			.iter_mut()
 			.flatten()
-			.find(|(at, id, _)| *at == channel && *id == user)
-		{
+			.find(|(at, id, _)| *at == channel && (per_channel || *id == user));
+		if let Some(slot) = existing {
+			slot.1 = user;
 			slot.2 = slot.2.max(expires);
 		} else if let Some(slot) = self.direct.iter_mut().find(|slot| slot.is_none()) {
 			*slot = Some((channel, user, expires));
@@ -90,13 +101,34 @@ impl State {
 				known.guild.is_none() && matches!(known.kind, 1 | 3) && self.can_view(channel)
 			})
 	}
+	/// A visible text channel whose typing shows in a conversation list: DMs, group DMs and
+	/// server text channels.
+	fn listed_typing_scope(&self, channel: Id) -> bool {
+		self.auth == AuthState::Authenticated
+			&& self.gateway_connected
+			&& self.channel(channel).is_some_and(|known| {
+				self.can_view(channel)
+					&& if known.guild.is_none() {
+						matches!(known.kind, 1 | 3)
+					} else {
+						matches!(known.kind, 0 | 5 | 15 | 16 | 10..=12)
+					}
+			})
+	}
+	/// A server text channel's typing dots, kept separate from the DM list badge rule.
+	fn server_typing_scope(&self, channel: Id) -> bool {
+		self.listed_typing_scope(channel)
+			&& self
+				.channel(channel)
+				.is_some_and(|known| known.guild.is_some())
+	}
 	/// Wall time validates the wire timestamp; monotonic time controls display expiry.
 	/// Explicit clocks support deterministic offline fixtures without a timer task.
 	pub fn observe_typing_at(&mut self, signal: Signal, wall: SystemTime, now: Instant) {
 		let selected = self.typing_scope() == Some(signal.channel);
 		if signal.channel.0 == 0
 			|| signal.user.0 == 0
-			|| !(selected || self.direct_typing_scope(signal.channel))
+			|| !(selected || self.listed_typing_scope(signal.channel))
 			|| self
 				.user
 				.as_ref()
@@ -123,9 +155,10 @@ impl State {
 		let Some(expires) = now.checked_add(remaining) else {
 			return;
 		};
-		if self.direct_typing_scope(signal.channel) {
+		if self.listed_typing_scope(signal.channel) {
+			let per_channel = self.server_typing_scope(signal.channel);
 			self.typing
-				.observe_direct(signal.channel, signal.user, expires, now);
+				.observe_direct(signal.channel, signal.user, expires, now, per_channel);
 		}
 		if !selected {
 			return;
@@ -197,13 +230,25 @@ impl State {
 				.flatten()
 				.any(|(at, _, deadline)| *at == channel && *deadline > now)
 	}
-	/// Earliest expiry of any indicator the conversation list shows, for one repaint.
+	/// Typists in a listed conversation whose indicators have not expired. Server channels
+	/// keep one typist per channel, DMs keep each typist for the conversation's indicator.
+	/// Empty without per-frame allocation.
+	pub fn channel_typing_users(&self, channel: Id, now: Instant) -> impl Iterator<Item = Id> + '_ {
+		let listed = self.listed_typing_scope(channel);
+		self.typing
+			.direct
+			.iter()
+			.flatten()
+			.filter(move |(at, _, deadline)| listed && *at == channel && *deadline > now)
+			.map(|(_, user, _)| *user)
+	}
+	/// Earliest expiry of any indicator the conversation lists show, for one repaint.
 	pub fn direct_typing_deadline(&self, now: Instant) -> Option<Instant> {
 		self.typing
 			.direct
 			.iter()
 			.flatten()
-			.filter(|(channel, _, deadline)| *deadline > now && self.direct_typing_scope(*channel))
+			.filter(|(channel, _, deadline)| *deadline > now && self.listed_typing_scope(*channel))
 			.map(|(_, _, deadline)| *deadline)
 			.min()
 	}
@@ -404,9 +449,58 @@ mod tests {
 		for user in 2..100 {
 			state.observe_typing_at(at(11, user), wall, now);
 		}
-		assert_eq!(state.typing.direct.iter().flatten().count(), DIRECT_TYPING);
+		assert_eq!(state.typing.direct.iter().flatten().count(), LISTED_TYPING);
 		state.typing.clear_all();
 		assert!(!state.direct_typing(Id(11), now));
+	}
+
+	#[test]
+	fn server_channel_typing_ignores_own_and_expired_entries() {
+		let mut state = state();
+		state.guilds.push(model::Guild {
+			banner: None,
+			default_message_notifications: None,
+			stickers: None,
+			id: Id(5),
+			name: "Synthetic server".into(),
+			icon: None,
+			emojis: None,
+		});
+		state.channels.push(Channel {
+			id: Id(20),
+			guild: Some(Id(5)),
+			kind: 0,
+			name: "Synthetic text channel".into(),
+			..state.channels[0].clone()
+		});
+		crate::tests::grant_permissions(&mut state);
+		assert!(state.can_view(Id(20)));
+		let now = Instant::now();
+		let wall = UNIX_EPOCH + Duration::from_secs(100);
+		let at = |user: u64| Signal {
+			channel: Id(20),
+			user: Id(user),
+			timestamp: 100,
+		};
+		// This account's own indicator is never a typist.
+		state.observe_typing_at(at(1), wall, now);
+		assert_eq!(state.channel_typing_users(Id(20), now).count(), 0);
+		state.observe_typing_at(at(2), wall, now);
+		assert_eq!(
+			state.channel_typing_users(Id(20), now).collect::<Vec<_>>(),
+			[Id(2)]
+		);
+		assert!(
+			!state.direct_typing(Id(20), now),
+			"the DM list rule stays direct conversations only"
+		);
+		// Expired indicators are invisible before the next observation prunes them.
+		assert_eq!(
+			state
+				.channel_typing_users(Id(20), now + Duration::from_secs(11))
+				.count(),
+			0
+		);
 	}
 
 	#[test]

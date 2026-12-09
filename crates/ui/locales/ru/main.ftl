@@ -5744,3 +5744,12 @@ timezones-cities-plus-840 = Киритимати
 ## 1.4.0 bot apps
 apps-menu-loading = Загрузка приложений…
 apps-menu-error = Не удалось загрузить приложения: { $error }
+## 1.4.0 message peek and channel typing
+message-peek-you = Вы: { $preview }
+message-peek-sent-attachment = Вложение
+message-peek-sent-sticker = Стикер
+message-peek-spoiler = Спойлер
+message-peek-time-now = сейчас
+message-peek-time-minutes = { $count } мин
+message-peek-time-hours = { $count } ч
+message-peek-time-days = { $count } д

@@ -6471,9 +6471,6 @@ impl Desktop {
 			}
 		}
 		// Network and store workers request repaint only when their outcomes change.
-		if let Some(connection) = &self.connection {
-			connection.set_typing_channel(self.state.typing_scope());
-		}
 		if !self.state.demo
 			&& let Some(command) = self.state.next_reaction_read()
 		{

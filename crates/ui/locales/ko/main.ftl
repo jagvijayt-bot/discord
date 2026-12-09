@@ -5710,3 +5710,12 @@ timezones-cities-plus-840 = 키리티마티
 ## 1.4.0 bot apps
 apps-menu-loading = 앱 불러오는 중…
 apps-menu-error = 앱을 불러오지 못했습니다: { $error }
+## 1.4.0 message peek and channel typing
+message-peek-you = 나: { $preview }
+message-peek-sent-attachment = 첨부 파일
+message-peek-sent-sticker = 스티커
+message-peek-spoiler = 스포일러
+message-peek-time-now = 방금
+message-peek-time-minutes = { $count }분
+message-peek-time-hours = { $count }시간
+message-peek-time-days = { $count }일

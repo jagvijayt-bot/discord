@@ -54,6 +54,9 @@ struct CacheKey {
 	hide_muted: bool,
 	relationships: u64,
 	requests_collapsed: bool,
+	/// MessagePeek's switch and blocked-author filtering, so previews refresh with either.
+	message_peek: bool,
+	hide_blocked: bool,
 	/// Threads leave the list once their archive window passes, without any event.
 	minute: i64,
 }
@@ -211,12 +214,23 @@ fn drop_move(
 	})
 }
 
+/// A preview kept between frames; recompute when the message or the displayed minute changes.
+struct CachedPreview {
+	revision: u64,
+	minute: i64,
+	preview: crate::message_peek::Preview,
+}
+
 #[derive(Default)]
 pub(super) struct Cache {
 	key: Option<CacheKey>,
 	rows: Vec<CachedRow>,
 	/// Listed text conversations in sidebar order, for previous/next channel shortcuts.
 	order: Vec<Id>,
+	/// Latest-message previews for the direct rows drawn this frame, keyed by channel.
+	previews: BTreeMap<Id, CachedPreview>,
+	/// Markdown parses reused by those previews.
+	preview_formats: crate::markdown::FormatCache,
 	/// When each category last opened, so its channel rows slide into place instead of
 	/// appearing fully formed. Bounded by the number of categories in the tree.
 	reveal: BTreeMap<Id, f64>,
@@ -261,6 +275,62 @@ fn fold_curve_inverse(value: f32) -> f32 {
 impl Cache {
 	pub(super) fn invalidate(&mut self) {
 		self.key = None;
+	}
+
+	/// The loaded latest-message preview for one direct row, recomputed only when the message
+	/// revision or the displayed minute changes. Keeps per-frame work to a map lookup.
+	fn preview(
+		&mut self,
+		ui: &egui::Ui,
+		state: &State,
+		channel: &Channel,
+		now: i64,
+		hide_blocked: bool,
+	) -> Option<crate::message_peek::Preview> {
+		let message = channel
+			.last_message
+			.and_then(|id| state.cached_message(channel.id, id))?;
+		let minute = now / 60_000;
+		if let Some(cached) = self.previews.get(&channel.id)
+			&& cached.revision == message.revision
+			&& cached.minute == minute
+		{
+			return Some(cached.preview.clone());
+		}
+		let preview = crate::message_peek::preview(
+			ui,
+			state,
+			&mut self.preview_formats,
+			channel,
+			message,
+			now,
+			hide_blocked,
+		)?;
+		self.previews.insert(
+			channel.id,
+			CachedPreview {
+				revision: message.revision,
+				minute,
+				preview: preview.clone(),
+			},
+		);
+		Some(preview)
+	}
+
+	/// Whether any listed direct row has a loaded latest message, without parsing previews.
+	fn any_preview(&self, state: &State) -> bool {
+		self.rows.iter().any(|row| {
+			let CachedRow::Channel(index, _, _) = *row else {
+				return false;
+			};
+			state.channels.get(index).is_some_and(|channel| {
+				channel.guild.is_none()
+					&& matches!(channel.kind, 1 | 3)
+					&& channel
+						.last_message
+						.is_some_and(|id| state.cached_message(channel.id, id).is_some())
+			})
+		})
 	}
 
 	/// The listed conversation before or after `from` that passes `wanted`, wrapping around.
@@ -679,6 +749,12 @@ impl MessagingUi {
 		let scope = Scope::of(self.guild);
 		let shortcuts_available = self.shortcuts_available(state);
 		let now = now_ms();
+		let message_peek =
+			crate::built_in_plugins::on(ui.ctx(), crate::built_in_plugins::MESSAGE_PEEK);
+		let hide_blocked = crate::interface_tweaks::on(
+			ui.ctx(),
+			extensions::InterfaceTweak::HiddenBlockedMessages,
+		);
 		// A closing category keeps its rows for one animation, so the rows below glide up
 		// under the fold instead of jumping. Once the fold finishes they leave for good.
 		let fold_seconds = f64::from(crate::motion::duration(
@@ -711,9 +787,13 @@ impl MessagingUi {
 			hide_muted,
 			relationships: state.relationship_view(),
 			requests_collapsed: self.message_requests_collapsed,
+			message_peek,
+			hide_blocked,
 			minute: now / 60_000,
 		};
 		if self.channel_cache.key != Some(key) {
+			self.channel_cache.previews.clear();
+			self.channel_cache.preview_formats = crate::markdown::FormatCache::default();
 			let categories: BTreeSet<_> = state
 				.channels
 				.iter()
@@ -838,7 +918,25 @@ impl MessagingUi {
 			ui.label(RichText::new(language.text("no-conversations")).color(colors.muted));
 		}
 		let dm_list = self.guild.is_none();
-		let row_height = if dm_list { 44.0 } else { CHANNEL_ROW };
+		// A peek line makes direct rows a little taller; the change eases in and out instead of
+		// jumping when the first preview arrives or the plugin is switched off.
+		let peek = if dm_list && message_peek {
+			crate::motion::state(
+				ui,
+				crate::motion::Fx::Messages,
+				egui::Id::unique("message-peek-row-height"),
+				self.channel_cache.any_preview(state),
+				0.3,
+			)
+		} else {
+			0.0
+		};
+		let row_height = if dm_list {
+			44.0 + 12.0 * peek
+		} else {
+			CHANNEL_ROW
+		};
+		let typing_now = std::time::Instant::now();
 		let text_scale = f32::from(self.text_sizes.channels) / 100.0;
 		let name_size = 15.0 * text_scale;
 		// An empty DM remainder still gets its "no conversations" line under the heading.
@@ -1140,6 +1238,32 @@ impl MessagingUi {
 								(row_height, 12.0 * text_scale),
 								draggable,
 							);
+							// A folded category shows typing dots when any listed child is typing.
+							if collapsed
+								&& crate::built_in_plugins::on(
+									ui.ctx(),
+									crate::built_in_plugins::TYPING_INDICATOR,
+								)
+								&& state.channels.iter().any(|child| {
+									child.parent_id == Some(category.id)
+										&& child.guild == category.guild
+										&& matches!(child.kind, 0 | 5 | 15 | 16 | 10..=12)
+										&& state.channel_typing_users(child.id, typing_now).any(
+											|user| {
+												!hide_blocked
+													|| state.user_blocked(user) != Some(true)
+											},
+										)
+								}) {
+								crate::profiles::typing_dots(
+									ui,
+									egui::pos2(
+										response.rect.right() - 16.0,
+										response.rect.bottom() - 13.0,
+									),
+									colors.muted,
+								);
+							}
 							if draggable && response.drag_started_by(egui::PointerButton::Primary) {
 								response.dnd_set_drag_payload(ChannelDrag(category.id));
 							}
@@ -1543,13 +1667,30 @@ impl MessagingUi {
 									label.size().x + 12.0
 								});
 							let request = slot == Slot::Request;
+							// Typing dots in server text-channel rows. The typist store is bounded
+							// and queried without allocation; hidden blocked authors never light
+							// the row.
+							let channel_typing = !dm_list
+								&& channel.guild.is_some()
+								&& matches!(channel.kind, 0 | 5 | 15 | 16 | 10..=12)
+								&& crate::built_in_plugins::on(
+									ui.ctx(),
+									crate::built_in_plugins::TYPING_INDICATOR,
+								)
+								&& state
+									.channel_typing_users(channel.id, typing_now)
+									.any(|user| {
+										!hide_blocked || state.user_blocked(user) != Some(true)
+									});
+							let typing_slot = if channel_typing { 22.0 } else { 0.0 };
 							let trailing = badge_width
 								+ if external.is_some() || request {
 									30.0
 								} else {
 									0.0
 								}
-								+ channel_marks::trailing(access);
+								+ channel_marks::trailing(access)
+								+ typing_slot;
 							let content = egui::Rect::from_min_max(
 								egui::pos2(highlight.left() + 8.0, row.top()),
 								egui::pos2(row.right() - 8.0 - trailing, row.bottom()),
@@ -1693,6 +1834,17 @@ impl MessagingUi {
 							let direct_user = (dm_list && channel.kind == 1)
 								.then(|| channel.recipients.first())
 								.flatten();
+							// MessagePeek: the loaded latest-message line for this row. The cache
+							// reuses the parse until the message or displayed minute changes.
+							let preview = if dm_list
+								&& message_peek
+								&& matches!(channel.kind, 1 | 3)
+							{
+								self.channel_cache
+									.preview(ui, state, channel, now, hide_blocked)
+							} else {
+								None
+							};
 							// PlatformIndicators: the direct recipient's active client, beside
 							// their name. Off when the plugin is off, so the row is unchanged.
 							let platform = (direct_user.is_some()
@@ -1788,7 +1940,11 @@ impl MessagingUi {
 									},
 								);
 							};
-							if subtitle.is_some() || in_voice {
+							let second_line = preview
+								.as_ref()
+								.map(|preview| preview.text.as_ref())
+								.or(subtitle.as_deref());
+							if second_line.is_some() || in_voice {
 								inner.allocate_ui_with_layout(
 									egui::vec2(inner.available_width(), 32.0),
 									egui::Layout::top_down(egui::Align::Min),
@@ -1796,50 +1952,74 @@ impl MessagingUi {
 										ui.spacing_mut().item_spacing.y = 0.0;
 										ui.spacing_mut().interact_size.y = 14.0;
 										show_name(ui);
-										ui.horizontal(|ui| {
-											ui.spacing_mut().item_spacing.x = 4.0;
-											let mut jump = None;
-											if let Some((channel, name)) = &voice_spot {
-												let tooltip = crate::i18n::translate_args(
-													"user-voice-show-jump",
-													&[("channel", name.as_str())],
-												);
-												if crate::profiles::voice_badge_clickable(
-													ui,
-													in_voice,
-													subtitle.is_some(),
-													&tooltip,
-												) {
-													jump = Some(*channel);
+										// The preview's time sits at the right edge; the text keeps
+										// the remaining width and truncates with the row.
+										ui.with_layout(
+											egui::Layout::right_to_left(egui::Align::Center),
+											|ui| {
+												if let Some(preview) = &preview {
+													ui.add(
+														egui::Label::new(
+															RichText::new(preview.time.as_ref())
+																.size(12.0)
+																.color(colors.muted),
+														)
+														.selectable(false),
+													);
+													ui.add_space(6.0);
 												}
-											} else {
-												crate::profiles::voice_badge(
-													ui,
-													in_voice,
-													subtitle.is_some(),
+												ui.with_layout(
+													egui::Layout::left_to_right(
+														egui::Align::Center,
+													),
+													|ui| {
+														ui.spacing_mut().item_spacing.x = 4.0;
+														let mut jump = None;
+														if let Some((channel, name)) = &voice_spot {
+															let tooltip =
+																crate::i18n::translate_args(
+																	"user-voice-show-jump",
+																	&[("channel", name.as_str())],
+																);
+															if crate::profiles::voice_badge_clickable(
+																ui,
+																in_voice,
+																second_line.is_some(),
+																&tooltip,
+															) {
+																jump = Some(*channel);
+															}
+														} else {
+															crate::profiles::voice_badge(
+																ui,
+																in_voice,
+																second_line.is_some(),
+															);
+														}
+														if let Some(channel) = jump {
+															self.voice_join = Some(channel);
+														}
+														if let Some(text) = second_line {
+															ui.add(
+																egui::Label::new(
+																	RichText::new(text)
+																		.size(12.0)
+																		.color(colors.muted),
+																)
+																.truncate()
+																.selectable(false),
+															);
+														}
+													},
 												);
-											}
-											if let Some(channel) = jump {
-												self.voice_join = Some(channel);
-											}
-											if let Some(subtitle) = subtitle {
-												ui.add(
-													egui::Label::new(
-														RichText::new(subtitle)
-															.size(12.0)
-															.color(colors.muted),
-													)
-													.truncate()
-													.selectable(false),
-												);
-											}
-										});
+											},
+										);
 									},
 								);
 							} else {
 								show_name(&mut inner);
 							}
-							let lane = channel_marks::trailing(access);
+							let lane = channel_marks::trailing(access) + typing_slot;
 							if let Some(url) = &external {
 								let mut open = ui.new_child(
 									egui::UiBuilder::new()
@@ -1910,6 +2090,19 @@ impl MessagingUi {
 									} else {
 										colors.sidebar
 									},
+								);
+							}
+							if channel_typing {
+								crate::profiles::typing_dots(
+									ui,
+									egui::pos2(
+										row.right()
+											- 8.0
+											- channel_marks::trailing(access)
+											- typing_slot * 0.5,
+										row.center().y,
+									),
+									colors.muted,
 								);
 							}
 							if let Some(glyph) = glyph {

@@ -62,7 +62,6 @@ pub struct Connection {
 	pub activity_observation: watch::Receiver<discord_gateway::ActivityObservation>,
 	pub activity_sharing: watch::Receiver<Result<Option<bool>, Failure>>,
 	pub activity_sharing_request: mpsc::Sender<bool>,
-	typing_channel: Arc<AtomicU64>,
 	reconnect: Arc<tokio::sync::Notify>,
 	send_recovery_pending: std::cell::Cell<bool>,
 	task: JoinHandle<()>,
@@ -238,10 +237,6 @@ impl Connection {
 	pub fn gateway_recovered(&self) {
 		self.send_recovery_pending.set(false);
 	}
-	pub fn set_typing_channel(&self, channel: Option<model::Id>) {
-		self.typing_channel
-			.store(channel.map_or(0, |id| id.0), Ordering::Relaxed);
-	}
 	pub fn start(
 		runtime: &Handle,
 		secret: Arc<SessionSecret>,
@@ -287,11 +282,8 @@ impl Connection {
 		let (sharing_report, activity_sharing) = watch::channel(Ok(None));
 		let (activity_sharing_request, sharing_requests) = mpsc::channel(1);
 		let wake = ctx.clone();
-		let typing_channel = Arc::new(AtomicU64::new(0));
-		let active_typing = typing_channel.clone();
 		let typing_gate = Mutex::new(TypingGate::default());
 		let dm_channels = Arc::new(Mutex::new(BTreeMap::new()));
-		let typing_channels = dm_channels.clone();
 		let reconnect = Arc::new(tokio::sync::Notify::new());
 		let gateway_reconnect = reconnect.clone();
 		let status_changed = Arc::new(tokio::sync::Notify::new());
@@ -300,10 +292,10 @@ impl Connection {
 		let task=runtime.spawn(async move {
             let emit=move |event:Event| -> Result<(),Failure> {
                 if let Event::AccountSettings { status: true, .. } = &event { status_changed.notify_one(); }
-                if let Event::Typing(signal) = &event {
-                    let active = active_typing.load(Ordering::Relaxed);
-                    let direct = typing_channels.lock().is_ok_and(|channels| channels.contains_key(&signal.channel));
-                    if !typing_gate.lock().is_ok_and(|mut gate| gate.accept(*signal, active, direct, Instant::now())) { return Ok(()); }
+                if let Event::Typing(signal) = &event
+                    && !typing_gate.lock().is_ok_and(|mut gate| gate.accept(*signal, Instant::now()))
+                {
+                    return Ok(());
                 }
                 emit_event(&send, &typing_send, Envelope {generation,event}, &ctx)
             };
@@ -990,7 +982,6 @@ impl Connection {
 			activity_observation,
 			activity_sharing,
 			activity_sharing_request,
-			typing_channel,
 			reconnect,
 			send_recovery_pending: std::cell::Cell::new(false),
 			task,
@@ -1374,20 +1365,14 @@ fn emit_event(
 	Ok(())
 }
 
-/// At most eight typing wakeups per two seconds across the selected channel and known DMs.
+/// At most eight typing wakeups per two seconds; the core decides which channels list them.
 #[derive(Default)]
 struct TypingGate {
 	users: [Option<(model::Id, model::Id, Instant)>; 8],
 }
 impl TypingGate {
-	fn accept(
-		&mut self,
-		signal: client_core::typing::Signal,
-		active: u64,
-		direct: bool,
-		now: Instant,
-	) -> bool {
-		if signal.channel.0 == 0 || (signal.channel.0 != active && !direct) || signal.user.0 == 0 {
+	fn accept(&mut self, signal: client_core::typing::Signal, now: Instant) -> bool {
+		if signal.channel.0 == 0 || signal.user.0 == 0 {
 			return false;
 		}
 		for slot in &mut self.users {
@@ -3125,7 +3110,7 @@ mod tests {
 		}
 	}
 	#[test]
-	fn typing_wakeups_are_selected_bounded_and_coalesced() {
+	fn typing_wakeups_ignore_zero_ids_and_stay_bounded_and_coalesced() {
 		use client_core::typing::Signal;
 		use model::Id;
 		use std::time::{Duration, Instant};
@@ -3136,15 +3121,27 @@ mod tests {
 			user: Id(1),
 			timestamp: 1,
 		};
-		assert!(!gate.accept(signal, 0, false, now));
-		assert!(!gate.accept(signal, 11, false, now));
+		assert!(!gate.accept(
+			Signal {
+				user: Id(0),
+				..signal
+			},
+			now
+		));
+		assert!(!gate.accept(
+			Signal {
+				channel: Id(0),
+				..signal
+			},
+			now
+		));
 		for user in 1..=8 {
 			let signal = Signal {
 				user: Id(user),
 				..signal
 			};
-			assert!(gate.accept(signal, 10, false, now));
-			assert!(!gate.accept(signal, 10, false, now));
+			assert!(gate.accept(signal, now));
+			assert!(!gate.accept(signal, now));
 		}
 		for user in 9..=1_000 {
 			assert!(!gate.accept(
@@ -3152,23 +3149,19 @@ mod tests {
 					user: Id(user),
 					..signal
 				},
-				10,
-				false,
 				now
 			));
 		}
-		assert!(!gate.accept(signal, 10, false, now + Duration::from_millis(1_999)));
-		assert!(gate.accept(signal, 10, false, now + Duration::from_secs(2)));
+		assert!(!gate.accept(signal, now + Duration::from_millis(1_999)));
+		assert!(gate.accept(signal, now + Duration::from_secs(2)));
 		assert!(gate.accept(
 			Signal {
 				channel: Id(11),
 				..signal
 			},
-			11,
-			false,
 			now + Duration::from_secs(2)
 		));
-		assert!(!gate.accept(signal, 11, false, now));
+		assert!(!gate.accept(signal, now));
 	}
 
 	#[test]
@@ -3216,12 +3209,6 @@ mod tests {
 				.collect(),
 			..State::default()
 		};
-		let channels: std::collections::BTreeMap<_, _> = state
-			.channels
-			.iter()
-			.filter(|channel| super::private_call(channel))
-			.map(|channel| (channel.id, super::recipient_ids(channel)))
-			.collect();
 		let ctx = egui::Context::default();
 		let (reliable, events) = super::reliable_events(ctx.clone());
 		let (send, mut receive) = tokio::sync::mpsc::channel(8);
@@ -3237,7 +3224,7 @@ mod tests {
 				user: Id(2),
 				timestamp,
 			};
-			if gate.accept(signal, 10, channels.contains_key(&channel), now) {
+			if gate.accept(signal, now) {
 				super::emit_event(
 					&reliable,
 					&send,
@@ -3252,8 +3239,8 @@ mod tests {
 		}
 		assert_eq!(
 			receive.len(),
-			2,
-			"unknown channels stay outside the transport"
+			3,
+			"typing for a channel the core does not know still costs one bounded wakeup"
 		);
 		assert!(
 			events.receive.is_empty(),
@@ -3269,6 +3256,7 @@ mod tests {
 			assert!(state.direct_typing(channel, now));
 			assert!(!state.direct_typing(channel, now + Duration::from_secs(11)));
 		}
+		assert!(!state.direct_typing(Id(99), now), "unknown channel ignored");
 	}
 
 	#[tokio::test]

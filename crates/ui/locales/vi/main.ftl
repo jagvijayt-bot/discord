@@ -5747,3 +5747,12 @@ timezones-cities-plus-840 = Kiritimati
 ## 1.4.0 bot apps
 apps-menu-loading = Đang tải ứng dụng…
 apps-menu-error = Không thể tải ứng dụng: { $error }
+## 1.4.0 message peek and channel typing
+message-peek-you = Bạn: { $preview }
+message-peek-sent-attachment = Tệp đính kèm
+message-peek-sent-sticker = Nhãn dán
+message-peek-spoiler = Spoiler
+message-peek-time-now = bây giờ
+message-peek-time-minutes = { $count } phút
+message-peek-time-hours = { $count } giờ
+message-peek-time-days = { $count } ngày

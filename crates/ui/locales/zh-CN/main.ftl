@@ -5702,3 +5702,12 @@ timezones-cities-plus-840 = 基里蒂马蒂
 ## 1.4.0 bot apps
 apps-menu-loading = 正在加载应用…
 apps-menu-error = 无法加载应用：{ $error }
+## 1.4.0 message peek and channel typing
+message-peek-you = 你：{ $preview }
+message-peek-sent-attachment = 附件
+message-peek-sent-sticker = 贴纸
+message-peek-spoiler = 剧透
+message-peek-time-now = 刚刚
+message-peek-time-minutes = { $count } 分钟
+message-peek-time-hours = { $count } 小时
+message-peek-time-days = { $count } 天

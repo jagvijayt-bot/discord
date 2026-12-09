@@ -5672,3 +5672,12 @@ timezones-cities-plus-840 = キリティマティ
 ## 1.4.0 bot apps
 apps-menu-loading = アプリを読み込み中…
 apps-menu-error = アプリを読み込めませんでした: { $error }
+## 1.4.0 message peek and channel typing
+message-peek-you = あなた: { $preview }
+message-peek-sent-attachment = 添付ファイル
+message-peek-sent-sticker = スタンプ
+message-peek-spoiler = スポイラー
+message-peek-time-now = たった今
+message-peek-time-minutes = { $count } 分
+message-peek-time-hours = { $count } 時間
+message-peek-time-days = { $count } 日

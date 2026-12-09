@@ -52,6 +52,7 @@ mod extension_app;
 mod extension_server_actions;
 mod extensions_ui;
 mod member_count;
+mod message_peek;
 mod performance;
 mod platform_indicators;
 mod role_colors;

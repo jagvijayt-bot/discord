@@ -20,6 +20,8 @@ pub const MARKDOWN_TABLES: &str = "markdown-tables";
 pub const MESSAGE_LOGGER: &str = "message-logger";
 pub const SHOW_ME_YOUR_NAME: &str = "show-me-your-name";
 pub const MEMBER_COUNT: &str = "member-count";
+pub const MESSAGE_PEEK: &str = "message-peek";
+pub const TYPING_INDICATOR: &str = "typing-indicator";
 pub const SERVER_INFO: &str = "server-info";
 pub const PERMISSIONS_VIEWER: &str = "permissions-viewer";
 pub const PERFORMANCE_OVERLAY: &str = "performance-overlay";
@@ -41,17 +43,19 @@ pub const HIDE_SERVERS: &str = "hide-servers";
 const SHOW_HIDDEN_CHANNELS: &str = "show-hidden-channels";
 
 /// Switched on for new installs and for preferences saved before this list existed.
-pub const DEFAULTS: [&str; 13] = [
+pub const DEFAULTS: [&str; 15] = [
 	ANIMATIONS,
 	FAKE_NITRO,
 	MARKDOWN_TABLES,
 	MESSAGE_LOGGER,
+	MESSAGE_PEEK,
 	SHOW_ME_YOUR_NAME,
 	MEMBER_COUNT,
 	SERVER_INFO,
 	PERMISSIONS_VIEWER,
 	SPLIT_LARGE_MESSAGES,
 	SPOTIFY_ISLAND,
+	TYPING_INDICATOR,
 	USER_VOICE_SHOW,
 	VOICE_CHAT_DOUBLE_CLICK,
 	HIDE_SERVERS,
@@ -104,6 +108,7 @@ impl Plugin {
 			MEMBER_COUNT => Icon::People,
 			"message-click-actions" | NO_REPLY_MENTION => Icon::Reply,
 			MESSAGE_LOGGER => Icon::Inbox,
+			MESSAGE_PEEK => Icon::Inbox,
 			"no-blocked-messages" | REVEAL_ALL_SPOILERS | "silent-typing" => Icon::EyeSlash,
 			NO_NITRO_UPSELL => Icon::Star,
 			"no-pending-count" => Icon::AddPeople,
@@ -124,6 +129,7 @@ impl Plugin {
 			TIMEZONES => Icon::Globe,
 			TRANSLATE => Icon::Globe,
 			"typing-tweaks" => Icon::Pencil,
+			TYPING_INDICATOR => Icon::Pencil,
 			USER_VOICE_SHOW => Icon::Speaker,
 			"view-icons" => Icon::Image,
 			VOICE_CHAT_DOUBLE_CLICK => Icon::Speaker,
@@ -303,6 +309,12 @@ const PLUGINS: &[Plugin] = &[
 		kind: Kind::Native,
 	},
 	Plugin {
+		id: MESSAGE_PEEK,
+		name: "MessagePeek",
+		description: "Show the latest message under each direct message in the Home list, with a short time.",
+		kind: Kind::Native,
+	},
+	Plugin {
 		id: "no-blocked-messages",
 		name: "NoBlockedMessages",
 		description: "Leave messages from people you blocked out of conversations.",
@@ -450,6 +462,12 @@ const PLUGINS: &[Plugin] = &[
 		id: TRANSLATE,
 		name: "Translate",
 		description: "Opt-in translation of messages you pick. Only that message's text goes to translate.googleapis.com, and nothing is saved to disk.",
+		kind: Kind::Native,
+	},
+	Plugin {
+		id: TYPING_INDICATOR,
+		name: "TypingIndicator",
+		description: "Show animated typing dots in server channel lists and on collapsed categories.",
 		kind: Kind::Native,
 	},
 	Plugin {

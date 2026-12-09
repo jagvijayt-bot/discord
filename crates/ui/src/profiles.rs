@@ -1617,17 +1617,9 @@ pub(crate) fn typing_badge(ui: &mut egui::Ui, rect: Rect, status: Option<&str>, 
 	let painter = ui.painter();
 	painter.rect_filled(pill.expand(ring_width), radius + ring_width, ring);
 	painter.rect_filled(pill, radius, presence_color(status.unwrap_or("offline")));
-	let time = ui.input(|input| input.time);
-	let animate =
-		!crate::interface_tweaks::on(ui.ctx(), extensions::InterfaceTweak::StaticTypingIndicator);
+	let animate = typing_dots_animate(ui.ctx());
 	for dot in 0..3 {
-		// Each dot brightens a third of a 1.2 s cycle after the previous one.
-		let phase = (time / 1.2 - f64::from(dot) / 3.0).rem_euclid(1.0);
-		let pulse = if animate {
-			(1.0 - (phase * std::f64::consts::TAU).cos()) as f32 / 2.0
-		} else {
-			1.0
-		};
+		let pulse = typing_dot_pulse(ui, dot);
 		painter.circle_filled(
 			pos2(
 				pill.center().x + (dot as f32 - 1.0) * radius * 1.15,
@@ -1639,14 +1631,48 @@ pub(crate) fn typing_badge(ui: &mut egui::Ui, rect: Rect, status: Option<&str>, 
 	}
 	// Animates only while someone is typing; indicators expire within ten seconds, so still
 	// dots still need a slow frame to disappear on time.
-	ui.ctx()
-		.request_repaint_after(std::time::Duration::from_millis(if animate {
-			50
-		} else {
-			1000
-		}));
+	request_typing_frame(ui.ctx(), animate);
 	ui.allocate_rect(pill.expand(ring_width), egui::Sense::hover())
 		.on_hover_text(crate::i18n::translate("typing-badge-typing"));
+}
+
+/// Three dots on a transparent background for a channel row's trailing edge. `StaticTypingIndicator`
+/// holds them still; the caller sizes the reserved slot.
+pub(crate) fn typing_dots(ui: &egui::Ui, center: Pos2, color: Color32) {
+	let animate = typing_dots_animate(ui.ctx());
+	let painter = ui.painter();
+	for dot in 0..3 {
+		let pulse = typing_dot_pulse(ui, dot);
+		painter.circle_filled(
+			pos2(center.x + (dot as f32 - 1.0) * 5.0, center.y),
+			1.8,
+			color.gamma_multiply(0.35 + 0.65 * pulse),
+		);
+	}
+	request_typing_frame(ui.ctx(), animate);
+}
+
+pub(crate) fn typing_dots_animate(ctx: &egui::Context) -> bool {
+	!crate::interface_tweaks::on(ctx, extensions::InterfaceTweak::StaticTypingIndicator)
+}
+
+/// Brightness of one of the three dots: each fades in a third of a 1.2 s cycle after the last.
+/// Static typing indicators return full brightness for every dot.
+fn typing_dot_pulse(ui: &egui::Ui, dot: usize) -> f32 {
+	if !typing_dots_animate(ui.ctx()) {
+		return 1.0;
+	}
+	let time = ui.input(|input| input.time);
+	let phase = (time / 1.2 - dot as f64 / 3.0).rem_euclid(1.0);
+	(1.0 - (phase * std::f64::consts::TAU).cos()) as f32 / 2.0
+}
+
+fn request_typing_frame(ctx: &egui::Context, animate: bool) {
+	ctx.request_repaint_after(std::time::Duration::from_millis(if animate {
+		50
+	} else {
+		1000
+	}));
 }
 
 /// Discord's status glyphs, each set in a surface-coloured `ring` around a `radius` disc: a

@@ -198,7 +198,8 @@ only while such a palette is active.
 - The lists and conversation share one rounded surface beside the rail. Channel sidebar
   (240px default, resizable): 48px header with the server name, category eyebrows with chevrons,
   32px rows with `#`/speaker/forum/thread glyphs, `selected`/`hover` fills, unread edge pill,
-  mention badge; DM rows are 44px with 32px avatars. Forum rows open their post archive.
+  mention badge; DM rows are 44px with 32px avatars, and ease to 56px while MessagePeek's
+  latest-message line is shown. Forum rows open their post archive.
   Account card at the bottom (`raised`, avatar with presence dot, name, status, settings gear).
 - Conversation header (48px): channel glyph or DM avatar, semibold name, then icon buttons
   (reload, threads/archive, pins, member list toggle), a 144px search field and DM call/voice

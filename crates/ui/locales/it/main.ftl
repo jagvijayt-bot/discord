@@ -5698,3 +5698,12 @@ timezones-cities-plus-840 = Kiritimati
 ## 1.4.0 bot apps
 apps-menu-loading = Caricamento app…
 apps-menu-error = Impossibile caricare le app: { $error }
+## 1.4.0 message peek and channel typing
+message-peek-you = Tu: { $preview }
+message-peek-sent-attachment = Allegato inviato
+message-peek-sent-sticker = Sticker inviato
+message-peek-spoiler = Spoiler
+message-peek-time-now = ora
+message-peek-time-minutes = { $count } min
+message-peek-time-hours = { $count } h
+message-peek-time-days = { $count } g
