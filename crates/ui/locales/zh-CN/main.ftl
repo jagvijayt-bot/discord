@@ -5731,3 +5731,6 @@ voice-changer-custom = 自定义
 voice-changer-pitch = 音高
 voice-changer-semitones = 半音
 voice-changer-preview-hint = 使用上方的麦克风测试，在通话前试听效果。
+## 1.4.0 memory
+general-low-memory = 低内存模式
+general-low-memory-description = 将图片和动画内存减半，并更早释放屏幕外 GIF 的帧。消息会保留更少的最近频道。

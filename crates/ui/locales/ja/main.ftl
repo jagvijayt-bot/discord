@@ -5701,3 +5701,6 @@ voice-changer-custom = カスタム
 voice-changer-pitch = ピッチ
 voice-changer-semitones = 半音
 voice-changer-preview-hint = 上のマイクテストで、通話前に効果を確認できます。
+## 1.4.0 memory
+general-low-memory = 低メモリモード
+general-low-memory-description = 画像とアニメーションのメモリを半分にし、画面外のGIFのフレームを早めに解放します。メッセージは保持する最近のチャンネル数が減ります。

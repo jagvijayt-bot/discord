@@ -114,6 +114,7 @@ pub mod local_time;
 mod markdown;
 mod member_search;
 mod memory;
+mod memory_budget;
 mod mentions;
 mod messaging_permissions;
 mod notification_settings;
@@ -503,6 +504,8 @@ pub struct MessagingUi {
 	pub cosmetics: model::CosmeticPreferences,
 	/// Disk budgets and retention for downloaded images.
 	pub image_cache: model::CachePreferences,
+	/// Halve the in-RAM image and animation budgets and release off-screen frames sooner.
+	pub low_memory: bool,
 	/// Clock style for message times.
 	pub time_format: model::TimeFormat,
 	/// First-run setup still to show; the desktop restores and persists it.
@@ -6072,7 +6075,14 @@ impl MessagingUi {
 		party::show(ui.ctx());
 		if self.built_in_on(built_in_plugins::PERFORMANCE_OVERLAY) {
 			self.performance.record(started.elapsed());
-			self.performance.show(ui.ctx(), state);
+			let limits = self.avatars.cache_limits();
+			let (textures, animations) = self.avatars.cache_usage();
+			self.performance.show(
+				ui.ctx(),
+				state,
+				(textures, limits.0),
+				(animations, limits.1),
+			);
 		}
 		if self.built_in_on(built_in_plugins::SPOTIFY_ISLAND) {
 			// The island is invisible unless the media bridge has a track, so the built-in
@@ -6092,6 +6102,14 @@ impl MessagingUi {
 	/// This process's memory footprint for the performance overlay.
 	pub fn set_memory_footprint(&mut self, bytes: Option<u64>) {
 		self.performance.set_footprint(bytes);
+	}
+	/// Apply the low-memory preference to every pixel cache immediately.
+	pub fn set_low_memory(&mut self, enabled: bool) {
+		if self.low_memory == enabled {
+			return;
+		}
+		self.low_memory = enabled;
+		self.avatars.set_low_memory(enabled);
 	}
 	/// What Escape's handler needs from the end of the previous frame, recorded on every path
 	/// out of `show`: egui drops a text field's focus and clears a bidi selection on Escape

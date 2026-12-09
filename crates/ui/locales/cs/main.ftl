@@ -5756,3 +5756,6 @@ voice-changer-custom = Vlastní
 voice-changer-pitch = Výška
 voice-changer-semitones = půltóny
 voice-changer-preview-hint = Pomocí testu mikrofonu výše si efekt poslechněte ještě před hovorem.
+## 1.4.0 memory
+general-low-memory = Nízkopaměťový režim
+general-low-memory-description = Sníží paměť pro obrázky a animace na polovinu a dříve uvolní snímky GIFů mimo obrazovku. Zprávy si ponechají méně nedávných kanálů.

@@ -173,6 +173,9 @@ pub struct AppPreferences {
 	pub cosmetics: model::CosmeticPreferences,
 	/// Disk budgets and retention for downloaded images, from bounded presets.
 	pub image_cache: model::CachePreferences,
+	/// Halve the in-RAM image and animation budgets and release off-screen frames sooner.
+	#[serde(default)]
+	pub low_memory: bool,
 	/// Clock style for message times; older preferences follow the language.
 	pub time_format: model::TimeFormat,
 	/// Owner opt-in diagnostic log; older preferences deserialize with logging off.
@@ -489,6 +492,7 @@ impl Default for AppPreferences {
 			muted_users: Vec::new(),
 			cosmetics: Default::default(),
 			image_cache: Default::default(),
+			low_memory: false,
 			time_format: Default::default(),
 			diagnostics_log: diagnostics::Level::Off,
 			setup_done: false,

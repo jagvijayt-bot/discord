@@ -5705,3 +5705,6 @@ voice-changer-custom = Özel
 voice-changer-pitch = Perde
 voice-changer-semitones = yarım ton
 voice-changer-preview-hint = Efekti aramadan önce duymak için yukarıdaki mikrofon testini kullanın.
+## 1.4.0 memory
+general-low-memory = Düşük bellek modu
+general-low-memory-description = Görsel ve animasyon belleğini yarıya indirir, ekran dışı GIF karelerini daha erken serbest bırakır. Mesajlar daha az son kanalı tutar.

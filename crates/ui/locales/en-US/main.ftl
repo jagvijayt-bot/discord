@@ -5811,3 +5811,6 @@ voice-changer-custom = Custom
 voice-changer-pitch = Pitch
 voice-changer-semitones = semitones
 voice-changer-preview-hint = Use the microphone test above to hear the effect before a call.
+## 1.4.0 memory
+general-low-memory = Low memory mode
+general-low-memory-description = Halve image and animation memory and release off-screen GIF frames sooner. Messages keep fewer recent channels.

@@ -119,6 +119,16 @@ impl MessagingUi {
 			mib(atlas[0] * atlas[1] * 4)
 		);
 		let _ = writeln!(report, "- **Font files:** {:.1} MiB", mib(font_bytes));
+		let (texture_bytes, animation_bytes) = self.avatars.cache_usage();
+		let (texture_limit, animation_limit) = self.avatars.cache_limits();
+		let _ = writeln!(
+			report,
+			"- **Pixel cache budget:** textures {:.1}/{:.1} MiB, animations {:.1}/{:.1} MiB",
+			mib(texture_bytes),
+			mib(texture_limit),
+			mib(animation_bytes),
+			mib(animation_limit)
+		);
 		report.push_str("- **Image working sets:**\n");
 		for (name, count, bytes) in self.avatars.usage() {
 			let _ = writeln!(report, "  - {name}: {count}, {:.1} MiB", mib(bytes));

@@ -131,3 +131,98 @@ Verification is recorded in the final task report (tests and Clippy were run fro
 | Frame time / FPS | not measured | no capture permission; metrics exist behind `FrameMetrics` |
 
 The debug binary is unoptimized and includes line tables; a release build will differ.
+
+## 1.4.0 memory pass (2026-12-09, macOS demo build)
+
+This pass audited every UI cache that grows with use, put the pixel caches under one shared
+`MemoryBudget`, added a low-memory mode, and made the performance overlay report the three cache
+categories. **Every number below is demo mode with synthetic fixtures, not a live account.**
+
+Measurement host: macOS 26 arm64, Apple M5, Rust 1.100.1, `--features demo`. The debug binary was
+run as `<target>/debug/serein --demo`; RSS was sampled every 5 s with
+`ps -o rss= -p <pid>`. The release build is reported separately when available.
+
+| Demo run | 5 s | 30 s | 60 s |
+|---|---:|---:|---:|
+| Before this pass (HEAD `fbb7567`) | 221 MB | 221 MB | 220 MB |
+| After this pass | 194 MB | 194 MB | 139 MB |
+
+Across repeated runs the debug demo process stayed between 194 and 232 MB in both builds; the
+spread is allocator/font-atlas/startup noise. The demo fixtures only use about 1.4 MiB of media
+stills (`Pixel cache budget: textures 1.4/128.0 MiB, animations 0.0/64.0 MiB` in the memory
+diagnostics), so this idle workload never approaches the new ceilings and cannot show the heavy-use
+gain. The caps and eviction tests below are what bound heavy use.
+
+The release build (`cargo build --release -p serein --features demo`, 92 MB binary) was measured
+after this pass on the same fixture: 147 MB at 10–50 s, settling to 124 MB at 55–60 s. No release
+baseline was captured before the pass, so it is a floor rather than a delta.
+
+### Audit: every cache that grows with use
+
+`Bound before` / `Bound after` are bytes plus item count where the cache has one. Low-memory mode
+halves every byte and item ceiling.
+
+| Cache | Location | Bound before | Bound after |
+|---|---|---|---|
+| Avatar/artwork textures | `crates/ui/src/avatars.rs` | 64 MiB, 512 items | 48 MiB, 512 items (24 MiB, 256 low) |
+| Emoji textures | `crates/ui/src/avatars.rs` | 16 MiB, 1024 items | 8 MiB, 1024 items (4 MiB, 512 low) |
+| Fitted/thumbnail textures | `crates/ui/src/avatars.rs` | 16 MiB | 8 MiB (4 MiB low) |
+| Decoded source images | `crates/ui/src/avatars.rs` | 48 MiB | 16 MiB (8 MiB low) |
+| Avatar/artwork animation frames | `crates/ui/src/avatars.rs` | 128 MiB, 128 clips | 16 MiB, 128 clips (8 MiB, 64 low) |
+| Inline stills | `crates/ui/src/avatars/media.rs` | 96 MiB, 384 items | 24 MiB, 384 items (12 MiB, 192 low) |
+| Inline animation frames | `crates/ui/src/avatars/media.rs` | 128 MiB, 96 clips; 40 MiB per clip | 24 MiB, 96 clips; 24 MiB per clip (12 MiB low) |
+| Viewer stills | `crates/ui/src/avatars/media.rs` | 128 MiB, no item cap | 24 MiB, 16 items (12 MiB, 8 low) |
+| Viewer animation frames | `crates/ui/src/avatars/media.rs` | same 128 MiB pool; 96 MiB per clip | 24 MiB, 16 clips; 24 MiB per clip (12 MiB low) |
+| Markdown format cache | `crates/ui/src/markdown.rs` | 1 MiB, 512 entries | unchanged |
+| RTL layout cache | `crates/ui/src/rtl.rs` | 8 MiB, 32 layouts, 4 MiB per layout | unchanged |
+| Video poster textures | `crates/ui/src/video.rs` | 8 MiB, item ceiling | unchanged |
+| Emoji artwork asset/atlas | `crates/ui/src/emoji.rs` | 16 MiB asset, 8 MiB atlas | unchanged |
+| egui glyph atlas | egui-owned | no explicit byte bound; grows to cover loaded glyphs (1–4 MiB observed) | unchanged |
+| Active message timeline | `crates/session-cache/src/lib.rs` | 500 rows, 4 MiB, 8 revisions/message, 4 KiB revision, 256 KiB revisions | unchanged |
+| Dormant channel timelines | `crates/client-core/src/resident.rs` | 8 channels, 1475 rows, 16 MiB | 8 channels, 1475 rows, 16 MiB (4 channels, 737 rows, 8 MiB low) |
+| Member list | `crates/model/src/lib.rs` | 200-slot contiguous window | unchanged |
+| Member presence | `crates/client-core/src/lib.rs` | 128 KiB per update | unchanged |
+| Audio jitter buffer | `crates/discord-voice/src/jitter.rs` | 8 packets, 1275 bytes each | unchanged |
+| Video reorder buffer | `crates/discord-voice/src/video_reorder.rs` | 512 packets, 512 KiB, 4 KiB payload | unchanged |
+| Video playout queue | `crates/discord-voice/src/video_playout.rs` | 64 frames, 8 MiB | unchanged |
+| Video decoder queue | `crates/discord-voice/src/video_receive.rs` | 16 MiB semaphore, 2 MiB frame, 8 decoders | unchanged |
+| HTTP response bodies | `crates/discord-api/src/lib.rs` | per-request byte limit | unchanged |
+
+Worst-case steady state for the shared categories is now: 128 MiB textures + 64 MiB animations +
+16 MiB messages = **208 MiB**, or 104 MiB in low-memory mode. Font files (57 MiB in this build)
+and the glyph atlas sit outside that pool.
+
+Key line anchors: `crates/ui/src/memory_budget.rs:17` (sub-allowances), `:47` (low-memory
+halving), `crates/ui/src/avatars.rs:373` and `crates/ui/src/avatars/media.rs:602` (LRU trim),
+`crates/session-cache/src/lib.rs:5` (timeline caps), `crates/client-core/src/resident.rs:13-21`
+and `:68` (dormant channel scaling), `crates/discord-voice/src/jitter.rs:2`,
+`video_reorder.rs:7-8` and `video_playout.rs:8-9` (voice buffers).
+
+### What changed
+
+- New `crates/ui/src/memory_budget.rs`: one allowance object owns the texture and animation
+  ceilings and hands out sub-limits to the avatar, emoji, fitted, source, inline-still, inline-frame
+  and viewer pools. Sub-limits sum exactly to the category totals (tested).
+- `Avatars::trim_to_budget` and `MediaLibrary::trim_to_budget` evict the least-recently-used
+  texture or animation first and run on insertion and when low-memory mode lowers a ceiling.
+  Dropping an `Animation` also drops its `TextureHandle`, so the GPU allocation is freed.
+- Low-memory mode is a persisted switch in Settings → General → Graphics. It halves every pixel
+  ceiling, drops dormant message channels from 8 to 4 (16 → 8 MiB), and cuts the off-screen
+  animation idle release from 5 s to 750 ms.
+- The performance overlay now prints `CACHE`, `TEXTURES used/limit`, `ANIMATIONS used/limit` and
+  dormant `MESSAGES` rows next to process `MEMORY`.
+
+### What the owner should measure live
+
+1. Enable PerformanceOverlay (Settings → Plugins) and watch its `MEMORY` line.
+2. Open the busiest server, scroll for 5 minutes through image/GIF-heavy channels, open a few
+   attachments in the viewer, then read `TEXTURES` and `ANIMATIONS`. Normal mode should stay at or
+   below 128 / 64 MB.
+3. Join a voice call and watch a screen share for 5 minutes. Video frames are bounded by the
+   player/reorder queues above, not by the image budget; `ps -o rss= -p $(pgrep -x serein)`
+   every 10 s is the process number that matters.
+4. Turn on Low memory mode in Settings → General → Graphics and repeat steps 2–3. Expect
+   `TEXTURES` ≤ 64 MB, `ANIMATIONS` ≤ 32 MB, fewer dormant channels, and GIFs outside the viewport
+   falling back to stills within a second.
+5. Compare against the hard ceiling: the whole process should stay under 500 MB. Report the peak
+   `MEMORY` value and the peak `ps` RSS with the channel/call used.

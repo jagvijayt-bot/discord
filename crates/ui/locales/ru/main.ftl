@@ -5773,3 +5773,6 @@ voice-changer-custom = Свой
 voice-changer-pitch = Тон
 voice-changer-semitones = полутона
 voice-changer-preview-hint = Используйте проверку микрофона выше, чтобы услышать эффект до звонка.
+## 1.4.0 memory
+general-low-memory = Режим экономии памяти
+general-low-memory-description = Вдвое уменьшает память для изображений и анимаций и раньше освобождает кадры GIF за пределами экрана. Сообщения сохраняют меньше недавних каналов.

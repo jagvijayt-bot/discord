@@ -2,6 +2,7 @@
 mod cosmetics;
 pub(crate) mod media;
 
+use crate::memory_budget::MemoryBudget;
 use egui::emath::GuiRounding;
 use egui::{ColorImage, TextureHandle};
 use model::User;
@@ -14,13 +15,9 @@ use std::{
 pub(crate) use media::{Quality, Surface};
 
 pub type GifFrames = Vec<(Duration, std::sync::Arc<ColorImage>)>;
-const ANIMATIONS: usize = 128;
-const ANIMATION_BYTES: usize = 128 * 1024 * 1024;
 const ANIMATION_INTERVAL: Duration = Duration::from_millis(16);
-/// Decoded frames unplayed for this long are released; the still stays, and the frames are decoded
-/// again from the disk cache once the artwork would play. Off-screen GIFs and hover-only avatars
-/// otherwise held their full RGBA frame sets until a whole pool filled.
-pub(crate) const IDLE_FRAMES: Duration = Duration::from_secs(5);
+#[cfg(test)]
+pub(crate) use crate::memory_budget::IDLE_FRAMES;
 const RELEASED: usize = 2048;
 struct Animation {
 	frames: GifFrames,
@@ -38,14 +35,8 @@ struct Animation {
 }
 
 // Emoji artwork has its own working set so media cannot evict it.
-const EMOJI_TEXTURES: usize = 1024;
-const EMOJI_TEXTURE_BYTES: usize = 16 * 1024 * 1024;
-const TEXTURES: usize = 512;
-const TEXTURE_BYTES: usize = 64 * 1024 * 1024;
 const IDLE_TEXTURES: Duration = Duration::from_secs(60);
 const SOURCE_EDGE: usize = 128;
-const SOURCE_BYTES: usize = 48 * 1024 * 1024;
-const FIT_BYTES: usize = 16 * 1024 * 1024;
 const FITS_PER_IMAGE: usize = 4;
 /// Longest edge for string-keyed artwork: stickers, picker previews, banners and activity art.
 pub const EMBED_EDGE: u32 = 512;
@@ -80,6 +71,8 @@ struct AvatarKey {
 #[derive(Default)]
 pub(crate) struct Avatars {
 	pub animate_gifs: bool,
+	/// Shared byte/item allowances for every pixel cache; also read by the overlay.
+	budget: MemoryBudget,
 	/// Hidden cosmetics are neither painted nor requested.
 	pub cosmetics: model::CosmeticPreferences,
 	avatar_animation: bool,
@@ -361,6 +354,154 @@ impl Avatars {
 		}
 		self.freed_bytes = self.freed_bytes.saturating_add(freed);
 	}
+	/// Halve (or restore) every pixel allowance and evict immediately, so the change in the
+	/// overlay is the change in RAM rather than a promise about future allocations.
+	pub(crate) fn set_low_memory(&mut self, enabled: bool) {
+		if !self.budget.set_low_memory(enabled) {
+			return;
+		}
+		self.media.set_budget(self.budget);
+		self.trim_to_budget();
+		self.revision += 1;
+	}
+	/// Evict least-recently-used payloads until every shared allowance holds. Normally the
+	/// insertion paths keep each pool inside its ceiling; this also runs after low-memory mode
+	/// lowers them, and returns the bytes released back to the process.
+	pub(crate) fn trim_to_budget(&mut self) -> usize {
+		let mut freed = 0usize;
+		loop {
+			let bytes: usize = self.animations.values().map(|a| a.bytes).sum();
+			if self.animations.len() <= self.budget.artwork_animation_items()
+				&& bytes <= self.budget.artwork_animation_bytes()
+			{
+				break;
+			}
+			let Some(oldest) = self
+				.animations
+				.iter()
+				.min_by_key(|(_, animation)| animation.played)
+				.map(|(key, _)| key.clone())
+			else {
+				break;
+			};
+			if let Some(animation) = self.animations.remove(&oldest) {
+				freed = freed.saturating_add(animation.bytes);
+			}
+			self.release(oldest);
+		}
+		let texture_limit = self.budget.artwork_texture_bytes();
+		let texture_items = self.budget.artwork_texture_items();
+		while self.textures.len() > texture_items || self.bytes > texture_limit {
+			let Some(oldest) = self
+				.textures
+				.iter()
+				.min_by_key(|(_, (used, _))| *used)
+				.map(|(key, _)| key.clone())
+			else {
+				break;
+			};
+			let freed_now = self.drop_texture_entry(&oldest, false);
+			if freed_now == 0 {
+				break;
+			}
+			freed = freed.saturating_add(freed_now);
+		}
+		let emoji_limit = self.budget.emoji_texture_bytes();
+		let emoji_items = self.budget.emoji_texture_items();
+		while self.emoji_textures.len() > emoji_items || self.emoji_bytes > emoji_limit {
+			let Some(oldest) = self
+				.emoji_textures
+				.iter()
+				.min_by_key(|(_, (used, _))| *used)
+				.map(|(key, _)| key.clone())
+			else {
+				break;
+			};
+			let freed_now = self.drop_texture_entry(&oldest, true);
+			if freed_now == 0 {
+				break;
+			}
+			freed = freed.saturating_add(freed_now);
+		}
+		if self.fit_bytes > self.budget.fitted_texture_bytes() {
+			freed = freed.saturating_add(self.fit_bytes);
+			self.fits.clear();
+			self.fit_bytes = 0;
+		}
+		while self.source_bytes > self.budget.source_image_bytes() {
+			let Some(key) = self.sources.keys().next().cloned() else {
+				break;
+			};
+			if let Some(image) = self.sources.remove(&key) {
+				let bytes = image.pixels().len() * 4;
+				self.source_bytes = self.source_bytes.saturating_sub(bytes);
+				freed = freed.saturating_add(bytes);
+			}
+		}
+		freed = freed.saturating_add(self.media.trim_to_budget());
+		self.freed_bytes = self.freed_bytes.saturating_add(freed);
+		freed
+	}
+	/// Drop one cached texture with everything keyed beside it. Returns the bytes released.
+	fn drop_texture_entry(&mut self, key: &str, emoji: bool) -> usize {
+		let removed = if emoji {
+			self.emoji_textures.remove(key)
+		} else {
+			self.textures.remove(key)
+		};
+		let Some((_, texture)) = removed else {
+			return 0;
+		};
+		let mut freed = texture.byte_size();
+		if emoji {
+			self.emoji_bytes = self.emoji_bytes.saturating_sub(freed);
+		} else {
+			self.bytes = self.bytes.saturating_sub(freed);
+		}
+		if let Some(animation) = self.animations.remove(key) {
+			freed = freed.saturating_add(animation.bytes);
+		}
+		self.released.remove(key);
+		self.wanted.remove(key);
+		if let Some(image) = self.sources.remove(key) {
+			let bytes = image.pixels().len() * 4;
+			self.source_bytes = self.source_bytes.saturating_sub(bytes);
+			freed = freed.saturating_add(bytes);
+		}
+		if let Some(fits) = self.fits.remove(key) {
+			for fit in fits {
+				let bytes = fit.texture.byte_size();
+				self.fit_bytes = self.fit_bytes.saturating_sub(bytes);
+				freed = freed.saturating_add(bytes);
+			}
+		}
+		self.revision += 1;
+		freed
+	}
+	/// Bytes currently held in the two shared categories the overlay reports.
+	pub(crate) fn cache_usage(&self) -> (usize, usize) {
+		let mut textures = self.emoji_bytes + self.fit_bytes + self.source_bytes;
+		let mut animations: usize = self.animations.values().map(|a| a.bytes).sum();
+		for (key, (_, texture)) in &self.textures {
+			if key.starts_with("anim:") {
+				animations = animations.saturating_add(texture.byte_size());
+			} else {
+				textures = textures.saturating_add(texture.byte_size());
+			}
+		}
+		let [stills, inline_frames, viewer_stills, viewer_frames] = self.media.usage();
+		textures = textures
+			.saturating_add(stills.2)
+			.saturating_add(viewer_stills.2);
+		animations = animations
+			.saturating_add(inline_frames.2)
+			.saturating_add(viewer_frames.2);
+		(textures, animations)
+	}
+	/// Ceilings for the categories above, including the low-memory halving.
+	pub(crate) fn cache_limits(&self) -> (usize, usize) {
+		(self.budget.texture_bytes(), self.budget.animation_bytes())
+	}
 	pub fn accept_animation(&mut self, key: String, frames: GifFrames) {
 		self.effect_decoding.remove(&key);
 		self.viewport_pending.remove(&key);
@@ -406,26 +547,13 @@ impl Avatars {
 		} else {
 			EMBED_EDGE as usize
 		};
-		if bytes > ANIMATION_BYTES
+		if bytes > self.budget.artwork_animation_bytes()
 			|| frames.iter().any(|(delay, image)| {
 				*delay < Duration::from_millis(20)
 					|| image.resolution()[0] > edge
 					|| image.resolution()[1] > edge
 			}) {
 			return;
-		}
-		while self.animations.len() >= ANIMATIONS
-			|| self.animations.values().map(|a| a.bytes).sum::<usize>() + bytes > ANIMATION_BYTES
-		{
-			let Some(oldest) = self
-				.animations
-				.keys()
-				.min_by_key(|key| self.textures.get(*key).map(|v| v.0))
-				.cloned()
-			else {
-				break;
-			};
-			self.animations.remove(&oldest);
 		}
 		self.animations.insert(
 			key,
@@ -442,6 +570,7 @@ impl Avatars {
 				bytes,
 			},
 		);
+		self.trim_to_budget();
 	}
 	fn release(&mut self, key: String) {
 		if self.released.len() >= RELEASED {
@@ -536,8 +665,8 @@ impl Avatars {
 		std::mem::take(&mut self.requests)
 	}
 	/// Entries and bytes each working set charges against its own budget.
-	pub(crate) fn usage(&self) -> [(&'static str, usize, usize); 8] {
-		let [stills, animations, viewer] = self.media.usage();
+	pub(crate) fn usage(&self) -> [(&'static str, usize, usize); 9] {
+		let [stills, animations, viewer_stills, viewer_animations] = self.media.usage();
 		[
 			("artwork textures", self.textures.len(), self.bytes),
 			(
@@ -558,7 +687,8 @@ impl Avatars {
 			),
 			stills,
 			animations,
-			viewer,
+			viewer_stills,
+			viewer_animations,
 		]
 	}
 	/// Releases idle decoded frames and artwork textures; visible artwork refreshes its deadline.
@@ -567,7 +697,9 @@ impl Avatars {
 		let idle: Vec<String> = self
 			.animations
 			.iter()
-			.filter(|(_, animation)| now.saturating_duration_since(animation.played) >= IDLE_FRAMES)
+			.filter(|(_, animation)| {
+				now.saturating_duration_since(animation.played) >= self.budget.idle_frames()
+			})
 			.map(|(key, _)| key.clone())
 			.collect();
 		for key in idle {
@@ -708,7 +840,7 @@ impl Avatars {
 	pub(super) fn next_idle_release(&self) -> Option<Instant> {
 		self.animations
 			.values()
-			.map(|animation| animation.played + IDLE_FRAMES)
+			.map(|animation| animation.played + self.budget.idle_frames())
 			.chain(self.media.next_release())
 			.chain(
 				self.textures
@@ -808,7 +940,7 @@ impl Avatars {
 			self.source_bytes = self.source_bytes.saturating_sub(old.pixels().len() * 4);
 		}
 		self.source_bytes += bytes;
-		while self.source_bytes > SOURCE_BYTES {
+		while self.source_bytes > self.budget.source_image_bytes() {
 			let Some(drop_key) = self
 				.sources
 				.keys()
@@ -871,7 +1003,7 @@ impl Avatars {
 		image: ColorImage,
 	) -> TextureHandle {
 		let pass = ctx.cumulative_pass_nr();
-		if self.fit_bytes > FIT_BYTES {
+		if self.fit_bytes > self.budget.fitted_texture_bytes() {
 			self.fits.clear();
 			self.fit_bytes = 0;
 		}
@@ -1008,11 +1140,16 @@ impl Avatars {
 			(
 				&mut self.emoji_textures,
 				&mut self.emoji_bytes,
-				EMOJI_TEXTURES,
-				EMOJI_TEXTURE_BYTES,
+				self.budget.emoji_texture_items(),
+				self.budget.emoji_texture_bytes(),
 			)
 		} else {
-			(&mut self.textures, &mut self.bytes, TEXTURES, TEXTURE_BYTES)
+			(
+				&mut self.textures,
+				&mut self.bytes,
+				self.budget.artwork_texture_items(),
+				self.budget.artwork_texture_bytes(),
+			)
 		};
 		if let Some((_, old)) = textures.remove(&key) {
 			*bytes -= old.byte_size();
@@ -2220,7 +2357,7 @@ impl Avatars {
 					&& entry.demo == demo
 			});
 			if !valid {
-				if self.avatar_keys.len() >= TEXTURES {
+				if self.avatar_keys.len() >= self.budget.artwork_texture_items() {
 					let oldest = *self
 						.avatar_keys
 						.iter()
@@ -3887,7 +4024,7 @@ mod tests {
 			Some(ColorImage::filled([129, 128], egui::Color32::WHITE)),
 		);
 		assert!(avatars.textures.is_empty());
-		for i in 0..TEXTURES * 2 {
+		for i in 0..avatars.budget.artwork_texture_items() * 2 {
 			if i >= REQUESTS {
 				avatars.request(i.to_string());
 				avatars.take_requests();
@@ -3898,14 +4035,17 @@ mod tests {
 				Some(ColorImage::filled([128, 128], egui::Color32::WHITE)),
 			);
 		}
-		assert_eq!(avatars.textures.len(), TEXTURES);
+		assert_eq!(
+			avatars.textures.len(),
+			avatars.budget.artwork_texture_items()
+		);
 		assert_eq!(
 			avatars
 				.textures
 				.values()
 				.map(|(_, texture)| texture.byte_size())
 				.sum::<usize>(),
-			TEXTURES * 128 * 128 * 4
+			avatars.budget.artwork_texture_items() * 128 * 128 * 4
 		);
 		avatars.request("effect-c-test".into());
 		avatars.take_requests();
@@ -3920,7 +4060,10 @@ mod tests {
 			"unsolicited".into(),
 			Some(ColorImage::filled([128, 128], egui::Color32::WHITE)),
 		);
-		assert_eq!(avatars.textures.len(), TEXTURES);
+		assert_eq!(
+			avatars.textures.len(),
+			avatars.budget.artwork_texture_items()
+		);
 		avatars.request("emoji-9001".into());
 		avatars.take_requests();
 		avatars.accept(
@@ -3938,7 +4081,10 @@ mod tests {
 				Some(ColorImage::filled([512, 512], egui::Color32::WHITE)),
 			);
 		}
-		assert_eq!(avatars.textures.len(), 64);
+		assert_eq!(
+			avatars.textures.len(),
+			avatars.budget.artwork_texture_bytes() / (512 * 512 * 4)
+		);
 		assert_eq!(avatars.texture_id("emoji-9001"), Some(emoji_texture));
 		assert_eq!(avatars.emoji_bytes, 64 * 64 * 4);
 		avatars.take_requests();
@@ -3954,7 +4100,7 @@ mod tests {
 				.values()
 				.map(|(_, texture)| texture.byte_size())
 				.sum::<usize>(),
-			TEXTURE_BYTES
+			avatars.budget.artwork_texture_bytes()
 		);
 		let mut preview = Avatars::default();
 		let guild = model::Guild {
@@ -4171,5 +4317,94 @@ mod tests {
 		let _ = avatars.take_freed_bytes();
 		avatars.set_animation(false);
 		assert!(avatars.take_freed_bytes() > 256 * 256 * 4);
+	}
+
+	#[test]
+	fn low_memory_halves_limits_and_evicts_the_least_recently_used_textures() {
+		let ctx = egui::Context::default();
+		let mut avatars = Avatars::default();
+		for i in 0..40 {
+			let key = format!("embed:memory-{i}");
+			avatars.request(key.clone());
+			avatars.take_requests();
+			avatars.accept(
+				&ctx,
+				key,
+				Some(ColorImage::filled([512, 512], egui::Color32::WHITE)),
+			);
+		}
+		let base = Instant::now() - Duration::from_secs(1000);
+		for i in 0..40 {
+			let key = format!("embed:memory-{i}");
+			avatars.textures.get_mut(&key).unwrap().0 = base + Duration::from_secs(i);
+		}
+		assert_eq!(
+			avatars.cache_limits(),
+			(128 * 1024 * 1024, 64 * 1024 * 1024)
+		);
+		avatars.set_low_memory(true);
+		assert_eq!(avatars.cache_limits(), (64 * 1024 * 1024, 32 * 1024 * 1024));
+		assert!(
+			avatars.bytes <= avatars.budget.artwork_texture_bytes(),
+			"eviction must hold the halved byte bound"
+		);
+		assert!(
+			avatars.textures.len() <= avatars.budget.artwork_texture_items(),
+			"eviction must hold the halved item bound"
+		);
+		assert!(
+			avatars.textures.contains_key("embed:memory-39"),
+			"the most recent texture stays"
+		);
+		assert!(
+			!avatars.textures.contains_key("embed:memory-0"),
+			"the least recent texture goes first"
+		);
+		avatars.set_low_memory(false);
+		assert_eq!(
+			avatars.cache_limits(),
+			(128 * 1024 * 1024, 64 * 1024 * 1024)
+		);
+	}
+
+	#[test]
+	fn low_memory_releases_off_screen_animation_frames_sooner() {
+		let ctx = egui::Context::default();
+		let mut avatars = Avatars {
+			animate_gifs: true,
+			..Avatars::default()
+		};
+		avatars.set_low_memory(true);
+		let key = "anim:memory-offscreen".to_owned();
+		avatars.request(key.clone());
+		avatars.take_requests();
+		avatars.accept(
+			&ctx,
+			key.clone(),
+			Some(ColorImage::filled([64, 64], egui::Color32::WHITE)),
+		);
+		avatars.accept_animation(
+			key.clone(),
+			vec![
+				(
+					Duration::from_millis(100),
+					Arc::new(ColorImage::filled([64, 64], egui::Color32::RED)),
+				),
+				(
+					Duration::from_millis(100),
+					Arc::new(ColorImage::filled([64, 64], egui::Color32::GREEN)),
+				),
+			],
+		);
+		assert!(avatars.animations.contains_key(&key));
+		avatars.release_idle(Instant::now() + avatars.budget.idle_frames());
+		assert!(
+			!avatars.animations.contains_key(&key),
+			"an off-screen animation gives its decoded frames back"
+		);
+		assert!(
+			avatars.textures.contains_key(&key),
+			"its still stays; only the decoded frames go"
+		);
 	}
 }

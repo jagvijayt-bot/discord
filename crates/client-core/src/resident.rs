@@ -58,8 +58,44 @@ pub(crate) struct Trusted {
 #[derive(Default)]
 pub struct Windows {
 	entries: VecDeque<Window>,
+	/// Low-memory mode keeps half the dormant windows and half the aggregate byte budget.
+	low_memory: bool,
 }
 impl Windows {
+	pub(crate) fn clear(&mut self) {
+		self.entries.clear();
+	}
+	fn max_windows(&self) -> usize {
+		if self.low_memory {
+			(MAX_WINDOWS / 2).max(1)
+		} else {
+			MAX_WINDOWS
+		}
+	}
+	fn max_speculative(&self) -> usize {
+		if self.low_memory {
+			(MAX_SPECULATIVE / 2).max(1)
+		} else {
+			MAX_SPECULATIVE
+		}
+	}
+	fn max_rows(&self) -> usize {
+		if self.low_memory {
+			MAX_ROWS / 2
+		} else {
+			MAX_ROWS
+		}
+	}
+	fn max_bytes(&self) -> usize {
+		if self.low_memory {
+			MAX_BYTES / 2
+		} else {
+			MAX_BYTES
+		}
+	}
+	pub(crate) fn set_low_memory(&mut self, enabled: bool) {
+		self.low_memory = enabled;
+	}
 	pub(crate) fn remove(&mut self, channel: Id) {
 		self.entries.retain(|entry| entry.identity.id != channel);
 	}
@@ -95,7 +131,15 @@ impl State {
 
 	/// Drop dormant previews when disk history is cleared; preserve the visible conversation.
 	pub fn clear_cached_history(&mut self) {
-		self.resident = Windows::default();
+		self.resident.clear();
+	}
+	/// Low-memory mode keeps half the dormant timelines in RAM. Visible history is untouched.
+	pub fn set_low_memory(&mut self, enabled: bool) {
+		if self.resident.low_memory == enabled {
+			return;
+		}
+		self.resident.set_low_memory(enabled);
+		self.enforce_resident_budget();
 	}
 	/// Updates or clears `user`'s cached author nickname across dormant windows in `guild`.
 	pub(crate) fn refresh_resident_author_nick(&mut self, guild: Id, user: Id, nick: Option<&str>) {
@@ -165,8 +209,9 @@ impl State {
 			self.older_exhausted = false;
 		}
 		while !self.resident.entries.is_empty()
-			&& (self.resident_history_rows() > MAX_ROWS
-				|| self.resident_history_bytes() > MAX_BYTES)
+			&& (self.resident.entries.len() > self.resident.max_windows()
+				|| self.resident_history_rows() > self.resident.max_rows()
+				|| self.resident_history_bytes() > self.resident.max_bytes())
 		{
 			self.evict_resident(false);
 		}
@@ -250,11 +295,11 @@ impl State {
 			.iter()
 			.filter(|entry| entry.speculative)
 			.count()
-			>= MAX_SPECULATIVE
+			>= self.resident.max_speculative()
 		{
 			self.evict_resident(true);
 		}
-		if self.resident.entries.len() == MAX_WINDOWS {
+		if self.resident.entries.len() == self.resident.max_windows() {
 			self.evict_resident(false);
 		}
 		self.resident.entries.push_back(Window {
@@ -304,7 +349,7 @@ impl State {
 				self.timeline = timeline;
 			} else {
 				self.resident.remove(identity.id);
-				if self.resident.entries.len() == MAX_WINDOWS {
+				if self.resident.entries.len() == self.resident.max_windows() {
 					self.evict_resident(false);
 				}
 				let older_exhausted = self.older_exhausted && !timeline.older_evicted();
@@ -966,6 +1011,21 @@ mod tests {
 		assert_eq!(state.timeline.row_count(), 50);
 		assert_eq!(state.freshness, Freshness::Fresh);
 		assert!(!state.can_read_history(Id(1)));
+	}
+
+	#[test]
+	fn low_memory_halves_the_dormant_window_budget_and_evicts_oldest_first() {
+		let mut state = state();
+		for channel in 1..=MAX_WINDOWS as u64 + 2 {
+			load(&mut state, channel);
+		}
+		assert_eq!(state.resident_window_count(), MAX_WINDOWS);
+		state.set_low_memory(true);
+		assert_eq!(state.resident_window_count(), MAX_WINDOWS / 2);
+		assert!(state.resident_history_rows() <= MAX_ROWS / 2);
+		assert!(state.resident_history_bytes() <= MAX_BYTES / 2);
+		state.set_low_memory(false);
+		assert_eq!(state.resident_window_count(), MAX_WINDOWS / 2);
 	}
 
 	#[test]

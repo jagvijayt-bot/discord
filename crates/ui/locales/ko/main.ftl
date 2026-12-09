@@ -5739,3 +5739,6 @@ voice-changer-custom = 사용자 지정
 voice-changer-pitch = 음높이
 voice-changer-semitones = 반음
 voice-changer-preview-hint = 위의 마이크 테스트로 통화 전에 효과를 들어 보세요.
+## 1.4.0 memory
+general-low-memory = 저메모리 모드
+general-low-memory-description = 이미지와 애니메이션 메모리를 절반으로 줄이고 화면 밖 GIF의 프레임을 더 빨리 해제합니다. 메시지는 최근 채널을 더 적게 보관합니다.

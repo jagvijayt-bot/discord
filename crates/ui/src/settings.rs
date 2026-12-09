@@ -151,7 +151,7 @@ impl Page {
 			Self::Account => "my account profile logout",
 			Self::Profile => "profile edit display name about me bio pronouns color colour",
 			Self::General => {
-				"general windows macos linux login menu bar startup autostart automatically open minimized minimize close tray background title bar caption window buttons decorations borderless tiling graphics gpu adapter render discrete integrated hardware acceleration performance battery vrr variable refresh rate steady refresh rate g-sync gsync freesync adaptive sync flicker flickering steady frame rate fps vsync"
+				"general windows macos linux login menu bar startup autostart automatically open minimized minimize close tray background title bar caption window buttons decorations borderless tiling graphics gpu adapter render discrete integrated hardware acceleration performance battery vrr variable refresh rate steady refresh rate g-sync gsync freesync adaptive sync flicker flickering steady frame rate fps vsync low memory ram cache budget"
 			}
 			Self::Network => {
 				"network bypass proxy socks socks5 socks5h http https authentication password goodbyedpi dpi sni fragmentation cloudflare warp doh dns environment system"
@@ -1212,6 +1212,12 @@ impl MessagingUi {
 				Some(&description),
 				&mut self.steady_refresh_rate,
 			);
+			design::card_divider(ui);
+			let label = language.text("general-low-memory");
+			let description = language.text("general-low-memory-description");
+			if design::switch(ui, &label, Some(&description), &mut self.low_memory).changed() {
+				self.set_low_memory(self.low_memory);
+			}
 		});
 		// The setup walkthrough runs inside the signed-in app.
 		if !signed_out {

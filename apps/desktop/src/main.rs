@@ -6992,6 +6992,7 @@ impl eframe::App for Desktop {
 			self.fixture_only || self.state.demo,
 		);
 		self.messaging.sync_reading_zoom(ctx);
+		self.state.set_low_memory(self.messaging.low_memory);
 		self.poll(ctx);
 		if !self.fixture_only {
 			self.spelling.sync(&mut self.messaging);

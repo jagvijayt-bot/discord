@@ -5776,3 +5776,6 @@ voice-changer-custom = Tùy chỉnh
 voice-changer-pitch = Cao độ
 voice-changer-semitones = nửa cung
 voice-changer-preview-hint = Dùng bài kiểm tra micrô ở trên để nghe hiệu ứng trước khi gọi.
+## 1.4.0 memory
+general-low-memory = Chế độ ít bộ nhớ
+general-low-memory-description = Giảm một nửa bộ nhớ cho hình ảnh và hoạt ảnh, giải phóng khung hình GIF ngoài màn hình sớm hơn. Tin nhắn giữ ít kênh gần đây hơn.

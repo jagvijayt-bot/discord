@@ -165,6 +165,7 @@ impl Settings {
 			muted_users: ui.voice_user_mutes().to_vec(),
 			cosmetics: ui.cosmetics,
 			image_cache: ui.image_cache,
+			low_memory: ui.low_memory,
 			time_format: ui.time_format,
 			diagnostics_log: ui.diagnostics_log,
 			setup_done: !ui.setup_pending,
@@ -300,6 +301,7 @@ impl Settings {
 		ui.set_voice_user_mutes(&value.muted_users);
 		ui.cosmetics = value.cosmetics;
 		ui.image_cache = value.image_cache;
+		ui.set_low_memory(value.low_memory);
 		ui.time_format = value.time_format;
 		ui.diagnostics_log = value.diagnostics_log;
 		ui.network_bypass = value.network_bypass.clone();

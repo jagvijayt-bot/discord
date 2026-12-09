@@ -65,13 +65,22 @@ impl Overlay {
 		self.footprint_at = Some(Instant::now());
 	}
 
-	pub(crate) fn show(&self, ctx: &egui::Context, state: &State) {
+	pub(crate) fn show(
+		&self,
+		ctx: &egui::Context,
+		state: &State,
+		textures: (usize, usize),
+		animations: (usize, usize),
+	) {
 		let colors = design::palette_for(ctx);
 		let (fps, average, worst) = stats(&self.frames, Instant::now());
 		let memory = self.footprint.map_or_else(
 			|| "unavailable".to_owned(),
 			|bytes| format!("{:.0} MB", bytes as f64 / (1024.0 * 1024.0)),
 		);
+		let mib = |bytes: usize| bytes as f64 / (1024.0 * 1024.0);
+		let messages = state.resident_history_bytes();
+		let cache_total = textures.0 + animations.0 + messages;
 		let rows = [
 			("FPS", fps.to_string()),
 			(
@@ -79,12 +88,21 @@ impl Overlay {
 				format!("{average:.1} ms avg · {worst:.1} ms worst"),
 			),
 			("MEMORY", memory),
+			("CACHE", format!("{:.0} MB in caches", mib(cache_total))),
+			(
+				"TEXTURES",
+				format!("{:.0} / {:.0} MB", mib(textures.0), mib(textures.1)),
+			),
+			(
+				"ANIMATIONS",
+				format!("{:.0} / {:.0} MB", mib(animations.0), mib(animations.1)),
+			),
 			(
 				"MESSAGES",
 				format!(
-					"{} loaded · {} KB",
-					state.timeline.row_count(),
-					state.timeline.bytes() / 1024
+					"{} rows · {:.0} MB",
+					state.resident_history_rows(),
+					mib(messages)
 				),
 			),
 		];

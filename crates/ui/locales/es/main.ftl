@@ -5730,3 +5730,6 @@ voice-changer-custom = Personalizado
 voice-changer-pitch = Tono
 voice-changer-semitones = semitonos
 voice-changer-preview-hint = Usa la prueba de micrófono de arriba para escuchar el efecto antes de una llamada.
+## 1.4.0 memory
+general-low-memory = Modo de bajo consumo de memoria
+general-low-memory-description = Reduce a la mitad la memoria de imágenes y animaciones y libera antes los fotogramas de GIF fuera de pantalla. Los mensajes conservan menos canales recientes.

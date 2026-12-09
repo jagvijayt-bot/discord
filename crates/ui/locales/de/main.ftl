@@ -5727,3 +5727,6 @@ voice-changer-custom = Benutzerdefiniert
 voice-changer-pitch = Tonhöhe
 voice-changer-semitones = Halbtöne
 voice-changer-preview-hint = Mit dem Mikrofontest oben hörst du den Effekt vor einem Anruf.
+## 1.4.0 memory
+general-low-memory = Speicherschonmodus
+general-low-memory-description = Halbiert den Speicher für Bilder und Animationen und gibt Frames von GIFs außerhalb des Bildschirms früher frei. Nachrichten behalten weniger aktuelle Kanäle.

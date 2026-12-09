@@ -5752,3 +5752,6 @@ voice-changer-custom = Własne
 voice-changer-pitch = Wysokość
 voice-changer-semitones = półtony
 voice-changer-preview-hint = Użyj testu mikrofonu powyżej, aby usłyszeć efekt przed rozmową.
+## 1.4.0 memory
+general-low-memory = Tryb niskiej pamięci
+general-low-memory-description = Zmniejsza o połowę pamięć obrazów i animacji oraz szybciej zwalnia klatki GIF-ów poza ekranem. Wiadomości zachowują mniej ostatnich kanałów.

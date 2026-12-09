@@ -5727,3 +5727,6 @@ voice-changer-custom = Personnalisé
 voice-changer-pitch = Hauteur
 voice-changer-semitones = demi-tons
 voice-changer-preview-hint = Utilisez le test du microphone ci-dessus pour entendre l'effet avant un appel.
+## 1.4.0 memory
+general-low-memory = Mode faible mémoire
+general-low-memory-description = Divise par deux la mémoire des images et animations et libère plus tôt les images des GIF hors écran. Les messages conservent moins de salons récents.

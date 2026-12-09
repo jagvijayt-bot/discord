@@ -1,4 +1,5 @@
 use super::{Animation, Avatars, GifFrames, REQUESTS, RETRY, paint_texture};
+use crate::memory_budget::MemoryBudget;
 use egui::{Color32, ColorImage, TextureHandle};
 use std::{
 	collections::HashMap,
@@ -19,11 +20,6 @@ pub const MAX_FRAMES: usize = 240;
 const SIZING: [&str; 7] = [
 	"width", "height", "size", "format", "quality", "animated", "fit",
 ];
-const INLINE_STILL_BYTES: usize = 96 * 1024 * 1024;
-const INLINE_STILLS: usize = 384;
-const INLINE_FRAME_BYTES: usize = 128 * 1024 * 1024;
-const INLINE_ANIMATIONS: usize = 96;
-const VIEWER_BYTES: usize = 128 * 1024 * 1024;
 const SLOTS: usize = 2048;
 const CANONICAL: usize = 4096;
 const HELD: usize = 4;
@@ -123,11 +119,11 @@ pub enum Lane {
 }
 
 impl Lane {
-	/// Decoded frame budget for one animation in this lane.
+	/// Largest decoded clip accepted for one animation. The UI additionally refuses a clip that
+	/// does not fit its current pool, which low-memory mode halves.
 	pub const fn frame_bytes(self) -> usize {
 		match self {
-			Self::Inline => 40 * 1024 * 1024,
-			Self::Viewer => 96 * 1024 * 1024,
+			Self::Inline | Self::Viewer => 24 * 1024 * 1024,
 		}
 	}
 }
@@ -295,15 +291,23 @@ enum Pixels {
 enum Pool {
 	Stills,
 	Frames,
-	Viewer,
+	ViewerStills,
+	ViewerFrames,
 }
 
 impl Pool {
-	fn limits(self) -> (usize, usize) {
+	fn limits(self, budget: MemoryBudget) -> (usize, usize) {
 		match self {
-			Self::Stills => (INLINE_STILL_BYTES, INLINE_STILLS),
-			Self::Frames => (INLINE_FRAME_BYTES, INLINE_ANIMATIONS),
-			Self::Viewer => (VIEWER_BYTES, usize::MAX),
+			Self::Stills => (budget.inline_still_bytes(), budget.inline_still_items()),
+			Self::Frames => (
+				budget.inline_animation_bytes(),
+				budget.inline_animation_items(),
+			),
+			Self::ViewerStills => (budget.viewer_still_bytes(), budget.viewer_still_items()),
+			Self::ViewerFrames => (
+				budget.viewer_animation_bytes(),
+				budget.viewer_animation_items(),
+			),
 		}
 	}
 }
@@ -331,7 +335,8 @@ impl Held {
 	}
 	fn pool(&self) -> Pool {
 		match (self.lane, &self.pixels) {
-			(Lane::Viewer, _) => Pool::Viewer,
+			(Lane::Viewer, Pixels::Still(_)) => Pool::ViewerStills,
+			(Lane::Viewer, Pixels::Playing { .. }) => Pool::ViewerFrames,
 			(Lane::Inline, Pixels::Still(_)) => Pool::Stills,
 			(Lane::Inline, Pixels::Playing { .. }) => Pool::Frames,
 		}
@@ -473,6 +478,7 @@ pub(crate) struct MediaLibrary {
 	swept_pass: u64,
 	viewer_painted: bool,
 	active_animations: Vec<Source>,
+	budget: MemoryBudget,
 }
 
 impl MediaLibrary {
@@ -585,6 +591,40 @@ impl MediaLibrary {
 
 	pub(super) fn clear_active(&mut self) {
 		self.active_animations.clear();
+	}
+	/// Adopt the shared allowance and evict anything the new ceilings no longer cover.
+	pub(super) fn set_budget(&mut self, budget: MemoryBudget) {
+		if self.budget == budget {
+			return;
+		}
+		self.budget = budget;
+		self.trim_to_budget();
+	}
+	/// Evict least-recently-used renditions until each lane fits. Returns the bytes released.
+	pub(super) fn trim_to_budget(&mut self) -> usize {
+		let before = self.total_bytes();
+		for pool in [
+			Pool::Stills,
+			Pool::Frames,
+			Pool::ViewerStills,
+			Pool::ViewerFrames,
+		] {
+			self.evict_until(pool, None);
+		}
+		before.saturating_sub(self.total_bytes())
+	}
+	fn total_bytes(&self) -> usize {
+		self.slots
+			.values()
+			.flat_map(|slot| &slot.held)
+			.map(Held::bytes)
+			.sum()
+	}
+	fn frame_bytes(&self, lane: Lane) -> usize {
+		match lane {
+			Lane::Inline => self.budget.inline_frame_bytes(),
+			Lane::Viewer => self.budget.viewer_frame_bytes(),
+		}
 	}
 
 	pub(super) fn set_animation(&mut self, enabled: bool) -> usize {
@@ -711,6 +751,7 @@ impl MediaLibrary {
 			size,
 			lane,
 		} = rendition;
+		let frame_limit = self.frame_bytes(lane);
 		let Some(slot) = self.slots.get_mut(&source) else {
 			return;
 		};
@@ -743,7 +784,7 @@ impl MediaLibrary {
 		let limit = size.longest() as usize;
 		if total.is_zero()
 			|| frames.len() > MAX_FRAMES
-			|| bytes > lane.frame_bytes()
+			|| bytes > frame_limit
 			|| frames.iter().any(|(delay, image)| {
 				*delay < Duration::from_millis(20)
 					|| image.resolution()[0] > limit
@@ -785,7 +826,11 @@ impl MediaLibrary {
 	}
 
 	fn evict(&mut self, pool: Pool, keep: (&Source, Motion, Size)) {
-		let (byte_limit, count_limit) = pool.limits();
+		self.evict_until(pool, Some(keep));
+	}
+
+	fn evict_until(&mut self, pool: Pool, keep: Option<(&Source, Motion, Size)>) {
+		let (byte_limit, count_limit) = pool.limits(self.budget);
 		loop {
 			let (mut bytes, mut count) = (0, 0);
 			let mut oldest: Option<(u64, &Source, usize)> = None;
@@ -796,7 +841,9 @@ impl MediaLibrary {
 					}
 					bytes += held.bytes();
 					count += 1;
-					let kept = source == keep.0 && held.motion == keep.1 && held.size == keep.2;
+					let kept = keep.is_some_and(|(kept_source, motion, size)| {
+						kept_source == source && held.motion == motion && held.size == size
+					});
 					if !kept && oldest.is_none_or(|(used, ..)| held.used < used) {
 						oldest = Some((held.used, source, index));
 					}
@@ -833,11 +880,12 @@ impl MediaLibrary {
 		freed
 	}
 
-	/// Inline animations not played for `IDLE_FRAMES` (scrolled away, or shown in an unfocused
-	/// window) fall back to their still, freeing the decoded frames and playback texture. The
-	/// frames are requested again once the rendition can play. Entire inline renditions expire
-	/// after a minute without painting, even when the still pool has not filled.
+	/// Inline animations not played for the budget's idle window (scrolled away, or shown in an
+	/// unfocused window) fall back to their still, freeing the decoded frames and playback
+	/// texture. The frames are requested again once the rendition can play. Entire inline
+	/// renditions expire after a minute without painting, even when the still pool has not filled.
 	pub(super) fn release_idle(&mut self, now: Instant) -> usize {
+		let idle_frames = self.budget.idle_frames();
 		let mut freed = 0usize;
 		for slot in self.slots.values_mut() {
 			slot.held.retain_mut(|held| {
@@ -849,7 +897,7 @@ impl MediaLibrary {
 					return false;
 				}
 				if let Pixels::Playing { still, animation } = &held.pixels
-					&& now.saturating_duration_since(animation.played) >= super::IDLE_FRAMES
+					&& now.saturating_duration_since(animation.played) >= idle_frames
 				{
 					freed = freed.saturating_add(animation.bytes);
 					held.pixels = Pixels::Still(still.clone());
@@ -888,13 +936,14 @@ impl MediaLibrary {
 		(true, next)
 	}
 	pub(super) fn next_release(&self) -> Option<Instant> {
+		let idle_frames = self.budget.idle_frames();
 		self.slots
 			.values()
 			.flat_map(|slot| &slot.held)
 			.filter(|held| held.lane == Lane::Inline)
 			.map(|held| match &held.pixels {
 				Pixels::Playing { animation, .. } => {
-					(animation.played + super::IDLE_FRAMES).min(held.painted + IDLE_TEXTURES)
+					(animation.played + idle_frames).min(held.painted + IDLE_TEXTURES)
 				}
 				Pixels::Still(_) => held.painted + IDLE_TEXTURES,
 			})
@@ -957,18 +1006,21 @@ impl MediaLibrary {
 			.record(rendition.motion, rendition.size, Attempt::Pending);
 		self.accept_still(ctx, rendition.clone(), Some(image));
 	}
-	/// Renditions and accounted bytes per pool: inline stills, inline animations, viewer.
-	pub(super) fn usage(&self) -> [(&'static str, usize, usize); 3] {
+	/// Renditions and accounted bytes per pool: inline stills, inline animations, viewer stills
+	/// and viewer animations, so the overlay can add them into the shared categories.
+	pub(super) fn usage(&self) -> [(&'static str, usize, usize); 4] {
 		let mut usage = [
 			("media stills", 0, 0),
 			("media animations", 0, 0),
-			("media viewer", 0, 0),
+			("media viewer stills", 0, 0),
+			("media viewer animations", 0, 0),
 		];
 		for held in self.slots.values().flat_map(|slot| &slot.held) {
 			let entry = &mut usage[match held.pool() {
 				Pool::Stills => 0,
 				Pool::Frames => 1,
-				Pool::Viewer => 2,
+				Pool::ViewerStills => 2,
+				Pool::ViewerFrames => 3,
 			}];
 			entry.1 += 1;
 			entry.2 += held.bytes();
@@ -997,11 +1049,7 @@ impl MediaLibrary {
 		}
 	}
 	pub(super) fn bytes(&self) -> usize {
-		self.slots
-			.values()
-			.flat_map(|slot| &slot.held)
-			.map(Held::bytes)
-			.sum()
+		self.total_bytes()
 	}
 }
 
@@ -1246,6 +1294,28 @@ mod retention_tests {
 		println!(
 			"still memory workload: peak_bytes={peak} settled_bytes={}",
 			library.bytes()
+		);
+	}
+
+	#[test]
+	fn low_memory_still_pool_evicts_least_recently_used_renditions() {
+		let ctx = egui::Context::default();
+		let mut library = MediaLibrary::default();
+		let mut budget = MemoryBudget::default();
+		budget.set_low_memory(true);
+		library.set_budget(budget);
+		let mut recent = None;
+		for index in 0..40 {
+			recent = Some(load(&mut library, &ctx, index));
+		}
+		let recent = recent.unwrap();
+		assert!(
+			library.total_bytes() <= budget.inline_still_bytes(),
+			"the pool must stay inside the halved ceiling"
+		);
+		assert!(
+			library.find(&recent).is_some(),
+			"the most recently painted rendition stays"
 		);
 	}
 }
