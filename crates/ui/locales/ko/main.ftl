@@ -5651,3 +5651,10 @@ voice-rejoin-start-muted = 다시 참여할 때 음소거 상태로 시작
 voice-rejoin-start-muted-hint = 자동으로 다시 참여한 뒤에도 마이크를 음소거 상태로 유지합니다.
 voice-rejoin-toast = { $server }의 { $channel }에 다시 참여했습니다
 voice-rejoin-leave = 나가기
+## 1.4.0 hide servers
+hide-servers-hidden-count = { $count }개 숨김
+hide-servers-title = 숨긴 서버
+hide-servers-show = 표시
+hide-servers-show-all = 모두 표시
+hide-servers-hide-server = 서버 숨기기
+hide-servers-show-server = 서버 표시

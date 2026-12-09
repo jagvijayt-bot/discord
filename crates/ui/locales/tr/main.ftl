@@ -5617,3 +5617,10 @@ voice-rejoin-start-muted = Yeniden katılırken sessiz başla
 voice-rejoin-start-muted-hint = Otomatik yeniden katılmadan sonra mikrofonu sessiz tut.
 voice-rejoin-toast = { $server } sunucusunda { $channel } kanalına yeniden katıldınız
 voice-rejoin-leave = Ayrıl
+## 1.4.0 hide servers
+hide-servers-hidden-count = { $count } gizli
+hide-servers-title = Gizli sunucular
+hide-servers-show = Göster
+hide-servers-show-all = Tümünü göster
+hide-servers-hide-server = Sunucuyu gizle
+hide-servers-show-server = Sunucuyu göster

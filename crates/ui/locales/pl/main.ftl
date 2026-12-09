@@ -5664,3 +5664,10 @@ voice-rejoin-start-muted = Rozpocznij wyciszony po ponownym dołączeniu
 voice-rejoin-start-muted-hint = Po automatycznym ponownym dołączeniu pozostaw mikrofon wyciszony.
 voice-rejoin-toast = Ponownie dołączono do { $channel } na serwerze { $server }
 voice-rejoin-leave = Wyjdź
+## 1.4.0 hide servers
+hide-servers-hidden-count = { $count } ukrytych
+hide-servers-title = Ukryte serwery
+hide-servers-show = Pokaż
+hide-servers-show-all = Pokaż wszystkie
+hide-servers-hide-server = Ukryj serwer
+hide-servers-show-server = Pokaż serwer

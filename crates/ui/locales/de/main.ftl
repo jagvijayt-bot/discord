@@ -5639,3 +5639,10 @@ voice-rejoin-start-muted = Beim erneuten Beitreten stumm starten
 voice-rejoin-start-muted-hint = Das Mikrofon nach einem automatischen erneuten Beitreten stumm halten.
 voice-rejoin-toast = Erneut { $channel } auf { $server } beigetreten
 voice-rejoin-leave = Verlassen
+## 1.4.0 hide servers
+hide-servers-hidden-count = { $count } ausgeblendet
+hide-servers-title = Ausgeblendete Server
+hide-servers-show = Anzeigen
+hide-servers-show-all = Alle anzeigen
+hide-servers-hide-server = Server ausblenden
+hide-servers-show-server = Server anzeigen

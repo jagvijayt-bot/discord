@@ -5642,3 +5642,10 @@ voice-rejoin-start-muted = Entrar silenciado al reconectar
 voice-rejoin-start-muted-hint = Mantén el micrófono silenciado tras una reconexión automática.
 voice-rejoin-toast = Te has vuelto a unir a { $channel } en { $server }
 voice-rejoin-leave = Salir
+## 1.4.0 hide servers
+hide-servers-hidden-count = { $count } ocultos
+hide-servers-title = Servidores ocultos
+hide-servers-show = Mostrar
+hide-servers-show-all = Mostrar todos
+hide-servers-hide-server = Ocultar servidor
+hide-servers-show-server = Mostrar servidor

@@ -14,6 +14,16 @@ and Connect, and it is not full. The automatic join starts muted unless "Start m
 rejoining" is turned off. The entry holds IDs and booleans only, never message content, and a
 different account never sees it.
 
+## Hidden servers (December 9, 2026)
+
+The HideServers built-in plugin stores the server IDs it hides from the rail in one
+`guild_preferences` row per account, separate from channel preferences. A row is bounded to
+500 IDs and 16 KiB of JSON; duplicates, zero IDs, oversized values and rows from another
+account are rejected or ignored. Hidden servers remain fully reachable from links, search and
+the quick switcher, and notification behaviour is unchanged. Once the live guild list is
+known, IDs of servers the account has left are pruned and the row is rewritten. Logout deletes
+the account's row with its other local data; the list is never sent to Discord.
+
 ## Corrupt local-store quarantine and opt-in translation (December 7, 2026)
 
 - **Corrupt database recovery (`KI-009`).** On startup, `LocalStore::open_default_recovering`

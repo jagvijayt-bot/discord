@@ -40,6 +40,8 @@ pub(super) struct ServerMenu {
 	pub mark_read_requested: Option<Id>,
 	pub mark_all_read_requested: bool,
 	pub mark_read_folder_requested: Option<Vec<Id>>,
+	/// HideServers: a server should be hidden or shown on the rail.
+	pub hide_requested: Option<(Id, bool)>,
 	/// Browse Channels was chosen for this server.
 	pub browse_requested: Option<Id>,
 	pub channel_list_requested: Option<(Id, client_core::channel_list::Change)>,
@@ -288,6 +290,35 @@ impl ServerMenu {
 		}
 		opened
 	}
+	/// HideServers: hide this server from the rail, or show it again from its header menu.
+	pub fn hide_item(&mut self, ui: &mut egui::Ui, guild: Id, hidden: bool) -> bool {
+		if !crate::built_in_plugins::on(ui.ctx(), crate::built_in_plugins::HIDE_SERVERS) {
+			return false;
+		}
+		let key = if hidden {
+			"hide-servers-show-server"
+		} else {
+			"hide-servers-hide-server"
+		};
+		let icon = if hidden {
+			icons::Icon::Check
+		} else {
+			icons::Icon::EyeSlash
+		};
+		if menu_row(
+			ui,
+			icon,
+			&crate::i18n::translate(key),
+			design::palette(ui).text,
+		)
+		.clicked()
+		{
+			self.hide_requested = Some((guild, !hidden));
+			ui.close();
+			return true;
+		}
+		false
+	}
 	/// Copies the server's raw ID, the last row of a server menu.
 	pub fn copy_id_item(&mut self, ui: &mut egui::Ui, guild: Id) {
 		if menu_row(
@@ -360,6 +391,7 @@ impl ServerMenu {
 		guild: Id,
 		title: &str,
 		on_banner: bool,
+		hidden: bool,
 	) -> egui::Response {
 		ui.push_id(("server-menu", guild), |ui| {
 			let colors = design::palette(ui);
@@ -429,6 +461,7 @@ impl ServerMenu {
 					self.notifications_item(ui, state, guild);
 					self.privacy_item(ui, state, guild);
 					self.built_in_items(ui, state, guild);
+					self.hide_item(ui, guild, hidden);
 					self.channel_list_items(ui, state, guild);
 					if ui
 						.add_enabled_ui(available, |ui| {
@@ -737,6 +770,7 @@ mod tests {
 					state,
 					Id(10),
 					"A long synthetic server name for the narrow sidebar",
+					false,
 					false,
 				));
 				menu.show(

@@ -5643,3 +5643,10 @@ voice-rejoin-start-muted = 重新加入时以静音状态开始
 voice-rejoin-start-muted-hint = 自动重新加入后保持麦克风静音。
 voice-rejoin-toast = 已重新加入 { $server } 中的 { $channel }
 voice-rejoin-leave = 离开
+## 1.4.0 hide servers
+hide-servers-hidden-count = 已隐藏 { $count } 个
+hide-servers-title = 已隐藏的服务器
+hide-servers-show = 显示
+hide-servers-show-all = 全部显示
+hide-servers-hide-server = 隐藏服务器
+hide-servers-show-server = 显示服务器

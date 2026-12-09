@@ -1,6 +1,7 @@
 //! Account-isolated bounded SQLite cache. This is not Discord's authoritative state.
 mod account_presence;
 mod channel_preferences;
+mod guild_preferences;
 use model::{Id, Message, ReadingPreferences, User};
 use rusqlite::{Connection, OptionalExtension, params};
 use std::{
@@ -1070,6 +1071,10 @@ impl LocalStore {
             CREATE TABLE IF NOT EXISTS channel_preferences(
                 account TEXT PRIMARY KEY NOT NULL,
                 value TEXT NOT NULL CHECK(typeof(value)='text' AND length(CAST(value AS BLOB))<=8192)
+            );
+            CREATE TABLE IF NOT EXISTS guild_preferences(
+                account TEXT PRIMARY KEY NOT NULL,
+                value TEXT NOT NULL CHECK(typeof(value)='text' AND length(CAST(value AS BLOB))<=16384)
             );
             CREATE TABLE IF NOT EXISTS account_presence(
                 account TEXT PRIMARY KEY NOT NULL,
@@ -2272,6 +2277,7 @@ impl LocalStore {
 			"drafts",
 			"gif_favorites",
 			"channel_preferences",
+			"guild_preferences",
 			"account_presence",
 			"startup_snapshots",
 			"accounts",

@@ -70,6 +70,8 @@ pub enum Operation {
 	SaveGifFavorites(Vec<model::Gif>),
 	LoadChannelPreferences,
 	SaveChannelPreferences(model::ChannelPreferences),
+	LoadGuildPreferences,
+	SaveGuildPreferences(model::GuildPreferences),
 	LoadAccountPresences,
 	SaveAccountPresence(model::OwnPresence),
 	LoadAccounts,
@@ -124,6 +126,8 @@ pub enum Outcome {
 	GifFavorites(Vec<model::Gif>),
 	ChannelPreferences(Result<model::ChannelPreferences, StoreError>),
 	ChannelPreferencesSaved(Result<(), StoreError>),
+	GuildPreferences(Result<model::GuildPreferences, StoreError>),
+	GuildPreferencesSaved(Result<(), StoreError>),
 	AccountPresences(Result<std::collections::BTreeMap<model::Id, model::OwnPresence>, StoreError>),
 	AccountPresenceSaved(Result<(), StoreError>),
 	/// The whole switcher roster, plus any accounts pruned to keep it bounded. Pruning is
@@ -244,6 +248,9 @@ impl Cache {
 		if matches!(&operation, Operation::SaveChannelPreferences(value) if !value.is_valid()) {
 			return false;
 		}
+		if matches!(&operation, Operation::SaveGuildPreferences(value) if !value.is_valid()) {
+			return false;
+		}
 		let payload = match &operation {
 			Operation::SaveCustomFont(font) => font
 				.as_ref()
@@ -287,6 +294,9 @@ impl Cache {
 						.iter()
 						.map(|binding| binding.chord.key.capacity())
 						.sum::<usize>()
+			}
+			Operation::SaveGuildPreferences(value) => {
+				value.hidden.capacity() * size_of::<model::Id>()
 			}
 			Operation::SaveThemeVariant(value) => value.as_ref().map_or(0, String::capacity),
 			Operation::SaveAccount(account) => {
@@ -447,6 +457,18 @@ fn execute(
 		Operation::SaveChannelPreferences(value) => {
 			return Outcome::ChannelPreferencesSaved(match store {
 				Ok(store) => store.save_channel_preferences(account, value),
+				Err(error) => Err(*error),
+			});
+		}
+		Operation::LoadGuildPreferences => {
+			return Outcome::GuildPreferences(match store {
+				Ok(store) => store.guild_preferences(account),
+				Err(error) => Err(*error),
+			});
+		}
+		Operation::SaveGuildPreferences(value) => {
+			return Outcome::GuildPreferencesSaved(match store {
+				Ok(store) => store.save_guild_preferences(account, value),
 				Err(error) => Err(*error),
 			});
 		}
@@ -615,6 +637,8 @@ fn execute(
 		| Operation::SetAccountToken { .. }
 		| Operation::LoadChannelPreferences
 		| Operation::SaveChannelPreferences(_)
+		| Operation::LoadGuildPreferences
+		| Operation::SaveGuildPreferences(_)
 		| Operation::SaveAppPreferences(_)
 		| Operation::LoadReadingPreferences
 		| Operation::SaveReadingPreferences(_)
@@ -636,6 +660,8 @@ fn execute(
 			| Operation::SetAccountToken { .. }
 			| Operation::LoadChannelPreferences
 			| Operation::SaveChannelPreferences(_)
+			| Operation::LoadGuildPreferences
+			| Operation::SaveGuildPreferences(_)
 			| Operation::SaveAppPreferences(_)
 			| Operation::LoadReadingPreferences
 			| Operation::SaveReadingPreferences(_)

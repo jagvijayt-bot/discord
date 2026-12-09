@@ -5613,3 +5613,10 @@ voice-rejoin-start-muted = 再接続時にミュートで参加
 voice-rejoin-start-muted-hint = 自動再接続後もマイクをミュートのままにします。
 voice-rejoin-toast = { $server } の { $channel } に再接続しました
 voice-rejoin-leave = 退出
+## 1.4.0 hide servers
+hide-servers-hidden-count = 非表示 { $count } 件
+hide-servers-title = 非表示のサーバー
+hide-servers-show = 表示
+hide-servers-show-all = すべて表示
+hide-servers-hide-server = サーバーを非表示
+hide-servers-show-server = サーバーを表示

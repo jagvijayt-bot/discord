@@ -5688,3 +5688,10 @@ voice-rejoin-start-muted = Bắt đầu tắt tiếng khi tham gia lại
 voice-rejoin-start-muted-hint = Giữ micrô tắt tiếng sau khi tự động tham gia lại.
 voice-rejoin-toast = Đã tham gia lại { $channel } trong { $server }
 voice-rejoin-leave = Rời đi
+## 1.4.0 hide servers
+hide-servers-hidden-count = { $count } ẩn
+hide-servers-title = Máy chủ ẩn
+hide-servers-show = Hiện
+hide-servers-show-all = Hiện tất cả
+hide-servers-hide-server = Ẩn máy chủ
+hide-servers-show-server = Hiện máy chủ

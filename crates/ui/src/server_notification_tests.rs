@@ -91,6 +91,7 @@ impl Harness {
 					Id(10),
 					"Synthetic server",
 					false,
+					false,
 				);
 				self.view.server_menu.show(
 					ui.ctx(),

@@ -543,6 +543,12 @@ impl MessagingUi {
 						);
 						self.server_folders(ui, state, commands);
 						self.add_server_tile(ui, state, RAIL_TILE);
+						if crate::built_in_plugins::on(
+							ui.ctx(),
+							crate::built_in_plugins::HIDE_SERVERS,
+						) {
+							self.hidden_servers_pill(ui, state);
+						}
 					});
 			});
 		if let Some(id) = selected

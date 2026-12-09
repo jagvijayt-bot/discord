@@ -5668,3 +5668,10 @@ voice-rejoin-start-muted = Po opětovném připojení začít ztlumeně
 voice-rejoin-start-muted-hint = Po automatickém opětovném připojení nechat mikrofon ztlumený.
 voice-rejoin-toast = Znovu připojeno do { $channel } na serveru { $server }
 voice-rejoin-leave = Odejít
+## 1.4.0 hide servers
+hide-servers-hidden-count = { $count } skrytých
+hide-servers-title = Skryté servery
+hide-servers-show = Zobrazit
+hide-servers-show-all = Zobrazit vše
+hide-servers-hide-server = Skrýt server
+hide-servers-show-server = Zobrazit server

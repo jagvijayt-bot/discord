@@ -36,10 +36,11 @@ pub const TRANSLATE: &str = "translate";
 pub const USER_VOICE_SHOW: &str = "user-voice-show";
 pub const VOICE_CHAT_DOUBLE_CLICK: &str = "voice-chat-double-click";
 pub const VOICE_REJOIN: &str = "voice-rejoin";
+pub const HIDE_SERVERS: &str = "hide-servers";
 const SHOW_HIDDEN_CHANNELS: &str = "show-hidden-channels";
 
 /// Switched on for new installs and for preferences saved before this list existed.
-pub const DEFAULTS: [&str; 12] = [
+pub const DEFAULTS: [&str; 13] = [
 	ANIMATIONS,
 	FAKE_NITRO,
 	MARKDOWN_TABLES,
@@ -52,6 +53,7 @@ pub const DEFAULTS: [&str; 12] = [
 	SPOTIFY_ISLAND,
 	USER_VOICE_SHOW,
 	VOICE_CHAT_DOUBLE_CLICK,
+	HIDE_SERVERS,
 ];
 
 /// Most saved ids, so one device preference stays small.
@@ -95,6 +97,7 @@ impl Plugin {
 			"copy-emoji-markdown" => Icon::Copy,
 			FAKE_NITRO => Icon::Smile,
 			"forum-list-view" | "forum-recent-activity" => Icon::Forum,
+			HIDE_SERVERS => Icon::EyeSlash,
 			"hide-profile-notes" | "no-profile-themes" | SHOW_ME_YOUR_NAME => Icon::Profile,
 			MARKDOWN_TABLES => Icon::Forum,
 			MEMBER_COUNT => Icon::People,
@@ -266,6 +269,12 @@ const PLUGINS: &[Plugin] = &[
 		name: "HideProfileNotes",
 		description: "Leave your private notes out of profiles. The user menu still edits them.",
 		kind: Kind::Tweak(T::HiddenProfileNotes),
+	},
+	Plugin {
+		id: HIDE_SERVERS,
+		name: "HideServers",
+		description: "Right-click a server or folder to hide it from the rail. Hidden servers still open from links, search and the quick switcher.",
+		kind: Kind::Native,
 	},
 	Plugin {
 		id: MARKDOWN_TABLES,

@@ -5723,3 +5723,10 @@ voice-rejoin-start-muted = Start muted when rejoining
 voice-rejoin-start-muted-hint = Keep your microphone muted after an automatic rejoin.
 voice-rejoin-toast = Rejoined { $channel } in { $server }
 voice-rejoin-leave = Leave
+## 1.4.0 hide servers
+hide-servers-hidden-count = { $count } hidden
+hide-servers-title = Hidden servers
+hide-servers-show = Show
+hide-servers-show-all = Show all
+hide-servers-hide-server = Hide server
+hide-servers-show-server = Show server

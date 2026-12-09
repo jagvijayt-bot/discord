@@ -421,6 +421,14 @@ pub struct MessagingUi {
 	pub channel_preferences_reload: bool,
 	pub channel_preferences_save_pending: bool,
 	pub channel_preferences_status: &'static str,
+	/// Servers hidden from the rail by the HideServers built-in plugin, saved per account.
+	pub guild_preferences: model::GuildPreferences,
+	pub guild_preferences_changed: bool,
+	pub guild_preferences_loaded: bool,
+	pub guild_preferences_load_pending: bool,
+	pub guild_preferences_reload: bool,
+	pub guild_preferences_save_pending: bool,
+	pub guild_preferences_status: &'static str,
 	/// Saved per-server channels still need to reach this session's navigation memory.
 	last_channels_seed: bool,
 	last_channel_recorded: Option<Id>,
@@ -1755,6 +1763,14 @@ impl MessagingUi {
 		};
 		self.timeline.video.fullscreen_request = video_fullscreen_request;
 	}
+	pub fn restore_guild_preferences(&mut self, preferences: model::GuildPreferences) {
+		if !self.guild_preferences_changed && preferences.is_valid() {
+			self.guild_preferences = preferences;
+			self.guild_preferences_loaded = true;
+			self.guild_preferences_status = "";
+			self.folder_ui.set_hidden(&self.guild_preferences.hidden);
+		}
+	}
 	pub fn restore_channel_preferences(&mut self, preferences: model::ChannelPreferences) {
 		if !self.channel_preferences_changed && preferences.is_valid() {
 			self.channel_preferences = preferences;
@@ -2872,7 +2888,14 @@ impl MessagingUi {
 				));
 				ui.horizontal_centered(|ui| {
 					if let Some(guild) = self.guild {
-						self.server_menu.header(ui, state, guild, title, on_banner);
+						self.server_menu.header(
+							ui,
+							state,
+							guild,
+							title,
+							on_banner,
+							self.guild_preferences.is_hidden(guild),
+						);
 						return;
 					}
 					ui.add(

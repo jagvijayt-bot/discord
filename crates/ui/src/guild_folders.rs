@@ -6,7 +6,7 @@ use crate::{
 use client_core::{Command, State};
 use egui::{Color32, Sense};
 use model::{
-	Id,
+	GuildPreferences, Id,
 	guild_folders::{Folder, Settings},
 };
 use std::collections::BTreeSet;
@@ -68,6 +68,8 @@ pub(super) struct FolderUi {
 	key: Option<(u64, u64)>,
 	rows: Box<[Row]>,
 	mention_destination: Option<Id>,
+	/// Servers the HideServers plugin leaves off the rail.
+	hidden: BTreeSet<Id>,
 }
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Item {
@@ -77,6 +79,16 @@ enum Item {
 type Row = (Item, Option<(u64, u32)>);
 
 impl FolderUi {
+	/// Sets the rail's hidden servers, dropping the derived rows when the set changes.
+	pub(super) fn set_hidden(&mut self, hidden: &[Id]) {
+		let hidden: BTreeSet<Id> = hidden.iter().copied().collect();
+		if self.hidden == hidden {
+			return;
+		}
+		self.hidden = hidden;
+		self.key = None;
+	}
+
 	fn sync_rows(&mut self, state: &State) -> bool {
 		let key = (state.generation, state.catalog_revision());
 		if self.key == Some(key) {
@@ -93,7 +105,7 @@ impl FolderUi {
 		let mut rows: Vec<Row> = state
 			.guilds
 			.iter()
-			.filter(|g| !seen.contains(&g.id))
+			.filter(|g| !seen.contains(&g.id) && !self.hidden.contains(&g.id))
 			.map(|g| (Item::Server(g.id), None))
 			.collect();
 		if let Some(settings) = &state.guild_folders {
@@ -101,8 +113,10 @@ impl FolderUi {
 				set.retain(|id| settings.folders.iter().any(|f| f.id == Some(*id)));
 			}
 			let shown = |id| self.expanded.contains(&id) || self.closing.contains(&id);
+			let visible = |id: Id| state.guild(id).is_some() && !self.hidden.contains(&id);
 			for folder in &settings.folders {
-				if !folder.guild_ids.iter().any(|&id| state.guild(id).is_some()) {
+				// A folder left with no visible servers disappears with all of them hidden.
+				if !folder.guild_ids.iter().any(|&id| visible(id)) {
 					continue;
 				}
 				if let Some(id) = folder.id {
@@ -113,7 +127,7 @@ impl FolderUi {
 					));
 				}
 				for &id in &folder.guild_ids {
-					if folder.id.is_none_or(shown) && state.guild(id).is_some() {
+					if folder.id.is_none_or(shown) && visible(id) {
 						rows.push((
 							Item::Server(id),
 							folder.id.map(|folder_id| {
@@ -288,6 +302,20 @@ fn open_id(folder: u64) -> egui::Id {
 	egui::Id::unique(("rail-folder-open", folder))
 }
 
+/// Whether the guild list came from a live READY (or the offline fixture), so a hidden
+/// server missing from it was left rather than not loaded yet.
+fn guild_list_known(state: &State) -> bool {
+	state.demo || (state.gateway_connected && !state.cached_startup)
+}
+
+/// Drops hidden servers Discord no longer lists. Returns whether the list changed.
+fn prune_hidden(preferences: &mut GuildPreferences, state: &State) -> bool {
+	if !guild_list_known(state) {
+		return false;
+	}
+	preferences.retain_known(|id| state.guild(id).is_some())
+}
+
 /// Ends a folder's partly open server list: the parent advances only by the revealed share.
 fn finish_reveal(ui: &mut egui::Ui, (_, _, height, open): (u64, egui::Ui, f32, f32)) {
 	ui.add_space(open * (height + ui.spacing().item_spacing.y));
@@ -298,14 +326,20 @@ const MOSAIC_PREVIEW: f32 = 32.0;
 const MOSAIC_ICON: f32 = 15.0;
 const MOSAIC_GAP: f32 = 2.0;
 
-fn folder_mosaic<'a>(folder: &Folder, state: &'a State) -> [Option<&'a model::Guild>; MOSAIC] {
+fn folder_mosaic<'a>(
+	folder: &Folder,
+	state: &'a State,
+	hidden: &BTreeSet<Id>,
+) -> [Option<&'a model::Guild>; MOSAIC] {
 	let mut slots = [None; MOSAIC];
 	let mut filled = 0;
 	for id in &folder.guild_ids {
 		if filled == MOSAIC {
 			break;
 		}
-		if let Some(guild) = state.guild(*id) {
+		if !hidden.contains(id)
+			&& let Some(guild) = state.guild(*id)
+		{
 			slots[filled] = Some(guild);
 			filled += 1;
 		}
@@ -425,6 +459,120 @@ impl MessagingUi {
 			});
 	}
 
+	/// Hides or shows one server on the rail, keeping the saved preference and rows in step.
+	fn set_guild_hidden(&mut self, guild: Id, hidden: bool) -> bool {
+		if !self.guild_preferences.set_hidden(guild, hidden) {
+			return false;
+		}
+		self.guild_preferences_changed = true;
+		self.folder_ui.set_hidden(&self.guild_preferences.hidden);
+		true
+	}
+
+	fn hide_guilds(&mut self, guilds: impl IntoIterator<Item = Id>) {
+		for guild in guilds {
+			self.set_guild_hidden(guild, true);
+		}
+	}
+
+	fn show_all_hidden_servers(&mut self) {
+		if self.guild_preferences.hidden.is_empty() {
+			return;
+		}
+		self.guild_preferences.hidden.clear();
+		self.guild_preferences_changed = true;
+		self.folder_ui.set_hidden(&[]);
+	}
+
+	/// The rail's "N hidden" pill and the popup that shows hidden servers again.
+	pub(super) fn hidden_servers_pill(&mut self, ui: &mut egui::Ui, state: &State) {
+		let known = self
+			.guild_preferences
+			.hidden
+			.iter()
+			.filter(|id| state.guild(**id).is_some())
+			.count();
+		if known == 0 {
+			return;
+		}
+		let colors = design::palette(ui);
+		let label = crate::i18n::translate_args(
+			"hide-servers-hidden-count",
+			&[("count", &known.to_string())],
+		);
+		let (rect, response) = ui.allocate_exact_size(egui::vec2(RAIL_TILE, 20.0), Sense::click());
+		let hovered = response.hovered() || response.has_focus();
+		ui.painter()
+			.rect_filled(rect, 10, if hovered { colors.hover } else { colors.raised });
+		ui.painter().text(
+			rect.center(),
+			egui::Align2::CENTER_CENTER,
+			&label,
+			egui::FontId::proportional(9.0),
+			colors.muted,
+		);
+		response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label.clone()));
+		let mut show = None;
+		let mut show_all = false;
+		egui::Popup::menu(&response)
+			.id(response.id.with("hidden-servers"))
+			.frame(
+				egui::Frame::popup(ui.style())
+					.fill(colors.chat)
+					.inner_margin(8)
+					.corner_radius(8),
+			)
+			.show(|ui| {
+				ui.set_width(232.0);
+				ui.label(design::semibold(
+					ui,
+					crate::i18n::translate("hide-servers-title"),
+					13.0,
+				));
+				ui.separator();
+				egui::ScrollArea::vertical()
+					.max_height(280.0)
+					.show(ui, |ui| {
+						for id in &self.guild_preferences.hidden {
+							let Some(guild) = state.guild(*id) else {
+								continue;
+							};
+							ui.horizontal(|ui| {
+								ui.with_layout(
+									egui::Layout::right_to_left(egui::Align::Center),
+									|ui| {
+										if ui
+											.small_button(crate::i18n::translate(
+												"hide-servers-show",
+											))
+											.clicked()
+										{
+											show = Some(*id);
+											ui.close();
+										}
+										ui.add(egui::Label::new(&guild.name).truncate());
+									},
+								);
+							});
+						}
+					});
+				ui.separator();
+				if ui
+					.button(crate::i18n::translate("hide-servers-show-all"))
+					.clicked()
+				{
+					show_all = true;
+					ui.close();
+				}
+			});
+		if let Some(guild) = show {
+			self.set_guild_hidden(guild, false);
+		}
+		if show_all {
+			self.show_all_hidden_servers();
+		}
+	}
+
 	/// Draws the server rail with its folders, drag-and-drop ordering and each server's context
 	/// menu, including plugin server actions.
 	pub(super) fn server_folders(
@@ -440,6 +588,19 @@ impl MessagingUi {
 				..Default::default()
 			};
 		}
+		if let Some((guild, hidden)) = self.server_menu.hide_requested.take() {
+			self.set_guild_hidden(guild, hidden);
+		}
+		let hide_servers =
+			crate::built_in_plugins::on(ui.ctx(), crate::built_in_plugins::HIDE_SERVERS);
+		if hide_servers && prune_hidden(&mut self.guild_preferences, state) {
+			self.guild_preferences_changed = true;
+		}
+		self.folder_ui.set_hidden(if hide_servers {
+			&self.guild_preferences.hidden
+		} else {
+			&[]
+		});
 		// A change reported by Discord also retries after an earlier failure.
 		if (state.folders_stale || (state.guild_folders.is_none() && state.folders_error.is_none()))
 			&& !state.folders_pending
@@ -643,7 +804,7 @@ impl MessagingUi {
 									&mut self.avatars,
 									rect.shrink(3.5 * shown),
 									fill,
-									folder_mosaic(folder, state),
+									folder_mosaic(folder, state, &self.folder_ui.hidden),
 									state.demo,
 								);
 								ui.set_opacity(opacity);
@@ -748,6 +909,7 @@ impl MessagingUi {
 							let notifications = self.server_menu.notifications_item(ui, state, id);
 							let privacy = self.server_menu.privacy_item(ui, state, id);
 							let built_in = self.server_menu.built_in_items(ui, state, id);
+							self.server_menu.hide_item(ui, id, false);
 							let leave = self.server_menu.leave_item(ui, state, id);
 							if settings || notifications || privacy || built_in || leave {
 								self.guild = Some(id);
@@ -769,7 +931,18 @@ impl MessagingUi {
 									settings.folders.iter().find(|folder| folder.id == Some(id))
 								})
 								.map_or(&[][..], |folder| folder.guild_ids.as_slice());
-							self.server_menu.folder_read_item(ui, state, guilds);
+							let guilds = guilds.to_vec();
+							self.server_menu.folder_read_item(ui, state, &guilds);
+							if crate::built_in_plugins::on(
+								ui.ctx(),
+								crate::built_in_plugins::HIDE_SERVERS,
+							) && ui
+								.button(crate::i18n::translate("hide-servers-hide-server"))
+								.clicked()
+							{
+								self.hide_guilds(guilds);
+								ui.close();
+							}
 							ui.separator();
 						}
 						if ui
@@ -1022,7 +1195,7 @@ impl MessagingUi {
 									&mut self.avatars,
 									rect,
 									tint,
-									folder_mosaic(folder, state),
+									folder_mosaic(folder, state, &self.folder_ui.hidden),
 									state.demo,
 								);
 							}
@@ -1501,6 +1674,95 @@ mod tests {
 					.any(|(item, _)| *item == Item::Folder(9))
 			);
 		}
+	}
+
+	#[test]
+	fn hidden_servers_leave_the_rail_and_empty_folders_disappear() {
+		let guild = |id| model::Guild {
+			banner: None,
+			default_message_notifications: None,
+			stickers: None,
+			id: Id(id),
+			name: "Synthetic server".into(),
+			icon: None,
+			emojis: None,
+		};
+		let state = State {
+			demo: true,
+			guilds: (1..=3).map(guild).collect(),
+			guild_folders: Some(Settings {
+				folders: vec![
+					Folder {
+						id: Some(7),
+						guild_ids: vec![Id(1), Id(2)],
+						..Default::default()
+					},
+					standalone(Id(3)),
+				],
+				..Default::default()
+			}),
+			..State::default()
+		};
+		let mut folders = FolderUi::default();
+		folders.expanded.insert(7);
+		let items = |folders: &FolderUi| {
+			folders
+				.rows
+				.iter()
+				.map(|(item, _)| *item)
+				.collect::<Vec<_>>()
+		};
+		folders.set_hidden(&[Id(1)]);
+		assert!(folders.sync_rows(&state));
+		assert_eq!(
+			items(&folders),
+			vec![Item::Folder(7), Item::Server(Id(2)), Item::Server(Id(3))]
+		);
+		// Every server hidden leaves no folder row, not an empty folder.
+		folders.set_hidden(&[Id(1), Id(2)]);
+		assert!(folders.sync_rows(&state));
+		assert_eq!(items(&folders), vec![Item::Server(Id(3))]);
+		// A partly hidden folder keeps its remaining server and the folder row.
+		folders.set_hidden(&[Id(2)]);
+		assert!(folders.sync_rows(&state));
+		assert_eq!(
+			items(&folders),
+			vec![Item::Folder(7), Item::Server(Id(1)), Item::Server(Id(3))]
+		);
+	}
+
+	#[test]
+	fn left_servers_are_pruned_once_the_guild_list_is_known() {
+		let mut state = State {
+			demo: true,
+			guilds: vec![model::Guild {
+				banner: None,
+				default_message_notifications: None,
+				stickers: None,
+				id: Id(10),
+				name: "Synthetic server".into(),
+				icon: None,
+				emojis: None,
+			}],
+			..State::default()
+		};
+		let mut preferences = GuildPreferences {
+			hidden: vec![Id(10), Id(999)],
+		};
+		assert!(prune_hidden(&mut preferences, &state));
+		assert_eq!(preferences.hidden, [Id(10)]);
+		// A startup copy has not seen the live guild list yet, so nothing is pruned.
+		state.demo = false;
+		state.cached_startup = true;
+		let mut preferences = GuildPreferences {
+			hidden: vec![Id(999)],
+		};
+		assert!(!prune_hidden(&mut preferences, &state));
+		assert_eq!(preferences.hidden, [Id(999)]);
+		state.cached_startup = false;
+		state.gateway_connected = true;
+		assert!(prune_hidden(&mut preferences, &state));
+		assert!(preferences.hidden.is_empty());
 	}
 
 	#[test]

@@ -5639,3 +5639,10 @@ voice-rejoin-start-muted = Arriver en sourdine lors d’une reconnexion
 voice-rejoin-start-muted-hint = Garder le micro coupé après une reconnexion automatique.
 voice-rejoin-toast = Rejoint { $channel } sur { $server }
 voice-rejoin-leave = Quitter
+## 1.4.0 hide servers
+hide-servers-hidden-count = { $count } masqués
+hide-servers-title = Serveurs masqués
+hide-servers-show = Afficher
+hide-servers-show-all = Tout afficher
+hide-servers-hide-server = Masquer le serveur
+hide-servers-show-server = Afficher le serveur

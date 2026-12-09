@@ -63,6 +63,13 @@ impl Desktop {
 		self.messaging.channel_preferences_reload = false;
 		self.messaging.channel_preferences_save_pending = false;
 		self.messaging.channel_preferences_status = "";
+		self.messaging.guild_preferences = model::GuildPreferences::default();
+		self.messaging.guild_preferences_changed = false;
+		self.messaging.guild_preferences_loaded = false;
+		self.messaging.guild_preferences_load_pending = false;
+		self.messaging.guild_preferences_reload = false;
+		self.messaging.guild_preferences_save_pending = false;
+		self.messaging.guild_preferences_status = "";
 		self.presence_authoritative = false;
 		self.presence_saved = None;
 		// A restored login names its account in the token (unofficial layout), so its saved
@@ -118,11 +125,17 @@ impl Desktop {
 			return;
 		}
 		self.state.apply_cached_startup(*startup);
-		if self.state.cached_startup
-			&& !self.messaging.channel_preferences_loaded
-			&& !self.messaging.channel_preferences_load_pending
-		{
-			self.messaging.channel_preferences_reload = true;
+		if self.state.cached_startup {
+			if !self.messaging.channel_preferences_loaded
+				&& !self.messaging.channel_preferences_load_pending
+			{
+				self.messaging.channel_preferences_reload = true;
+			}
+			if !self.messaging.guild_preferences_loaded
+				&& !self.messaging.guild_preferences_load_pending
+			{
+				self.messaging.guild_preferences_reload = true;
+			}
 		}
 	}
 	/// Queues the account's current navigation for its next start, and the next periodic save.
@@ -150,6 +163,13 @@ impl Desktop {
 		self.messaging.channel_preferences_load_pending = false;
 		self.messaging.channel_preferences_reload = false;
 		self.messaging.channel_preferences_save_pending = false;
+		self.messaging.guild_preferences = model::GuildPreferences::default();
+		self.messaging.guild_preferences_changed = false;
+		self.messaging.guild_preferences_loaded = false;
+		self.messaging.guild_preferences_load_pending = false;
+		self.messaging.guild_preferences_reload = false;
+		self.messaging.guild_preferences_save_pending = false;
+		self.messaging.guild_preferences_status = "";
 	}
 	fn logout(&mut self, ctx: &egui::Context) {
 		self.end_session(ctx, SessionEnd::Logout);

@@ -5685,3 +5685,10 @@ voice-rejoin-start-muted = Входить с выключенным микроф
 voice-rejoin-start-muted-hint = Оставлять микрофон выключенным после автоматического переподключения.
 voice-rejoin-toast = Снова подключено к { $channel } на сервере { $server }
 voice-rejoin-leave = Выйти
+## 1.4.0 hide servers
+hide-servers-hidden-count = Скрыто: { $count }
+hide-servers-title = Скрытые серверы
+hide-servers-show = Показать
+hide-servers-show-all = Показать все
+hide-servers-hide-server = Скрыть сервер
+hide-servers-show-server = Показать сервер

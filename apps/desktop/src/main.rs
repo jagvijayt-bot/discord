@@ -1494,6 +1494,30 @@ fn queue_channel_preferences(
 	accepted
 }
 
+fn queue_guild_preferences(
+	cache: Option<&cache::Cache>,
+	messaging: &mut ui::MessagingUi,
+	generation: u64,
+	account: model::Id,
+) -> bool {
+	if !messaging.guild_preferences_reload || messaging.guild_preferences_load_pending {
+		return false;
+	}
+	let Some(cache) = cache else {
+		messaging.guild_preferences_reload = false;
+		messaging.guild_preferences_status =
+			"Local storage is unavailable; hidden servers could not be restored.";
+		return false;
+	};
+	let accepted = cache.queue(generation, account, cache::Operation::LoadGuildPreferences);
+	messaging.guild_preferences_reload = !accepted;
+	messaging.guild_preferences_load_pending = accepted;
+	if accepted {
+		messaging.guild_preferences_status = "";
+	}
+	accepted
+}
+
 fn wants_cached_history(state: &State, channel: model::Id, request: u64) -> bool {
 	state.selected == Some(channel)
 		&& state.request == request
@@ -5492,6 +5516,13 @@ impl Desktop {
 							self.messaging.channel_preferences_load_pending = false;
 							self.messaging.channel_preferences_status = "Local storage worker stopped; restart Melon Discord to restore channel preferences.";
 						}
+						if self.messaging.guild_preferences_reload
+							|| self.messaging.guild_preferences_load_pending
+						{
+							self.messaging.guild_preferences_reload = false;
+							self.messaging.guild_preferences_load_pending = false;
+							self.messaging.guild_preferences_status = "Local storage worker stopped; restart Melon Discord to restore hidden servers.";
+						}
 						presence_cache_stopped = self.presence_load_pending;
 						break;
 					}
@@ -5675,6 +5706,29 @@ impl Desktop {
 						""
 					} else {
 						"Could not save channel preferences."
+					};
+				}
+				cache::Outcome::GuildPreferences(result) => {
+					self.messaging.guild_preferences_load_pending = false;
+					self.messaging.guild_preferences_reload = false;
+					match result {
+						Ok(preferences) => self.messaging.restore_guild_preferences(preferences),
+						Err(error) => {
+							self.messaging.guild_preferences_status = match error {
+								local_store::StoreError::Incompatible => {
+									"Saved hidden servers are damaged or incompatible with this build."
+								}
+								_ => "Could not read hidden servers from local storage.",
+							};
+						}
+					}
+				}
+				cache::Outcome::GuildPreferencesSaved(result) => {
+					self.messaging.guild_preferences_save_pending = false;
+					self.messaging.guild_preferences_status = if result.is_ok() {
+						""
+					} else {
+						"Could not save hidden servers."
 					};
 				}
 				cache::Outcome::GifFavorites(favorites) => {
@@ -6139,6 +6193,11 @@ impl Desktop {
 					&& !self.messaging.channel_preferences_load_pending
 				{
 					self.messaging.channel_preferences_reload = true;
+				}
+				if !self.messaging.guild_preferences_loaded
+					&& !self.messaging.guild_preferences_load_pending
+				{
+					self.messaging.guild_preferences_reload = true;
 				}
 				if let Some(store) = &self.store {
 					// The active entry restores on launch; the per-account entry backs the switcher.
@@ -8437,6 +8496,12 @@ impl eframe::App for Desktop {
 				self.state.generation,
 				user.id,
 			));
+			self.cache_pending += usize::from(queue_guild_preferences(
+				self.cache.as_ref(),
+				&mut self.messaging,
+				self.state.generation,
+				user.id,
+			));
 		}
 		if self.messaging.channel_preferences_changed
 			&& !self.messaging.channel_preferences_save_pending
@@ -8452,6 +8517,23 @@ impl eframe::App for Desktop {
 						""
 					} else {
 						"Could not save channel preferences."
+					};
+			}
+		}
+		if self.messaging.guild_preferences_changed
+			&& !self.messaging.guild_preferences_save_pending
+		{
+			self.messaging.guild_preferences_changed = false;
+			if !self.state.demo && !self.fixture_only {
+				self.messaging.guild_preferences_save_pending =
+					self.queue_cache(cache::Operation::SaveGuildPreferences(
+						self.messaging.guild_preferences.clone(),
+					));
+				self.messaging.guild_preferences_status =
+					if self.messaging.guild_preferences_save_pending {
+						""
+					} else {
+						"Could not save hidden servers."
 					};
 			}
 		}
