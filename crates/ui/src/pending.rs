@@ -193,6 +193,10 @@ pub fn show(
 							let formatted = formats.get(
 								model::Id(egui::Id::unique(&pending.nonce).value()),
 								&pending.content,
+								crate::built_in_plugins::on(
+									ui.ctx(),
+									crate::built_in_plugins::MARKDOWN_TABLES,
+								),
 							);
 							let id = ui.scope_id().with("spoilers");
 							let mut revealed =

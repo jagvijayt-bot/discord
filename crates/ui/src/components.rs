@@ -416,6 +416,10 @@ impl Components {
 							message.id,
 							(id.value() % u64::from(u16::MAX)) as u16,
 							c.content.as_deref().unwrap_or_default(),
+							crate::built_in_plugins::on(
+								ui.ctx(),
+								crate::built_in_plugins::MARKDOWN_TABLES,
+							),
 						)
 						.show_references(
 							ui,
@@ -1054,7 +1058,14 @@ fn field(
 					channel: state.selected.unwrap_or(Id(0)),
 				};
 				formatted
-					.get(Id(key), c.content.as_deref().unwrap_or_default())
+					.get(
+						Id(key),
+						c.content.as_deref().unwrap_or_default(),
+						crate::built_in_plugins::on(
+							ui.ctx(),
+							crate::built_in_plugins::MARKDOWN_TABLES,
+						),
+					)
 					.show_references(
 						ui,
 						opening,

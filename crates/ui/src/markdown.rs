@@ -1,7 +1,7 @@
 //! Bounded native text formatting. No HTML renderer, image loader, or automatic URL access.
 use egui::{FontId, Stroke, TextFormat, text::LayoutJob};
 use model::Id;
-use pulldown_cmark::{CodeBlockKind, Event, LinkType, Options, Parser, Tag, TagEnd};
+use pulldown_cmark::{Alignment, CodeBlockKind, Event, LinkType, Options, Parser, Tag, TagEnd};
 use std::collections::HashMap;
 use unicode_segmentation::UnicodeSegmentation;
 
@@ -14,6 +14,15 @@ const MAX_DEPTH: usize = 16;
 const MAX_LINKS: usize = 16;
 const MAX_SPOILERS: u8 = 32;
 const MAX_BLOCKS: usize = 32;
+/// A message may carry at most this many pipe tables; more fall back to plain text.
+const MAX_TABLES: usize = 8;
+/// Work bounds for one pipe table. Larger tables keep their source as plain text.
+const MAX_TABLE_COLUMNS: usize = 20;
+const MAX_TABLE_ROWS: usize = 100;
+/// Cell width bounds for the horizontal table layout, in points.
+const MIN_TABLE_CELL_WIDTH: f32 = 48.0;
+const MAX_TABLE_CELL_WIDTH: f32 = 320.0;
+const TABLE_CELL_GAP: f32 = 12.0;
 const PREVIEW_EMOJI_SIZE: f32 = 16.0;
 /// Space on each side of a channel icon inside a reply preview pill.
 const PREVIEW_ICON_GAP: f32 = 2.0;
@@ -340,6 +349,8 @@ struct Style {
 	spoiler: Option<u8>,
 	/// Fenced code block index; the block widget replaces these spans when shown.
 	block: Option<u8>,
+	/// Pipe table index; the table widget replaces the marker span's preview text when shown.
+	table: Option<u8>,
 	/// A list item's indent and bullet or number; the item's wrapped rows line up after it.
 	list_marker: bool,
 	/// The first blank line between a heading and its following list.
@@ -472,6 +483,7 @@ fn only_emoji(spans: &[(String, Style)], blocks: &[CodeBlock], mentions: usize) 
 	for (text, style) in spans {
 		if style.code
 			|| style.block.is_some()
+			|| style.table.is_some()
 			|| style.link.is_some()
 			|| style.timestamp.is_some()
 			|| style.channel.is_some()
@@ -518,9 +530,54 @@ pub struct CodeBlock {
 	/// Highlighting of the displayed text, computed once at parse time.
 	segments: Vec<crate::highlight::Segment>,
 }
+/// One parsed GitHub-style pipe table. Cell spans use the same inline styles, links and
+/// mentions as message text, so they render through the ordinary body widgets.
+struct Table {
+	alignments: Vec<Alignment>,
+	header: Vec<Vec<(String, Style)>>,
+	rows: Vec<Vec<Vec<(String, Style)>>>,
+}
+impl Table {
+	fn cell(&self, row: usize, column: usize) -> &[(String, Style)] {
+		if row == 0 {
+			self.header.get(column).map_or(&[], Vec::as_slice)
+		} else {
+			self.rows
+				.get(row - 1)
+				.and_then(|row| row.get(column))
+				.map_or(&[], Vec::as_slice)
+		}
+	}
+	fn row_count(&self) -> usize {
+		1 + self.rows.len()
+	}
+	/// Plain header text used where a table cannot be drawn, such as reply previews.
+	fn preview(&self) -> String {
+		let mut preview = String::new();
+		for (index, cell) in self.header.iter().enumerate() {
+			if index > 0 {
+				preview.push_str(" | ");
+			}
+			for (text, _) in cell {
+				preview.push_str(text);
+			}
+		}
+		preview
+	}
+}
+/// Event-loop state while a `Tag::Table` run is being collected.
+struct TableBuild {
+	alignments: Vec<Alignment>,
+	header: Vec<Vec<(String, Style)>>,
+	rows: Vec<Vec<Vec<(String, Style)>>>,
+	row: Vec<Vec<(String, Style)>>,
+}
 pub struct Formatted {
 	spans: Vec<(String, Style)>,
 	blocks: Vec<CodeBlock>,
+	tables: Vec<Table>,
+	/// While a table cell is open, `push` collects spans here instead of `spans`.
+	cell: Option<Vec<(String, Style)>>,
 	mention_count: usize,
 	/// Set when any span renders artwork, whose line is taller than the body font.
 	artwork: bool,
@@ -535,13 +592,13 @@ pub struct Formatted {
 
 #[derive(Default)]
 pub struct FormatCache {
-	entries: HashMap<(Id, u16), (String, Formatted, u64)>,
+	entries: HashMap<(Id, u16, bool), (String, Formatted, u64)>,
 	bytes: usize,
 	clock: u64,
 }
 impl FormatCache {
 	pub fn retain(&mut self, mut keep: impl FnMut(Id) -> bool) {
-		self.entries.retain(|(id, _), (source, parsed, _)| {
+		self.entries.retain(|(id, _, _), (source, parsed, _)| {
 			if keep(*id) {
 				true
 			} else {
@@ -550,23 +607,24 @@ impl FormatCache {
 			}
 		});
 	}
-	pub fn get(&mut self, id: Id, source: &str) -> &Formatted {
-		self.get_part(id, 0, source)
+	pub fn get(&mut self, id: Id, source: &str, tables: bool) -> &Formatted {
+		self.get_part(id, 0, source, tables)
 	}
-	pub fn get_part(&mut self, message: Id, part: u16, source: &str) -> &Formatted {
-		self.get_part_styled(message, part, source, false)
+	pub fn get_part(&mut self, message: Id, part: u16, source: &str, tables: bool) -> &Formatted {
+		self.get_part_styled(message, part, source, false, tables)
 	}
 	/// Like `get_part`, but with every span bold, as embed field names render. The source is
 	/// parsed unmodified, so its own markdown cannot unbalance injected `**` delimiters. A part
-	/// id must always be requested with the same `strong` value.
+	/// id must always be requested with the same `strong` and `tables` values.
 	pub(crate) fn get_part_styled(
 		&mut self,
 		message: Id,
 		part: u16,
 		source: &str,
 		strong: bool,
+		tables: bool,
 	) -> &Formatted {
-		let id = (message, part);
+		let id = (message, part, tables);
 		self.clock += 1;
 		if self
 			.entries
@@ -583,7 +641,7 @@ impl FormatCache {
 			while !source.is_char_boundary(end) {
 				end -= 1;
 			}
-			let mut parsed = Formatted::parse(source);
+			let mut parsed = Formatted::parse_with_tables(source, tables);
 			if strong {
 				for (_, style) in &mut parsed.spans {
 					style.strong = true;
@@ -1054,6 +1112,8 @@ struct Render<'a> {
 	/// Row height reserved for artwork, so emoji and text share one baseline.
 	line: Option<f32>,
 	card_surface: crate::design::MessageCardSurface,
+	/// Horizontal alignment of plain text; table cells set this from the delimiter row.
+	halign: egui::Align,
 }
 
 /// Whitespace, controls and zero-width characters: content with no visible text.
@@ -1159,6 +1219,12 @@ impl Formatted {
 	}
 
 	pub fn parse(source: &str) -> Self {
+		Self::parse_with_tables(source, false)
+	}
+
+	/// Parse message text, optionally recognising GitHub-style pipe tables. Tables stay
+	/// literal paragraphs when disabled, which is also Discord's own behaviour.
+	pub(crate) fn parse_with_tables(source: &str, tables: bool) -> Self {
 		let mut end = source.len().min(MAX_INPUT);
 		while !source.is_char_boundary(end) {
 			end -= 1;
@@ -1174,6 +1240,8 @@ impl Formatted {
 		let mut output = Self {
 			spans: Vec::new(),
 			blocks: Vec::new(),
+			tables: Vec::new(),
+			cell: None,
 			mention_count: 0,
 			links: Vec::new(),
 			limited: end < source.len(),
@@ -1197,6 +1265,9 @@ impl Formatted {
 		let mut block_end = 0;
 		let mut after_heading = false;
 		let mut lists: Vec<Option<u64>> = Vec::new();
+		let mut table: Option<TableBuild> = None;
+		let mut table_overflow = false;
+		let mut budget = 0;
 		let line_prefix = |at: usize| -> &str {
 			let line_start = input[..at].rfind('\n').map_or(0, |i| i + 1);
 			&input[line_start..at]
@@ -1215,7 +1286,12 @@ impl Formatted {
 			return Self::limited_literal(&source[..end], source.contains("||"));
 		};
 		let protected = matches!(&parser_input, std::borrow::Cow::Owned(_));
-		let mut events = Parser::new_ext(&parser_input, Options::ENABLE_STRIKETHROUGH)
+		let options = if tables {
+			Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TABLES
+		} else {
+			Options::ENABLE_STRIKETHROUGH
+		};
+		let mut events = Parser::new_ext(&parser_input, options)
 			.into_offset_iter()
 			.map(|(event, range)| {
 				let event = match event {
@@ -1250,8 +1326,16 @@ impl Formatted {
 			};
 			Some((event, range))
 		});
-		for (count, (event, range)) in events.enumerate() {
-			if count >= MAX_EVENTS || stack.len() > MAX_DEPTH {
+		for (event, range) in events {
+			// Table structure and cell contents have their own column/row bounds; only
+			// ordinary prose counts against the event budget.
+			if table.is_none() {
+				budget += 1;
+				if budget > MAX_EVENTS {
+					return Self::limited_literal(&source[..end], source.contains("||"));
+				}
+			}
+			if stack.len() > MAX_DEPTH {
 				return Self::limited_literal(&source[..end], source.contains("||"));
 			}
 			style.spoiler = open_spoiler.map(|(_, region)| region);
@@ -1269,6 +1353,7 @@ impl Formatted {
 						| Tag::CodeBlock(_)
 						| Tag::BlockQuote(_)
 						| Tag::List(_)
+						| Tag::Table(_)
 						| Tag::Item
 				) | Event::Rule
 			) {
@@ -1330,6 +1415,18 @@ impl Formatted {
 							}
 						}
 						Tag::List(start) => lists.push(start),
+						Tag::Table(alignments) => {
+							table_overflow |= alignments.len() > MAX_TABLE_COLUMNS
+								|| output.tables.len() >= MAX_TABLES;
+							table = Some(TableBuild {
+								alignments,
+								header: Vec::new(),
+								rows: Vec::new(),
+								row: Vec::new(),
+							});
+						}
+						Tag::TableHead => {}
+						Tag::TableCell => output.cell = Some(Vec::new()),
 						Tag::Item => {
 							let indent = "  ".repeat(lists.len().saturating_sub(1));
 							let marker = match lists.last_mut() {
@@ -1406,6 +1503,57 @@ impl Formatted {
 							block_end = block_end.max(end);
 						}
 						TagEnd::Image => output.push("]", style),
+						TagEnd::TableCell => {
+							if let Some(cell) = output.cell.take()
+								&& let Some(table) = &mut table
+							{
+								table.row.push(cell);
+							}
+						}
+						TagEnd::TableRow => {
+							if let Some(table) = &mut table {
+								let row = std::mem::take(&mut table.row);
+								table.rows.push(row);
+							}
+						}
+						TagEnd::TableHead => {
+							if let Some(table) = &mut table {
+								if table.row.is_empty() {
+									// A header emitted as its own row rather than loose cells.
+									if !table.rows.is_empty() {
+										table.header = table.rows.remove(0);
+									}
+								} else {
+									table.header = std::mem::take(&mut table.row);
+								}
+							}
+						}
+						TagEnd::Table => {
+							if let Some(build) = table.take() {
+								table_overflow |= build.rows.len() > MAX_TABLE_ROWS;
+								let mut table = Table {
+									alignments: build.alignments,
+									header: build.header,
+									rows: build.rows,
+								};
+								for cell in &mut table.header {
+									for (_, style) in cell {
+										style.strong = true;
+									}
+								}
+								let preview = table.preview();
+								let index = output.tables.len() as u8;
+								output.tables.push(table);
+								output.push(
+									&preview,
+									Style {
+										table: Some(index),
+										..style
+									},
+								);
+							}
+							block_end = block_end.max(range.end);
+						}
 						_ => {}
 					}
 					if matches!(tag, TagEnd::BlockQuote(_)) {
@@ -1474,7 +1622,9 @@ impl Formatted {
 					}
 				}
 				// ` ```code``` ` on one line is a fence to Discord but a code span to CommonMark.
-				Event::Code(text) if input[range.clone()].starts_with("```") => {
+				Event::Code(text)
+					if output.cell.is_none() && input[range.clone()].starts_with("```") =>
+				{
 					let block = output.open_block("");
 					let style = Style {
 						code: true,
@@ -1506,6 +1656,9 @@ impl Formatted {
 				_ => {}
 			}
 		}
+		if table_overflow {
+			return Self::limited_literal(&source[..end], source.contains("||"));
+		}
 		if let Some((opening, region)) = open_spoiler {
 			if end < source.len() {
 				// A closing delimiter may be outside our byte/line window.
@@ -1526,6 +1679,13 @@ impl Formatted {
 			}
 		}
 		output.artwork = has_artwork(&output.spans)
+			|| output.tables.iter().any(|table| {
+				table.header.iter().any(|cell| has_artwork(cell))
+					|| table
+						.rows
+						.iter()
+						.any(|row| row.iter().any(|cell| has_artwork(cell)))
+			})
 			|| output
 				.links
 				.iter()
@@ -1538,18 +1698,27 @@ impl Formatted {
 		state: &client_core::State,
 		revealed: u32,
 	) -> Option<Id> {
-		self.spans.iter().find_map(|(_, style)| {
-			style
-				.channel
-				.filter(|_| {
-					style
-						.spoiler
-						.is_none_or(|region| revealed & 1 << region != 0)
-				})
-				.filter(|id| {
-					state.channel(*id).is_none() && state.channel_reference_name(*id).is_none()
-				})
-		})
+		let cells = self
+			.tables
+			.iter()
+			.flat_map(|table| table.header.iter().chain(table.rows.iter().flatten()))
+			.flat_map(|cell| cell.iter().map(|(_, style)| *style));
+		self.spans
+			.iter()
+			.map(|(_, style)| *style)
+			.chain(cells)
+			.find_map(|style| {
+				style
+					.channel
+					.filter(|_| {
+						style
+							.spoiler
+							.is_none_or(|region| revealed & 1 << region != 0)
+					})
+					.filter(|id| {
+						state.channel(*id).is_none() && state.channel_reference_name(*id).is_none()
+					})
+			})
 	}
 	fn limited_literal(input: &str, concealed: bool) -> Self {
 		let mut formatted = Self {
@@ -1561,6 +1730,8 @@ impl Formatted {
 				},
 			)],
 			blocks: Vec::new(),
+			tables: Vec::new(),
+			cell: None,
 			mention_count: 0,
 			links: Vec::new(),
 			limited: true,
@@ -1580,6 +1751,12 @@ impl Formatted {
 		open: &mut Option<(usize, u8)>,
 		regions: &mut u8,
 	) -> bool {
+		// Table cells use their own bounds and have no reveal control, so `||` stays
+		// literal there rather than opening a region that no row could close.
+		if self.cell.is_some() {
+			self.push_literal(text, style);
+			return true;
+		}
 		let mut consumed = 0;
 		let mut search = 0;
 		while let Some(offset) = text[search..].find("||") {
@@ -1952,6 +2129,7 @@ impl Formatted {
 			query,
 			line,
 			card_surface,
+			halign: egui::Align::Min,
 		};
 		self.show_run(ui, &self.spans, &mut render, false, edited);
 	}
@@ -1988,6 +2166,13 @@ impl Formatted {
 				// its remaining suffix for every inline style or action.
 				let mut ltr_until = 0;
 				while start < spans.len() {
+					if let Some(index) = spans[start].1.table {
+						ui.end_row();
+						self.show_table(ui, usize::from(index), render);
+						ui.end_row();
+						start += 1;
+						continue;
+					}
 					// Discord's quote rail spans the whole block: a nested run keeps every
 					// wrapped line inside the indent, and the rail is painted around it.
 					if !quoted && spans[start].1.quote {
@@ -2057,7 +2242,9 @@ impl Formatted {
 						let count = spans[start..]
 							.iter()
 							.take_while(|(_, style)| {
-								style.block.is_none() && (quoted || !style.quote)
+								style.block.is_none()
+									&& style.table.is_none()
+									&& (quoted || !style.quote)
 							})
 							.count();
 						let paragraph = &spans[start..start + count];
@@ -2317,16 +2504,16 @@ impl Formatted {
 								&& !style.mass_mention
 								&& style.channel.is_none()
 								&& style.block.is_none()
+								&& style.table.is_none()
 								&& (quoted || !style.quote)
 						})
 						.count();
 					// Block widgets (fenced code, a quote rail) already break the line: a
 					// paragraph's trailing newline before one would otherwise add an empty row.
 					let trimmed;
-					let spans = if spans
-						.get(start + count)
-						.is_some_and(|(_, s)| s.block.is_some() || (!quoted && s.quote))
-						&& spans[start + count - 1].0.ends_with('\n')
+					let spans = if spans.get(start + count).is_some_and(|(_, s)| {
+						s.block.is_some() || s.table.is_some() || (!quoted && s.quote)
+					}) && spans[start + count - 1].0.ends_with('\n')
 					{
 						let mut copy = spans[start..start + count].to_vec();
 						let last = &mut copy[count - 1].0;
@@ -2386,6 +2573,7 @@ impl Formatted {
 								render.query,
 								render.line,
 								Some(asset),
+								render.halign,
 							)
 							.on_hover_text(url)
 						} else if let Some(pill) = &pill {
@@ -2413,6 +2601,7 @@ impl Formatted {
 								render.query,
 								render.line,
 								None,
+								render.halign,
 							)
 							.on_hover_text(url)
 						};
@@ -2440,6 +2629,7 @@ impl Formatted {
 							render.query,
 							render.line,
 							None,
+							render.halign,
 						);
 					}
 					start += count;
@@ -2452,6 +2642,135 @@ impl Formatted {
 				}
 			},
 		);
+	}
+	/// Draw one parsed pipe table. The header is bold, the delimiter row picks column
+	/// alignment, body rows alternate a subtle fill, and wide tables scroll sideways
+	/// instead of squeezing the message column. Cell text stays selectable and copyable
+	/// because it renders through the ordinary body widgets.
+	fn show_table(&self, ui: &mut egui::Ui, index: usize, render: &mut Render<'_>) {
+		let Some(table) = self.tables.get(index) else {
+			return;
+		};
+		let colors = crate::design::palette(ui);
+		let width = ui.max_rect().width();
+		let columns = table.alignments.len();
+		let widths = Self::table_widths(ui, table);
+		let table_width =
+			widths.iter().sum::<f32>() + TABLE_CELL_GAP * columns.saturating_sub(1) as f32 + 22.0;
+		ui.allocate_ui_with_layout(
+			egui::vec2(width, 0.0),
+			egui::Layout::top_down(egui::Align::Min),
+			|ui| {
+				ui.set_width(width);
+				ui.add_space(4.0);
+				egui::ScrollArea::horizontal()
+					.id_salt(("markdown-table", index))
+					.auto_shrink([false, true])
+					.show(ui, |ui| {
+						ui.set_width(table_width);
+						let rows = table.row_count();
+						let mut table_rect = egui::Rect::NOTHING;
+						for row in 0..rows {
+							let header = row == 0;
+							let fill = if header {
+								colors.raised
+							} else if row % 2 == 0 {
+								colors.hover
+							} else {
+								egui::Color32::TRANSPARENT
+							};
+							let frame = egui::Frame::new().fill(fill).inner_margin(egui::Margin {
+								left: 10,
+								right: 10,
+								top: 4,
+								bottom: 4,
+							});
+							let response = frame.show(ui, |ui| {
+								ui.set_width(table_width);
+								ui.horizontal(|ui| {
+									ui.spacing_mut().item_spacing.x = TABLE_CELL_GAP;
+									for (column, cell_width) in widths.iter().enumerate() {
+										let alignment = table
+											.alignments
+											.get(column)
+											.copied()
+											.unwrap_or(Alignment::None);
+										ui.allocate_ui_with_layout(
+											egui::vec2(*cell_width, 0.0),
+											egui::Layout::top_down(egui::Align::Min),
+											|ui| {
+												ui.set_width(*cell_width);
+												let halign = match alignment {
+													Alignment::Center => egui::Align::Center,
+													Alignment::Right => egui::Align::Max,
+													Alignment::Left | Alignment::None => {
+														egui::Align::Min
+													}
+												};
+												let previous = render.halign;
+												render.halign = halign;
+												self.show_run(
+													ui,
+													table.cell(row, column),
+													render,
+													true,
+													None,
+												);
+												render.halign = previous;
+											},
+										);
+									}
+								});
+							});
+							let rect = response.response.rect;
+							table_rect = table_rect.union(rect);
+							if row + 1 < rows {
+								ui.painter().hline(
+									rect.x_range(),
+									rect.bottom(),
+									Stroke::new(1.0, colors.border),
+								);
+							}
+						}
+						if table_rect.is_positive() {
+							ui.painter().rect_stroke(
+								table_rect,
+								4.0,
+								Stroke::new(1.0, colors.border),
+								egui::StrokeKind::Middle,
+							);
+						}
+					});
+				ui.add_space(4.0);
+			},
+		);
+	}
+	/// Column widths estimated from cell text, bounded so a long cell wraps rather than
+	/// stretching the table past what the horizontal scroll area can present.
+	fn table_widths(ui: &egui::Ui, table: &Table) -> Vec<f32> {
+		let size = egui::TextStyle::Body.resolve(ui.style()).size;
+		(0..table.alignments.len())
+			.map(|column| {
+				let units = (0..table.row_count())
+					.map(|row| {
+						table
+							.cell(row, column)
+							.iter()
+							.fold(0.0, |units, (text, _)| {
+								units
+									+ text.chars().fold(0.0, |units, chr| {
+										if chr.is_ascii() {
+											units + 1.0
+										} else {
+											units + 2.0
+										}
+									})
+							})
+					})
+					.fold(0.0, f32::max);
+				(units * size * 0.55 + 12.0).clamp(MIN_TABLE_CELL_WIDTH, MAX_TABLE_CELL_WIDTH)
+			})
+			.collect()
 	}
 	/// Full-width framed block: optional language header with a copy control, then the
 	/// highlighted, wrapped, selectable monospace text.
@@ -3027,6 +3346,7 @@ impl Formatted {
 		query: &str,
 		line: Option<f32>,
 		shared: Option<model::ImageShare>,
+		halign: egui::Align,
 	) -> egui::Response {
 		struct Inline {
 			text: String,
@@ -3070,7 +3390,7 @@ impl Formatted {
 		job.halign = if right_aligned {
 			egui::Align::RIGHT
 		} else {
-			egui::Align::LEFT
+			halign
 		};
 		let mut inlines: Vec<Inline> = Vec::new();
 		// Label overwrites the first section's leading space with the wrap indentation.
@@ -3225,7 +3545,7 @@ impl Formatted {
 			.halign(if right_aligned {
 				egui::Align::RIGHT
 			} else {
-				egui::Align::LEFT
+				halign
 			})
 			.selectable(false);
 		let (pos, mut galley, mut response) = label.layout_in_ui(ui);
@@ -3468,7 +3788,12 @@ impl Formatted {
 		response
 	}
 	fn push(&mut self, text: &str, style: Style) {
-		if !text.is_empty() {
+		if text.is_empty() {
+			return;
+		}
+		if let Some(cell) = &mut self.cell {
+			cell.push((text.to_owned(), style));
+		} else {
 			self.spans.push((text.to_owned(), style));
 		}
 	}
@@ -3854,6 +4179,41 @@ impl Formatted {
 						+ b.segments.capacity() * size_of::<crate::highlight::Segment>()
 				})
 				.sum::<usize>()
+			+ self.tables.capacity() * size_of::<Table>()
+			+ self
+				.tables
+				.iter()
+				.map(|table| {
+					table.alignments.capacity() * size_of::<Alignment>()
+						+ table.header.capacity() * size_of::<Vec<(String, Style)>>()
+						+ table.rows.capacity() * size_of::<Vec<Vec<(String, Style)>>>()
+						+ table
+							.header
+							.iter()
+							.map(|cell| {
+								cell.capacity() * size_of::<(String, Style)>()
+									+ cell.iter().map(|(text, _)| text.capacity()).sum::<usize>()
+							})
+							.sum::<usize>()
+						+ table
+							.rows
+							.iter()
+							.map(|row| {
+								row.capacity() * size_of::<Vec<(String, Style)>>()
+									+ row
+										.iter()
+										.map(|cell| {
+											cell.capacity() * size_of::<(String, Style)>()
+												+ cell
+													.iter()
+													.map(|(text, _)| text.capacity())
+													.sum::<usize>()
+										})
+										.sum::<usize>()
+							})
+							.sum::<usize>()
+				})
+				.sum::<usize>()
 			+ self.links.capacity() * size_of::<String>()
 			+ self.links.iter().map(String::capacity).sum::<usize>()
 	}
@@ -3922,6 +4282,97 @@ impl Formatted {
 
 #[cfg(test)]
 mod tests {
+	#[test]
+	fn pipe_tables_need_a_delimiter_row_and_leave_code_alone() {
+		let valid = "| Name | Score |\n| --- | ---: |\n| Ada | 10 |";
+		let parsed = super::Formatted::parse_with_tables(valid, true);
+		assert_eq!(parsed.tables.len(), 1);
+		assert_eq!(parsed.tables[0].row_count(), 2);
+
+		for source in [
+			"| Name | Score |\n| Ada | 10 |",
+			"Use `a | b` inline.",
+			"```\n| a | b |\n| --- | --- |\n| 1 | 2 |\n```",
+		] {
+			let parsed = super::Formatted::parse_with_tables(source, true);
+			assert!(parsed.tables.is_empty(), "{source}");
+			if source.starts_with("```") {
+				assert_eq!(parsed.blocks.len(), 1);
+				assert!(parsed.blocks[0].code.contains("| --- |"));
+			}
+		}
+
+		// With the plugin off a valid table is still exactly the text Discord shows.
+		let parsed = super::Formatted::parse_with_tables(valid, false);
+		assert!(parsed.tables.is_empty());
+		assert_eq!(
+			parsed
+				.spans
+				.iter()
+				.map(|(text, _)| text.as_str())
+				.collect::<String>(),
+			valid
+		);
+	}
+
+	#[test]
+	fn table_delimiter_row_sets_column_alignment() {
+		let source =
+			"| left | center | right | none |\n| :--- | :---: | ---: | --- |\n| a | b | c | d |";
+		let parsed = super::Formatted::parse_with_tables(source, true);
+		assert_eq!(
+			parsed.tables[0].alignments,
+			[
+				super::Alignment::Left,
+				super::Alignment::Center,
+				super::Alignment::Right,
+				super::Alignment::None,
+			]
+		);
+	}
+
+	#[test]
+	fn table_cells_keep_inline_markdown_and_the_header_is_bold() {
+		let source =
+			"| **bold** | `code` |\n| :---: | ---: |\n| [site](https://example.com) | plain |";
+		let parsed = super::Formatted::parse_with_tables(source, true);
+		let table = &parsed.tables[0];
+		assert!(table.header.iter().flatten().all(|(_, style)| style.strong));
+		assert!(
+			table.rows[0][0]
+				.iter()
+				.any(|(_, style)| style.link.is_some())
+		);
+		assert_eq!(parsed.links, ["https://example.com/"]);
+	}
+
+	#[test]
+	fn oversized_tables_fall_back_to_plain_text() {
+		let header = (0..=super::MAX_TABLE_COLUMNS)
+			.map(|column| format!("h{column}"))
+			.collect::<Vec<_>>()
+			.join(" | ");
+		let delimiter = vec!["---"; super::MAX_TABLE_COLUMNS + 1].join(" | ");
+		let source = format!("| {header} |\n| {delimiter} |\n| x |");
+		let parsed = super::Formatted::parse_with_tables(&source, true);
+		assert!(parsed.tables.is_empty() && parsed.limited);
+		assert_eq!(
+			parsed
+				.spans
+				.iter()
+				.map(|(text, _)| text.as_str())
+				.collect::<String>(),
+			source
+		);
+
+		let mut source = String::from("| a | b |\n| --- | --- |\n");
+		for row in 0..=super::MAX_TABLE_ROWS {
+			source.push_str(&format!("| {row} | x |\n"));
+		}
+		let parsed = super::Formatted::parse_with_tables(&source, true);
+		assert!(parsed.tables.is_empty() && parsed.limited);
+	}
+
 	#[test]
 	fn edited_marker_follows_the_last_line_and_shows_edit_time_on_hover() {
 		fn bounds(shape: &egui::Shape, label: &str) -> Option<egui::Rect> {
@@ -4106,7 +4557,7 @@ mod tests {
 		}
 		// Embed field names render bold without injecting `**` around their own markdown.
 		let mut cache = super::FormatCache::default();
-		let name = cache.get_part_styled(model::Id(1), 32, "5* Rating :flag_fi:", true);
+		let name = cache.get_part_styled(model::Id(1), 32, "5* Rating :flag_fi:", true, false);
 		assert_eq!(
 			name.spans
 				.iter()
@@ -6942,14 +7393,14 @@ mod tests {
 		);
 		let mut cache = FormatCache::default();
 		for id in 0..500 {
-			cache.get(Id(id), &format!("{id} {}", "日本語".repeat(2000)));
+			cache.get(Id(id), &format!("{id} {}", "日本語".repeat(2000)), false);
 		}
 		assert!(cache.entries.len() <= 512 && cache.bytes <= 1024 * 1024);
-		assert!(cache.get(Id(499), "||changed||").spoilers);
+		assert!(cache.get(Id(499), "||changed||", false).spoilers);
 		cache.retain(|_| false);
 		assert!(cache.entries.is_empty() && cache.bytes == 0);
 		for id in 0..500 {
-			cache.get(Id(id), "short message");
+			cache.get(Id(id), "short message", false);
 		}
 		assert_eq!(cache.entries.len(), 500);
 		assert!(cache.bytes <= 1024 * 1024);

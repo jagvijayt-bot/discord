@@ -85,6 +85,7 @@ fn source_fallback(
 	embed: &Embed,
 	cache: &mut FormatCache,
 	message_links_shown: bool,
+	tables: bool,
 ) -> Option<String> {
 	let inline = inline_image(embed).is_some();
 	if (!inline
@@ -98,7 +99,11 @@ fn source_fallback(
 		return None;
 	}
 	let url = embed.url.as_deref().and_then(external_url)?;
-	if (message_links_shown && cache.get(message.id, &message.content).links.contains(&url))
+	if (message_links_shown
+		&& cache
+			.get(message.id, &message.content, tables)
+			.links
+			.contains(&url))
 		|| (!inline
 			&& [&embed.author, &embed.provider]
 				.into_iter()
@@ -129,7 +134,13 @@ fn text(
 	strong: bool,
 ) {
 	let (images, demo, guilds, source) = media;
-	let formatted = cache.get_part_styled(message.id, part.0, part.1, strong);
+	let formatted = cache.get_part_styled(
+		message.id,
+		part.0,
+		part.1,
+		strong,
+		crate::built_in_plugins::on(ui.ctx(), crate::built_in_plugins::MARKDOWN_TABLES),
+	);
 	formatted.show_with_images(
 		ui,
 		opening,
@@ -849,6 +860,7 @@ pub fn show(
 			embed,
 			cache,
 			!hide_media_links || !standalone_media_links(message),
+			crate::built_in_plugins::on(ui.ctx(), crate::built_in_plugins::MARKDOWN_TABLES),
 		);
 		ui.push_id(("embed", index), |ui| {
 			if count > 1 && inline_image(embed).is_some() {
@@ -1661,7 +1673,7 @@ mod tests {
 		};
 		let mut cache = FormatCache::default();
 		assert_eq!(
-			source_fallback(&message, &embed, &mut cache, true),
+			source_fallback(&message, &embed, &mut cache, true, false),
 			embed.url
 		);
 		for content in [
@@ -1669,7 +1681,10 @@ mod tests {
 			"[Read the post](https://example.org/post/1)",
 		] {
 			message.content = content.into();
-			assert_eq!(source_fallback(&message, &embed, &mut cache, true), None);
+			assert_eq!(
+				source_fallback(&message, &embed, &mut cache, true, false),
+				None
+			);
 		}
 		for content in [
 			"https://example.org/post/12",
@@ -1677,27 +1692,42 @@ mod tests {
 		] {
 			message.content = content.into();
 			assert_eq!(
-				source_fallback(&message, &embed, &mut cache, true),
+				source_fallback(&message, &embed, &mut cache, true, false),
 				embed.url
 			);
 		}
 		embed.title = Some("A linked title".into());
-		assert_eq!(source_fallback(&message, &embed, &mut cache, true), None);
+		assert_eq!(
+			source_fallback(&message, &embed, &mut cache, true, false),
+			None
+		);
 		embed.title = Some(String::new());
 		embed.author = Some(model::EmbedAuthor {
 			name: "Author".into(),
 			url: embed.url.clone(),
 			..Default::default()
 		});
-		assert_eq!(source_fallback(&message, &embed, &mut cache, true), None);
+		assert_eq!(
+			source_fallback(&message, &embed, &mut cache, true, false),
+			None
+		);
 		embed.provider = embed.author.take();
-		assert_eq!(source_fallback(&message, &embed, &mut cache, true), None);
+		assert_eq!(
+			source_fallback(&message, &embed, &mut cache, true, false),
+			None
+		);
 		embed.provider = None;
 		embed.kind = "video".into();
-		assert_eq!(source_fallback(&message, &embed, &mut cache, true), None);
+		assert_eq!(
+			source_fallback(&message, &embed, &mut cache, true, false),
+			None
+		);
 		embed.kind = "rich".into();
 		embed.video = Some(model::EmbedMedia::default());
-		assert_eq!(source_fallback(&message, &embed, &mut cache, true), None);
+		assert_eq!(
+			source_fallback(&message, &embed, &mut cache, true, false),
+			None
+		);
 		embed.video = None;
 		for url in [
 			None,
@@ -1705,7 +1735,10 @@ mod tests {
 			Some("https://user:password@example.org/post/1"),
 		] {
 			embed.url = url.map(str::to_owned);
-			assert_eq!(source_fallback(&message, &embed, &mut cache, true), None);
+			assert_eq!(
+				source_fallback(&message, &embed, &mut cache, true, false),
+				None
+			);
 		}
 	}
 

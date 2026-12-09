@@ -659,7 +659,11 @@ fn thread_preview_text(
 		let mut job = egui::text::LayoutJob::default();
 		let source = crate::mentions::MentionSource { state, channel };
 		let emojis = formatted
-			.get(message.id, &message.content)
+			.get(
+				message.id,
+				&message.content,
+				crate::built_in_plugins::on(ui.ctx(), crate::built_in_plugins::MARKDOWN_TABLES),
+			)
 			.append_inline_preview(
 				&mut job,
 				ui,
@@ -4269,9 +4273,14 @@ impl TimelineView {
 																	state,
 																	channel: original.channel,
 																};
-															let formatted = self
-																.formatted
-																.get(reply, &original.content);
+															let formatted = self.formatted.get(
+																reply,
+																&original.content,
+																crate::built_in_plugins::on(
+																	ui.ctx(),
+																	crate::built_in_plugins::MARKDOWN_TABLES,
+																),
+															);
 															queue_missing_channel_reference(
 																&mut self.channel_reference_load,
 																formatted,
@@ -4782,8 +4791,14 @@ impl TimelineView {
 											} else {
 												None
 											};
-											let formatted =
-												self.formatted.get(id, &message.content);
+											let formatted = self.formatted.get(
+												id,
+												&message.content,
+												crate::built_in_plugins::on(
+													ui.ctx(),
+													crate::built_in_plugins::MARKDOWN_TABLES,
+												),
+											);
 											let reveal = self
 												.revealed
 												.get(&id)

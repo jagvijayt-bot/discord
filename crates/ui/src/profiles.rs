@@ -3852,17 +3852,23 @@ fn biography(
 	}
 	let mut linked = ProfileSession::default();
 	let mut surface = crate::select::Surface::new(ui, "profile-bio");
-	formatted.get(user, bio).show_references(
-		ui,
-		opening,
-		&[],
-		None,
-		&mut linked,
-		(&[], &mut None, &state.guilds, &[]),
-		(avatars, state.demo, &mut session.bio_revealed),
-		&mut surface,
-		crate::design::MessageCardSurface::Opaque,
-	);
+	formatted
+		.get(
+			user,
+			bio,
+			crate::built_in_plugins::on(ui.ctx(), crate::built_in_plugins::MARKDOWN_TABLES),
+		)
+		.show_references(
+			ui,
+			opening,
+			&[],
+			None,
+			&mut linked,
+			(&[], &mut None, &state.guilds, &[]),
+			(avatars, state.demo, &mut session.bio_revealed),
+			&mut surface,
+			crate::design::MessageCardSurface::Opaque,
+		);
 	surface.finish(ui);
 	linked.open_user().cloned()
 }

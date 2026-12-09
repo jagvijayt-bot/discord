@@ -16,6 +16,7 @@ const KEY: &str = "built-in-plugins";
 
 pub const ANIMATIONS: &str = "animations";
 pub const FAKE_NITRO: &str = "fake-nitro";
+pub const MARKDOWN_TABLES: &str = "markdown-tables";
 pub const MESSAGE_LOGGER: &str = "message-logger";
 pub const SHOW_ME_YOUR_NAME: &str = "show-me-your-name";
 pub const MEMBER_COUNT: &str = "member-count";
@@ -36,9 +37,10 @@ pub const VOICE_CHAT_DOUBLE_CLICK: &str = "voice-chat-double-click";
 const SHOW_HIDDEN_CHANNELS: &str = "show-hidden-channels";
 
 /// Switched on for new installs and for preferences saved before this list existed.
-pub const DEFAULTS: [&str; 10] = [
+pub const DEFAULTS: [&str; 11] = [
 	ANIMATIONS,
 	FAKE_NITRO,
+	MARKDOWN_TABLES,
 	MESSAGE_LOGGER,
 	SHOW_ME_YOUR_NAME,
 	MEMBER_COUNT,
@@ -88,6 +90,7 @@ impl Plugin {
 			FAKE_NITRO => Icon::Smile,
 			"forum-list-view" | "forum-recent-activity" => Icon::Forum,
 			"hide-profile-notes" | "no-profile-themes" | SHOW_ME_YOUR_NAME => Icon::Profile,
+			MARKDOWN_TABLES => Icon::Forum,
 			MEMBER_COUNT => Icon::People,
 			"message-click-actions" | NO_REPLY_MENTION => Icon::Reply,
 			MESSAGE_LOGGER => Icon::Inbox,
@@ -255,6 +258,12 @@ const PLUGINS: &[Plugin] = &[
 		name: "HideProfileNotes",
 		description: "Leave your private notes out of profiles. The user menu still edits them.",
 		kind: Kind::Tweak(T::HiddenProfileNotes),
+	},
+	Plugin {
+		id: MARKDOWN_TABLES,
+		name: "MarkdownTables",
+		description: "Render GitHub-style pipe tables in messages as real tables with aligned columns, borders and zebra rows.",
+		kind: Kind::Native,
 	},
 	Plugin {
 		id: MEMBER_COUNT,

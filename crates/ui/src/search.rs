@@ -2017,7 +2017,14 @@ impl SearchUi {
 									state,
 									channel: hit.channel,
 								};
-								let formatted = self.formats.get(hit.id, &hit.excerpt);
+								let formatted = self.formats.get(
+									hit.id,
+									&hit.excerpt,
+									crate::built_in_plugins::on(
+										ui.ctx(),
+										crate::built_in_plugins::MARKDOWN_TABLES,
+									),
+								);
 								if self.channel_reference_load.is_none() {
 									self.channel_reference_load =
 										formatted.missing_channel_reference(state, revealed);
