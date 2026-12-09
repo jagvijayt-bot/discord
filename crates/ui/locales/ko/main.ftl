@@ -5644,3 +5644,10 @@ audio-speed = 재생 속도
 split-large-messages-will-send = { $count }개의 메시지로 전송됩니다
 split-large-messages-too-long = 이 메시지는 나누기에는 너무 깁니다. { $count }개가 넘는 메시지가 필요합니다.
 split-large-messages-failed = 메시지 일부를 보내지 못했습니다. 나머지는 입력창으로 돌아왔습니다.
+## 1.4.0 voice rejoin
+
+voice-rejoin-settings-off = Voice Rejoin을 켜야 이 설정을 변경할 수 있습니다.
+voice-rejoin-start-muted = 다시 참여할 때 음소거 상태로 시작
+voice-rejoin-start-muted-hint = 자동으로 다시 참여한 뒤에도 마이크를 음소거 상태로 유지합니다.
+voice-rejoin-toast = { $server }의 { $channel }에 다시 참여했습니다
+voice-rejoin-leave = 나가기

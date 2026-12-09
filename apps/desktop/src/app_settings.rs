@@ -100,6 +100,19 @@ impl Settings {
 		self.state.failed = !accepted;
 		accepted
 	}
+	/// Replaces the VoiceRejoin channel remembered for the next launch, or clears it after a
+	/// deliberate leave. The host owns this write because it happens outside the settings UI.
+	pub fn set_voice_rejoin(&mut self, value: Option<local_store::VoiceRejoinChannel>) {
+		if self.current.voice_rejoin.last_channel == value {
+			return;
+		}
+		self.current.voice_rejoin.last_channel = value;
+		if self.loaded {
+			self.state.dirty = true;
+		} else {
+			self.state.failed = true;
+		}
+	}
 	/// Marks changed, valid device preferences for asynchronous persistence.
 	pub fn observe(&mut self, ui: &ui::MessagingUi) {
 		let background = ui::background::style();
@@ -210,6 +223,12 @@ impl Settings {
 			translate_target_language: (ui.translate.target_language
 				!= ui::translate::TARGET_LANGUAGES[0])
 				.then(|| ui.translate.target_language.clone()),
+			// The remembered channel is written by the host when a call connects or is left;
+			// carrying the current value keeps this frame from overwriting it.
+			voice_rejoin: local_store::VoiceRejoinPreferences {
+				last_channel: self.current.voice_rejoin.last_channel.clone(),
+				start_muted: !ui.voice_rejoin_start_unmuted,
+			},
 		};
 		if value != self.current {
 			self.state.touched = true;
@@ -299,6 +318,7 @@ impl Settings {
 		ui::local_time::set_format(ui.time_format, ui.language);
 		ui.translate
 			.seed_target_language(value.translate_target_language.as_deref());
+		ui.voice_rejoin_start_unmuted = !value.voice_rejoin.start_muted;
 		ui::background::set_style(background_style(value));
 	}
 }

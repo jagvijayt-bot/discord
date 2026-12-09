@@ -5661,3 +5661,10 @@ split-large-messages-will-send =
     }
 split-large-messages-too-long = Tato zpráva je pro rozdělení příliš dlouhá. Bylo by potřeba více než { $count } zpráv.
 split-large-messages-failed = Část zprávy se nepodařilo odeslat. Zbytek se vrátil do pole pro psaní.
+## 1.4.0 voice rejoin
+
+voice-rejoin-settings-off = Zapnutím Voice Rejoin můžete tato nastavení měnit.
+voice-rejoin-start-muted = Po opětovném připojení začít ztlumeně
+voice-rejoin-start-muted-hint = Po automatickém opětovném připojení nechat mikrofon ztlumený.
+voice-rejoin-toast = Znovu připojeno do { $channel } na serveru { $server }
+voice-rejoin-leave = Odejít

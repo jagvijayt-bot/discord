@@ -35,6 +35,7 @@ pub const SPLIT_LARGE_MESSAGES: &str = "split-large-messages";
 pub const TRANSLATE: &str = "translate";
 pub const USER_VOICE_SHOW: &str = "user-voice-show";
 pub const VOICE_CHAT_DOUBLE_CLICK: &str = "voice-chat-double-click";
+pub const VOICE_REJOIN: &str = "voice-rejoin";
 const SHOW_HIDDEN_CHANNELS: &str = "show-hidden-channels";
 
 /// Switched on for new installs and for preferences saved before this list existed.
@@ -73,7 +74,10 @@ struct Plugin {
 
 impl Plugin {
 	fn has_settings(&self) -> bool {
-		matches!(self.id, ANIMATIONS | SPOTIFY_ISLAND | TRANSLATE)
+		matches!(
+			self.id,
+			ANIMATIONS | SPOTIFY_ISLAND | TRANSLATE | VOICE_REJOIN
+		)
 	}
 
 	fn icon(&self) -> Option<icons::Icon> {
@@ -118,6 +122,7 @@ impl Plugin {
 			USER_VOICE_SHOW => Icon::Speaker,
 			"view-icons" => Icon::Image,
 			VOICE_CHAT_DOUBLE_CLICK => Icon::Speaker,
+			VOICE_REJOIN => Icon::Speaker,
 			_ => return None,
 		})
 	}
@@ -446,6 +451,12 @@ const PLUGINS: &[Plugin] = &[
 		id: VOICE_CHAT_DOUBLE_CLICK,
 		name: "Voice Chat Double Click",
 		description: "Double-click someone in a voice channel: start a direct call when you're alone, or open their profile otherwise.",
+		kind: Kind::Native,
+	},
+	Plugin {
+		id: VOICE_REJOIN,
+		name: "Voice Rejoin",
+		description: "After the app closes or crashes during a server voice call, rejoin that channel once Discord is ready. Direct and group calls are never rejoined.",
 		kind: Kind::Native,
 	},
 	Plugin {
@@ -849,6 +860,7 @@ impl MessagingUi {
 			Some(ANIMATIONS) => self.animations_settings_dialog(ctx),
 			Some(SPOTIFY_ISLAND) => self.spotify_island_settings_dialog(ctx),
 			Some(TRANSLATE) => self.translate_settings_dialog(ctx),
+			Some(VOICE_REJOIN) => self.voice_rejoin_settings_dialog(ctx),
 			_ => false,
 		};
 		if close {
@@ -1114,6 +1126,60 @@ impl MessagingUi {
 						.show(ui, |ui| {
 							ui.set_width(ui.available_width());
 							crate::translate::settings_ui(ui, &mut self.translate, language);
+						});
+				});
+			});
+			d.footer(|ui| {
+				close = crate::dialog::action(
+					ui,
+					"extensions-ui-show-result-close",
+					crate::dialog::Action::Neutral,
+				)
+				.clicked();
+			});
+		});
+		close || response.close
+	}
+
+	fn voice_rejoin_settings_dialog(&mut self, ctx: &egui::Context) -> bool {
+		let enabled = self.built_in_on(VOICE_REJOIN);
+		let colors = design::palette_for(ctx);
+		let mut close = false;
+		let response = crate::dialog::Dialog::new(
+			"voice-rejoin-plugin-settings",
+			crate::i18n::translate_args(
+				"extensions-ui-settings-title",
+				&[("name", "Voice Rejoin")],
+			),
+		)
+		.subtitle(format!(
+			"{} Melon",
+			crate::i18n::translate("extensions-ui-card-body-by")
+		))
+		.width(520.0)
+		.show(ctx, |d| {
+			d.scroll(220.0, |ui| {
+				ui.add_enabled_ui(enabled, |ui| {
+					egui::Frame::new()
+						.fill(colors.raised)
+						.stroke(egui::Stroke::new(1.0, colors.border))
+						.corner_radius(10)
+						.inner_margin(egui::Margin::symmetric(14, 10))
+						.show(ui, |ui| {
+							ui.set_width(ui.available_width());
+							if !enabled {
+								design::hint(
+									ui,
+									&crate::i18n::translate("voice-rejoin-settings-off"),
+								);
+								ui.add_space(8.0);
+							}
+							let label = crate::i18n::translate("voice-rejoin-start-muted");
+							let hint = crate::i18n::translate("voice-rejoin-start-muted-hint");
+							let mut start_muted = !self.voice_rejoin_start_unmuted;
+							if design::switch(ui, &label, Some(&hint), &mut start_muted).changed() {
+								self.voice_rejoin_start_unmuted = !start_muted;
+							}
 						});
 				});
 			});

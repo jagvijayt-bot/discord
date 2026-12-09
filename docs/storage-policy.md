@@ -1,5 +1,19 @@
 # Local storage policy and audit
 
+## Voice rejoin (December 9, 2026)
+
+The built-in VoiceRejoin plugin is off by default. While it is on, one server voice channel is
+remembered in the existing bounded device-preferences row: the account, server and channel IDs,
+the connection time, and the mute/deafen state at that moment. It is written when a server voice
+connection is established and cleared when the owner leaves voice on purpose (the disconnect
+button, a call switch, or "Leave" on the rejoin notice). Direct and group calls are never saved.
+
+On the next launch the entry is used at most once, and only while it is at most 12 hours old, the
+signed-in account matches, the channel is still a visible server voice channel with View Channel
+and Connect, and it is not full. The automatic join starts muted unless "Start muted when
+rejoining" is turned off. The entry holds IDs and booleans only, never message content, and a
+different account never sees it.
+
 ## Corrupt local-store quarantine and opt-in translation (December 7, 2026)
 
 - **Corrupt database recovery (`KI-009`).** On startup, `LocalStore::open_default_recovering`

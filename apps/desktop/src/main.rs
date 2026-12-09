@@ -72,6 +72,7 @@ mod updater;
 mod uploads;
 mod video;
 mod voice;
+mod voice_rejoin;
 mod watch;
 use client_core::{
 	Command, Envelope, Event, State,
@@ -1200,6 +1201,8 @@ struct Desktop {
 	avatar_clear_account: Option<model::Id>,
 	avatar_cleanup: Option<std::sync::mpsc::Receiver<Result<(), &'static str>>>,
 	voice: voice::Voice,
+	/// Built-in VoiceRejoin: the restore-on-launch decision and its pending notice.
+	voice_rejoin: ui::voice_rejoin::VoiceRejoin,
 	runtime: tokio::runtime::Runtime,
 	store: Option<credentials::Store>,
 	cache: Option<cache::Cache>,
@@ -2930,6 +2933,14 @@ impl Desktop {
 			avatar_start_failed: false,
 			avatar_clear_account: None,
 			voice: voice::Voice::default(),
+			voice_rejoin: ui::voice_rejoin::VoiceRejoin::new(
+				app_settings
+					.current
+					.voice_rejoin
+					.last_channel
+					.as_ref()
+					.map(voice_rejoin::saved_from),
+			),
 			runtime,
 			store,
 			cache,
@@ -4271,6 +4282,7 @@ impl Desktop {
 			}
 			if matches!(control, client_core::voice::Command::Leave { .. }) {
 				self.voice.hang_up(&self.state);
+				self.forget_voice_rejoin();
 				self.messaging.camera_test_requested = false;
 				self.messaging.camera_test_texture = None;
 			}
@@ -5379,17 +5391,86 @@ impl Desktop {
 		}
 	}
 	fn poll_voice(&mut self, ctx: &egui::Context) {
+		// The rejoin notice's Leave button is a deliberate hangup, so it also forgets the
+		// saved channel before the normal Leave command does.
+		if self.messaging.toasts.take_action()
+			&& let Some(command) = self.state.leave_call()
+		{
+			self.command(command);
+		}
 		if let Some(command) =
 			self.voice
 				.poll(&self.runtime, &mut self.state, &mut self.messaging, ctx)
 		{
 			self.command(command);
 		}
+		self.poll_voice_rejoin();
 		// A heartbeat probe replaces a dead gateway socket in seconds, before the rejoin uses it.
 		if std::mem::take(&mut self.voice.gateway_check)
 			&& let Some(connection) = &self.connection
 		{
 			connection.reconnect();
+		}
+	}
+	/// Remembers a connected server call, performs the one restore-on-launch rejoin, and
+	/// shows its notice. Only while the built-in plugin is switched on.
+	fn poll_voice_rejoin(&mut self) {
+		if !self.messaging.built_in_on(ui::BUILT_IN_VOICE_REJOIN) {
+			self.voice_rejoin.skip_startup();
+			return;
+		}
+		let now = voice_rejoin::now();
+		if let Some(saved) = self.voice_rejoin.connected(&self.state, now) {
+			self.app_settings
+				.set_voice_rejoin(Some(voice_rejoin::stored_from(saved)));
+		}
+		// The privacy guard starts the restored call muted; a saved deafen is kept.
+		let start_muted = !self.messaging.voice_rejoin_start_unmuted;
+		if let Some((channel, muted, deafened)) =
+			self.voice_rejoin
+				.take_startup(&self.state, now, start_muted)
+		{
+			let mut commands = Vec::new();
+			let joined = self.messaging.request_call_with_audio(
+				&mut self.state,
+				channel,
+				false,
+				muted,
+				deafened,
+				&mut commands,
+			);
+			if joined.is_ok() {
+				for command in commands {
+					self.command(command);
+				}
+			}
+		}
+		if let Some((guild, channel)) = self.voice_rejoin.take_connected_toast(&self.state) {
+			let Some(channel_name) = self
+				.state
+				.channel(channel)
+				.map(|channel| channel.name.clone())
+			else {
+				return;
+			};
+			let Some(server_name) = self.state.guild(guild).map(|guild| guild.name.clone()) else {
+				return;
+			};
+			let text = ui::i18n::translate_args(
+				"voice-rejoin-toast",
+				&[("channel", &channel_name), ("server", &server_name)],
+			);
+			self.messaging.toasts.push_action(
+				ui::design::Level::Success,
+				text,
+				ui::i18n::translate("voice-rejoin-leave"),
+			);
+		}
+	}
+	/// A deliberate leave or a switch away from the channel is never replayed on the next start.
+	fn forget_voice_rejoin(&mut self) {
+		if self.voice_rejoin.left() {
+			self.app_settings.set_voice_rejoin(None);
 		}
 	}
 	fn poll(&mut self, ctx: &egui::Context) {

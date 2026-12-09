@@ -5606,3 +5606,10 @@ audio-speed = 再生速度
 split-large-messages-will-send = { $count } 件のメッセージとして送信します
 split-large-messages-too-long = このメッセージは分割するには長すぎます。{ $count } 件を超えるメッセージが必要です。
 split-large-messages-failed = メッセージの一部を送信できませんでした。残りは入力欄に戻しました。
+## 1.4.0 voice rejoin
+
+voice-rejoin-settings-off = Voice Rejoin をオンにすると、この設定を変更できます。
+voice-rejoin-start-muted = 再接続時にミュートで参加
+voice-rejoin-start-muted-hint = 自動再接続後もマイクをミュートのままにします。
+voice-rejoin-toast = { $server } の { $channel } に再接続しました
+voice-rejoin-leave = 退出

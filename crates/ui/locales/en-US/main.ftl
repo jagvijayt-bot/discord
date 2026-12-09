@@ -5716,3 +5716,10 @@ split-large-messages-will-send =
     }
 split-large-messages-too-long = This message is too long to split. It would need more than { $count } messages.
 split-large-messages-failed = Part of your message could not be sent. The rest is back in the composer.
+## 1.4.0 voice rejoin
+
+voice-rejoin-settings-off = Turn Voice Rejoin on to change these settings.
+voice-rejoin-start-muted = Start muted when rejoining
+voice-rejoin-start-muted-hint = Keep your microphone muted after an automatic rejoin.
+voice-rejoin-toast = Rejoined { $channel } in { $server }
+voice-rejoin-leave = Leave

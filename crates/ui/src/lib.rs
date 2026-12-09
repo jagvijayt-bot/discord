@@ -61,6 +61,7 @@ mod split_messages;
 pub mod spotify_island;
 pub mod spotify_lyrics;
 pub mod translate;
+pub mod voice_rejoin;
 mod waveform;
 pub use built_in_plugins::ANIMATIONS as BUILT_IN_ANIMATIONS;
 pub use built_in_plugins::MESSAGE_LOGGER as BUILT_IN_MESSAGE_LOGGER;
@@ -71,6 +72,7 @@ pub use built_in_plugins::SPOTIFY_ISLAND as BUILT_IN_SPOTIFY_ISLAND;
 pub use built_in_plugins::TRANSLATE as BUILT_IN_TRANSLATE;
 pub use built_in_plugins::USER_VOICE_SHOW as BUILT_IN_USER_VOICE_SHOW;
 pub use built_in_plugins::VOICE_CHAT_DOUBLE_CLICK as BUILT_IN_VOICE_CHAT_DOUBLE_CLICK;
+pub use built_in_plugins::VOICE_REJOIN as BUILT_IN_VOICE_REJOIN;
 pub use built_in_plugins::default_ids as built_in_plugin_default_ids;
 pub use spotify_island::{SpotifyCommand, SpotifyState, SpotifyTrack};
 mod interface_tweaks;
@@ -702,6 +704,9 @@ pub struct MessagingUi {
 	/// Device-local voice intent, retained between calls and restarts.
 	pub voice_muted: bool,
 	pub voice_deafened: bool,
+	/// Inverse of the VoiceRejoin "Start muted when rejoining" setting, so a
+	/// default-constructed view keeps the microphone muted after an automatic rejoin.
+	pub voice_rejoin_start_unmuted: bool,
 	pub voice_processing: model::voice_settings::VoiceProcessing,
 	pub voice_microphone_quality: model::voice_settings::MicrophoneQuality,
 	pub voice_preview_requested: bool,

@@ -5657,3 +5657,10 @@ split-large-messages-will-send =
     }
 split-large-messages-too-long = Ta wiadomość jest zbyt długa do podzielenia. Wymagałaby więcej niż { $count } wiadomości.
 split-large-messages-failed = Nie udało się wysłać części wiadomości. Reszta wróciła do pola tekstowego.
+## 1.4.0 voice rejoin
+
+voice-rejoin-settings-off = Włącz Voice Rejoin, aby zmienić te ustawienia.
+voice-rejoin-start-muted = Rozpocznij wyciszony po ponownym dołączeniu
+voice-rejoin-start-muted-hint = Po automatycznym ponownym dołączeniu pozostaw mikrofon wyciszony.
+voice-rejoin-toast = Ponownie dołączono do { $channel } na serwerze { $server }
+voice-rejoin-leave = Wyjdź

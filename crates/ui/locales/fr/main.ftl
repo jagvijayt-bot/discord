@@ -5632,3 +5632,10 @@ split-large-messages-will-send =
     }
 split-large-messages-too-long = Ce message est trop long pour être divisé. Il faudrait plus de { $count } messages.
 split-large-messages-failed = Une partie de votre message n'a pas pu être envoyée. Le reste est de retour dans la zone de saisie.
+## 1.4.0 voice rejoin
+
+voice-rejoin-settings-off = Activez Voice Rejoin pour modifier ces réglages.
+voice-rejoin-start-muted = Arriver en sourdine lors d’une reconnexion
+voice-rejoin-start-muted-hint = Garder le micro coupé après une reconnexion automatique.
+voice-rejoin-toast = Rejoint { $channel } sur { $server }
+voice-rejoin-leave = Quitter

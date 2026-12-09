@@ -212,6 +212,59 @@ pub struct AppPreferences {
 	/// translate to English.
 	#[serde(default)]
 	pub translate_target_language: Option<String>,
+	/// Built-in VoiceRejoin plugin: the last server voice channel this device connected to,
+	/// and whether an automatic rejoin starts muted. Absent in older preferences, which keep
+	/// the mute guard on and have nothing to rejoin.
+	#[serde(default)]
+	pub voice_rejoin: VoiceRejoinPreferences,
+}
+
+/// Persisted state for the built-in VoiceRejoin plugin.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct VoiceRejoinPreferences {
+	/// The account's last connected server voice channel, replaced on every new connection
+	/// and cleared by a deliberate leave.
+	pub last_channel: Option<VoiceRejoinChannel>,
+	/// Join with the microphone muted after an automatic rejoin. On by default, including for
+	/// preferences written before the plugin existed.
+	pub start_muted: bool,
+}
+
+impl Default for VoiceRejoinPreferences {
+	fn default() -> Self {
+		Self {
+			last_channel: None,
+			start_muted: true,
+		}
+	}
+}
+
+impl VoiceRejoinPreferences {
+	/// A saved channel only names IDs; zero is never a real Discord snowflake.
+	pub fn is_valid(&self) -> bool {
+		self.last_channel
+			.as_ref()
+			.is_none_or(VoiceRejoinChannel::is_valid)
+	}
+}
+
+/// One server voice channel remembered for the next launch.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct VoiceRejoinChannel {
+	pub account: Id,
+	pub guild: Id,
+	pub channel: Id,
+	/// Seconds since the Unix epoch when the connection was established.
+	pub unix_seconds: u64,
+	pub muted: bool,
+	pub deafened: bool,
+}
+
+impl VoiceRejoinChannel {
+	pub fn is_valid(&self) -> bool {
+		self.account.0 != 0 && self.guild.0 != 0 && self.channel.0 != 0
+	}
 }
 
 /// Persisted style choices for the built-in Spotify Dynamic Island plugin.
@@ -428,6 +481,7 @@ impl Default for AppPreferences {
 			theme_cover_background: None,
 			background: BackgroundPreferences::default(),
 			translate_target_language: None,
+			voice_rejoin: VoiceRejoinPreferences::default(),
 		}
 	}
 }
@@ -458,6 +512,7 @@ impl AppPreferences {
 			})
 			&& self.animations.is_none_or(AnimationPreferences::is_valid)
 			&& self.lyrics.is_valid()
+			&& self.voice_rejoin.is_valid()
 			&& self.background.is_valid()
 			&& self.favorite_emoji.len() <= 50
 			&& self
@@ -2920,6 +2975,8 @@ mod tests {
 		assert!(!legacy.setup_done);
 		// Older preferences leave every plugin's entries where the plugin placed them.
 		assert!(legacy.grouped_plugins.is_empty() && !legacy.plugin_bar_left);
+		// VoiceRejoin starts with the mute guard on and nothing remembered.
+		assert!(legacy.voice_rejoin.start_muted && legacy.voice_rejoin.last_channel.is_none());
 		// Existing serialized bindings omit the newly optional diagnostics shortcut.
 		let mut old_bindings = serde_json::to_value(model::Keybinds::default()).unwrap();
 		old_bindings

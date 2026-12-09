@@ -5681,3 +5681,10 @@ audio-speed = Tốc độ phát
 split-large-messages-will-send = Sẽ gửi thành { $count } tin nhắn
 split-large-messages-too-long = Tin nhắn này quá dài để chia nhỏ. Cần hơn { $count } tin nhắn.
 split-large-messages-failed = Một phần tin nhắn không thể gửi. Phần còn lại đã được đưa trở lại ô soạn thảo.
+## 1.4.0 voice rejoin
+
+voice-rejoin-settings-off = Bật Voice Rejoin để thay đổi các cài đặt này.
+voice-rejoin-start-muted = Bắt đầu tắt tiếng khi tham gia lại
+voice-rejoin-start-muted-hint = Giữ micrô tắt tiếng sau khi tự động tham gia lại.
+voice-rejoin-toast = Đã tham gia lại { $channel } trong { $server }
+voice-rejoin-leave = Rời đi

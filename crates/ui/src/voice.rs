@@ -2682,7 +2682,7 @@ impl MessagingUi {
 		let _ = self.request_call_audio(state, channel, ring, None, commands);
 	}
 
-	pub(crate) fn request_call_with_audio(
+	pub fn request_call_with_audio(
 		&mut self,
 		state: &mut State,
 		channel: Id,

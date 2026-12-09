@@ -43,6 +43,8 @@ struct Toast {
 	id: u64,
 	level: design::Level,
 	text: String,
+	/// Optional trailing action, such as "Leave" on a rejoin notice.
+	action: Option<String>,
 	/// Deadline, set on the first frame this toast is actually drawn so one pushed while
 	/// another view is up does not expire unseen.
 	deadline: Option<f64>,
@@ -66,13 +68,34 @@ struct Toast {
 pub struct Toasts {
 	items: Vec<Toast>,
 	next_id: u64,
+	/// An action button was pressed since the host last asked.
+	action_clicked: bool,
 }
 
 impl Toasts {
 	/// States `text` briefly. Repeating a notice that is still on screen restarts its
 	/// deadline rather than stacking a copy, so a repeated failure reads as one event.
 	pub fn push(&mut self, level: design::Level, text: impl Into<String>) {
-		let text = text.into();
+		self.insert(level, text.into(), None);
+	}
+
+	/// [`Self::push`] with one trailing button. Pressing it dismisses the notice and makes
+	/// [`Self::take_action`] return `true` on the host's next frame.
+	pub fn push_action(
+		&mut self,
+		level: design::Level,
+		text: impl Into<String>,
+		action: impl Into<String>,
+	) {
+		self.insert(level, text.into(), Some(action.into()));
+	}
+
+	/// Whether the action button of any notice was pressed since the last call.
+	pub fn take_action(&mut self) -> bool {
+		std::mem::take(&mut self.action_clicked)
+	}
+
+	fn insert(&mut self, level: design::Level, text: String, action: Option<String>) {
 		if let Some(shown) = self
 			.items
 			.iter_mut()
@@ -80,12 +103,14 @@ impl Toasts {
 		{
 			shown.deadline = None;
 			shown.leaving = false;
+			shown.action = action;
 			return;
 		}
 		self.items.push(Toast {
 			id: self.next_id,
 			level,
 			text,
+			action,
 			deadline: None,
 			shown: None,
 			leaving: false,
@@ -250,6 +275,7 @@ impl Toasts {
 				design::Level::Error => (colors.danger, icons::Icon::ShieldWarning),
 			};
 			let mut dismissed = false;
+			let mut action_clicked = false;
 			let response = egui::Area::new(egui::Id::unique(("toast", toast.id)))
 				.anchor(
 					Align2::CENTER_TOP,
@@ -307,6 +333,11 @@ impl Toasts {
 								);
 								ui.add(egui::Label::new(text).selectable(false));
 								ui.spacing_mut().item_spacing.x = 4.0;
+								if let Some(action) = &toast.action {
+									action_clicked |=
+										design::button(ui, action, design::ButtonKind::Neutral)
+											.clicked();
+								}
 								dismissed |= icons::button(
 									ui,
 									icons::Icon::Close,
@@ -341,7 +372,10 @@ impl Toasts {
 					ctx.request_repaint();
 				}
 			}
-			if response.clicked() {
+			if action_clicked {
+				self.action_clicked = true;
+				dismissed = true;
+			} else if response.clicked() {
 				dismissed = true;
 			}
 			// A slim countdown strip along the bottom edge, draining as the deadline nears.

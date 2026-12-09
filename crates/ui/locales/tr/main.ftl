@@ -5610,3 +5610,10 @@ split-large-messages-will-send =
     }
 split-large-messages-too-long = Bu mesaj bölünemeyecek kadar uzun. { $count } mesajdan fazlası gerekir.
 split-large-messages-failed = Mesajınızın bir kısmı gönderilemedi. Kalan kısım yazı alanına geri kondu.
+## 1.4.0 voice rejoin
+
+voice-rejoin-settings-off = Bu ayarları değiştirmek için Voice Rejoin'i açın.
+voice-rejoin-start-muted = Yeniden katılırken sessiz başla
+voice-rejoin-start-muted-hint = Otomatik yeniden katılmadan sonra mikrofonu sessiz tut.
+voice-rejoin-toast = { $server } sunucusunda { $channel } kanalına yeniden katıldınız
+voice-rejoin-leave = Ayrıl

@@ -5636,3 +5636,10 @@ audio-speed = 播放速度
 split-large-messages-will-send = 将以 { $count } 条消息发送
 split-large-messages-too-long = 这条消息太长，无法拆分。需要超过 { $count } 条消息。
 split-large-messages-failed = 部分消息无法发送。其余内容已放回输入框。
+## 1.4.0 voice rejoin
+
+voice-rejoin-settings-off = 开启 Voice Rejoin 后才能更改这些设置。
+voice-rejoin-start-muted = 重新加入时以静音状态开始
+voice-rejoin-start-muted-hint = 自动重新加入后保持麦克风静音。
+voice-rejoin-toast = 已重新加入 { $server } 中的 { $channel }
+voice-rejoin-leave = 离开
