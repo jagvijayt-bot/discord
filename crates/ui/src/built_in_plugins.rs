@@ -33,6 +33,7 @@ pub const READ_ALL_NOTIFICATIONS_BUTTON: &str = "read-all-notifications-button";
 pub const RELATIONSHIP_NOTIFIER: &str = "relationship-notifier";
 pub const SPLIT_LARGE_MESSAGES: &str = "split-large-messages";
 pub const TRANSLATE: &str = "translate";
+pub const TIMEZONES: &str = "timezones";
 pub const USER_VOICE_SHOW: &str = "user-voice-show";
 pub const VOICE_CHAT_DOUBLE_CLICK: &str = "voice-chat-double-click";
 pub const VOICE_REJOIN: &str = "voice-rejoin";
@@ -78,7 +79,7 @@ impl Plugin {
 	fn has_settings(&self) -> bool {
 		matches!(
 			self.id,
-			ANIMATIONS | SPOTIFY_ISLAND | TRANSLATE | VOICE_REJOIN
+			ANIMATIONS | SPOTIFY_ISLAND | TRANSLATE | VOICE_REJOIN | TIMEZONES
 		)
 	}
 
@@ -120,6 +121,7 @@ impl Plugin {
 			"silent-message-toggle" => Icon::Bell,
 			SPLIT_LARGE_MESSAGES => Icon::Send,
 			SPOTIFY_ISLAND => Icon::Spotify,
+			TIMEZONES => Icon::Globe,
 			TRANSLATE => Icon::Globe,
 			"typing-tweaks" => Icon::Pencil,
 			USER_VOICE_SHOW => Icon::Speaker,
@@ -436,6 +438,12 @@ const PLUGINS: &[Plugin] = &[
 		id: SPOTIFY_ISLAND,
 		name: "Spotify Dynamic Island",
 		description: "Live Spotify now-playing Dynamic Island with play/pause, skip, seek, and album art.",
+		kind: Kind::Native,
+	},
+	Plugin {
+		id: TIMEZONES,
+		name: "Timezones",
+		description: "Set a fixed UTC offset for anyone and see their local time on messages and profile cards.",
 		kind: Kind::Native,
 	},
 	Plugin {
@@ -870,6 +878,7 @@ impl MessagingUi {
 			Some(SPOTIFY_ISLAND) => self.spotify_island_settings_dialog(ctx),
 			Some(TRANSLATE) => self.translate_settings_dialog(ctx),
 			Some(VOICE_REJOIN) => self.voice_rejoin_settings_dialog(ctx),
+			Some(TIMEZONES) => self.timezones_settings_dialog(ctx),
 			_ => false,
 		};
 		if close {
@@ -1189,6 +1198,58 @@ impl MessagingUi {
 							if design::switch(ui, &label, Some(&hint), &mut start_muted).changed() {
 								self.voice_rejoin_start_unmuted = !start_muted;
 							}
+						});
+				});
+			});
+			d.footer(|ui| {
+				close = crate::dialog::action(
+					ui,
+					"extensions-ui-show-result-close",
+					crate::dialog::Action::Neutral,
+				)
+				.clicked();
+			});
+		});
+		close || response.close
+	}
+
+	fn timezones_settings_dialog(&mut self, ctx: &egui::Context) -> bool {
+		let enabled = self.built_in_on(TIMEZONES);
+		let colors = design::palette_for(ctx);
+		let mut close = false;
+		let response = crate::dialog::Dialog::new(
+			"timezones-plugin-settings",
+			crate::i18n::translate_args("extensions-ui-settings-title", &[("name", "Timezones")]),
+		)
+		.subtitle(format!(
+			"{} Melon",
+			crate::i18n::translate("extensions-ui-card-body-by")
+		))
+		.width(520.0)
+		.show(ctx, |d| {
+			d.scroll(220.0, |ui| {
+				if !enabled {
+					design::hint(ui, &crate::i18n::translate("timezones-settings-off"));
+					ui.add_space(8.0);
+				}
+				let settings = &mut self.timezones.settings;
+				ui.add_enabled_ui(enabled, |ui| {
+					egui::Frame::new()
+						.fill(colors.raised)
+						.stroke(egui::Stroke::new(1.0, colors.border))
+						.corner_radius(10)
+						.inner_margin(egui::Margin::symmetric(14, 10))
+						.show(ui, |ui| {
+							ui.set_width(ui.available_width());
+							let label = crate::i18n::translate("timezones-show-in-messages");
+							let detail =
+								crate::i18n::translate("timezones-show-in-messages-detail");
+							design::switch(
+								ui,
+								&label,
+								Some(detail.as_str()),
+								&mut settings.show_in_messages,
+							);
 						});
 				});
 			});

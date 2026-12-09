@@ -24,6 +24,18 @@ the quick switcher, and notification behaviour is unchanged. Once the live guild
 known, IDs of servers the account has left are pruned and the row is rewritten. Logout deletes
 the account's row with its other local data; the list is never sent to Discord.
 
+## Timezones (December 9, 2026)
+
+The built-in Timezones plugin is off by default and stores only fixed UTC offsets, never a
+timezone database, current location or network lookup. Each account keeps at most 1,000
+`user`/offset pairs in the `user_timezones` table (SQLite schema 29, account-isolated and
+removed by logout like the other account rows); saving beyond that drops the oldest-set entry.
+Offsets are validated as whole 15-minute steps inside UTC−12:00..=UTC+14:00 both when written
+and when read, and invalid or duplicate rows are skipped on load. The optional "Show in
+messages" switch is a device preference in the bounded `app_preferences` row (absent in older
+rows, which keep it off). The local time shown for a person is computed from the clock and the
+stored offset only; daylight saving changes are not detected and must be updated by hand.
+
 ## Corrupt local-store quarantine and opt-in translation (December 7, 2026)
 
 - **Corrupt database recovery (`KI-009`).** On startup, `LocalStore::open_default_recovering`

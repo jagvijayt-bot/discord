@@ -4931,6 +4931,63 @@ fn card_view(
 											}
 										});
 									}
+									if !user.webhook
+										&& crate::built_in_plugins::on(
+											ui.ctx(),
+											crate::timezones::PLUGIN,
+										) {
+										let offset =
+											crate::timezones::offset_for(ui.ctx(), user.id);
+										section(
+											ui,
+											&theme,
+											&mut sections,
+											"timezones-heading",
+											full,
+										);
+										ui.horizontal_wrapped(|ui| {
+											ui.spacing_mut().item_spacing.x = 6.0;
+											icons::inline(ui, Icon::Globe, 16.0, theme.muted);
+											if offset.is_some() {
+												ui.ctx().request_repaint_after(
+													crate::local_time::TIMESTAMP_REFRESH,
+												);
+											}
+											if let Some(offset) = offset {
+												ui.label(
+													RichText::new(
+														crate::timezones::local_time_text(
+															offset,
+															time::OffsetDateTime::now_utc(),
+														),
+													)
+													.size(body),
+												);
+											}
+											let set = design::button(
+												ui,
+												&crate::i18n::translate(if offset.is_some() {
+													"timezones-change"
+												} else {
+													"timezones-set"
+												}),
+												design::ButtonKind::Neutral,
+											);
+											if set.clicked() {
+												crate::timezones::request_picker(ui.ctx(), user.id);
+											}
+											if offset.is_some()
+												&& design::button(
+													ui,
+													&crate::i18n::translate("timezones-clear"),
+													design::ButtonKind::Neutral,
+												)
+												.clicked()
+											{
+												crate::timezones::request_clear(ui.ctx(), user.id);
+											}
+										});
+									}
 									friends_since(
 										ui,
 										&theme,

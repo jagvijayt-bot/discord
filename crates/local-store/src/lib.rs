@@ -2,6 +2,7 @@
 mod account_presence;
 mod channel_preferences;
 mod guild_preferences;
+mod user_timezones;
 use model::{Id, Message, ReadingPreferences, User};
 use rusqlite::{Connection, OptionalExtension, params};
 use std::{
@@ -198,6 +199,10 @@ pub struct AppPreferences {
 	/// preferences, which keep the island's original accent, compact start and glass card.
 	#[serde(default)]
 	pub spotify_island: Option<SpotifyIslandPreferences>,
+	/// Settings for the built-in Timezones plugin. Absent in older preferences, which keep
+	/// the author's local time out of message tooltips.
+	#[serde(default)]
+	pub timezones: TimezonePreferences,
 	/// Spotify synced lyrics (lrclib.net): opt-in switch and placement. Absent in older
 	/// preferences, which keep lyrics off. Track metadata is never stored.
 	pub lyrics: LyricsPreferences,
@@ -288,6 +293,14 @@ impl Default for SpotifyIslandPreferences {
 			solid_background: false,
 		}
 	}
+}
+
+/// Persisted settings for the built-in Timezones plugin.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct TimezonePreferences {
+	/// Show the author's local time in a message timestamp tooltip.
+	pub show_in_messages: bool,
 }
 
 /// Persisted settings for the built-in Animations plugin.
@@ -478,6 +491,7 @@ impl Default for AppPreferences {
 			built_in_plugins: None,
 			animations: Some(AnimationPreferences::default()),
 			spotify_island: Some(SpotifyIslandPreferences::default()),
+			timezones: TimezonePreferences::default(),
 			lyrics: LyricsPreferences::default(),
 			theme_cover_background: None,
 			background: BackgroundPreferences::default(),
@@ -1075,6 +1089,13 @@ impl LocalStore {
             CREATE TABLE IF NOT EXISTS guild_preferences(
                 account TEXT PRIMARY KEY NOT NULL,
                 value TEXT NOT NULL CHECK(typeof(value)='text' AND length(CAST(value AS BLOB))<=16384)
+            );
+            CREATE TABLE IF NOT EXISTS user_timezones(
+                account TEXT NOT NULL,
+                user TEXT NOT NULL,
+                position INTEGER NOT NULL CHECK(typeof(position)='integer' AND position BETWEEN 0 AND 999),
+                offset_minutes INTEGER NOT NULL CHECK(typeof(offset_minutes)='integer' AND offset_minutes BETWEEN -720 AND 840),
+                PRIMARY KEY(account,user)
             );
             CREATE TABLE IF NOT EXISTS account_presence(
                 account TEXT PRIMARY KEY NOT NULL,
@@ -2278,6 +2299,7 @@ impl LocalStore {
 			"gif_favorites",
 			"channel_preferences",
 			"guild_preferences",
+			"user_timezones",
 			"account_presence",
 			"startup_snapshots",
 			"accounts",

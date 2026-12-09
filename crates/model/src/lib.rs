@@ -36,6 +36,7 @@ pub mod server_invites;
 pub mod server_roles;
 pub mod server_settings;
 pub use guild_preferences::GuildPreferences;
+pub mod timezones;
 pub use reading_preferences::{ReadingPreferences, TextSizes};
 mod cache_preferences;
 pub use cache_preferences::*;

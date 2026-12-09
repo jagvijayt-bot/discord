@@ -1518,6 +1518,30 @@ fn queue_guild_preferences(
 	accepted
 }
 
+fn queue_user_timezones(
+	cache: Option<&cache::Cache>,
+	messaging: &mut ui::MessagingUi,
+	generation: u64,
+	account: model::Id,
+) -> bool {
+	if !messaging.timezones.reload || messaging.timezones.load_pending {
+		return false;
+	}
+	let Some(cache) = cache else {
+		messaging.timezones.reload = false;
+		messaging.timezones.status =
+			"Local storage is unavailable; timezones could not be restored.";
+		return false;
+	};
+	let accepted = cache.queue(generation, account, cache::Operation::LoadUserTimezones);
+	messaging.timezones.reload = !accepted;
+	messaging.timezones.load_pending = accepted;
+	if accepted {
+		messaging.timezones.status = "";
+	}
+	accepted
+}
+
 fn wants_cached_history(state: &State, channel: model::Id, request: u64) -> bool {
 	state.selected == Some(channel)
 		&& state.request == request
@@ -5523,6 +5547,12 @@ impl Desktop {
 							self.messaging.guild_preferences_load_pending = false;
 							self.messaging.guild_preferences_status = "Local storage worker stopped; restart Melon Discord to restore hidden servers.";
 						}
+						if self.messaging.timezones.reload || self.messaging.timezones.load_pending
+						{
+							self.messaging.timezones.reload = false;
+							self.messaging.timezones.load_pending = false;
+							self.messaging.timezones.status = "Local storage worker stopped; restart Melon Discord to restore timezones.";
+						}
 						presence_cache_stopped = self.presence_load_pending;
 						break;
 					}
@@ -5729,6 +5759,29 @@ impl Desktop {
 						""
 					} else {
 						"Could not save hidden servers."
+					};
+				}
+				cache::Outcome::UserTimezones(result) => {
+					self.messaging.timezones.load_pending = false;
+					self.messaging.timezones.reload = false;
+					match result {
+						Ok(values) => self.messaging.timezones.restore(values),
+						Err(error) => {
+							self.messaging.timezones.status = match error {
+								local_store::StoreError::Incompatible => {
+									"Saved timezones are damaged or incompatible with this build."
+								}
+								_ => "Could not read timezones from local storage.",
+							};
+						}
+					}
+				}
+				cache::Outcome::UserTimezonesSaved(result) => {
+					self.messaging.timezones.save_pending = false;
+					self.messaging.timezones.status = if result.is_ok() {
+						""
+					} else {
+						"Could not save timezones."
 					};
 				}
 				cache::Outcome::GifFavorites(favorites) => {
@@ -6198,6 +6251,9 @@ impl Desktop {
 					&& !self.messaging.guild_preferences_load_pending
 				{
 					self.messaging.guild_preferences_reload = true;
+				}
+				if !self.messaging.timezones.loaded() && !self.messaging.timezones.load_pending {
+					self.messaging.timezones.reload = true;
 				}
 				if let Some(store) = &self.store {
 					// The active entry restores on launch; the per-account entry backs the switcher.
@@ -8502,6 +8558,12 @@ impl eframe::App for Desktop {
 				self.state.generation,
 				user.id,
 			));
+			self.cache_pending += usize::from(queue_user_timezones(
+				self.cache.as_ref(),
+				&mut self.messaging,
+				self.state.generation,
+				user.id,
+			));
 		}
 		if self.messaging.channel_preferences_changed
 			&& !self.messaging.channel_preferences_save_pending
@@ -8536,6 +8598,19 @@ impl eframe::App for Desktop {
 						"Could not save hidden servers."
 					};
 			}
+		}
+		if !self.messaging.timezones.save_pending
+			&& let Some(values) = self.messaging.timezones.take_changed()
+			&& !self.state.demo
+			&& !self.fixture_only
+		{
+			self.messaging.timezones.save_pending =
+				self.queue_cache(cache::Operation::SaveUserTimezones(values));
+			self.messaging.timezones.status = if self.messaging.timezones.save_pending {
+				""
+			} else {
+				"Could not save timezones."
+			};
 		}
 		if let Some(variant) = self.messaging.theme_variant_changed.take() {
 			self.variant_changed = true;

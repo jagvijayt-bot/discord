@@ -125,6 +125,7 @@ mod slash_builtin;
 mod slash_commands;
 mod stickers;
 mod timestamp_picker;
+pub mod timezones;
 /// Synthetic global profile used exclusively by the desktop's offline command adapter.
 #[cfg(any(test, feature = "demo"))]
 pub fn synthetic_own_profile(user: &model::User) -> model::UserProfile {
@@ -429,6 +430,8 @@ pub struct MessagingUi {
 	pub guild_preferences_reload: bool,
 	pub guild_preferences_save_pending: bool,
 	pub guild_preferences_status: &'static str,
+	/// Saved per-person timezones from the built-in Timezones plugin.
+	pub timezones: timezones::Timezones,
 	/// Saved per-server channels still need to reach this session's navigation memory.
 	last_channels_seed: bool,
 	last_channel_recorded: Option<Id>,
@@ -6045,6 +6048,15 @@ impl MessagingUi {
 		self.avatars.set_animation(animate);
 		self.avatars.sync_pass(ui.ctx().cumulative_pass_nr());
 		let commands = self.show_frame(ui, state);
+		if let Some(user) = timezones::take_clear_request(ui.ctx()) {
+			self.timezones.clear(user);
+		}
+		if let Some(edit) = timezones::dialog(ui.ctx(), self.timezones.offsets()) {
+			match edit {
+				timezones::Edit::Set(user, offset) => self.timezones.set(user, offset),
+				timezones::Edit::Clear(user) => self.timezones.clear(user),
+			}
+		}
 		self.end_frame_snapshot(ui.ctx());
 		if self.built_in_on(built_in_plugins::PARTY_MODE)
 			&& commands
@@ -6097,6 +6109,7 @@ impl MessagingUi {
 		self.clear_inactive_composer_undo(ui.ctx(), state.generation, state.selected);
 		interface_tweaks::publish(ui.ctx(), &self.interface_tweaks);
 		built_in_plugins::publish(ui.ctx(), &self.built_in_plugins);
+		self.timezones.publish(ui.ctx());
 		motion::publish(
 			ui.ctx(),
 			self.built_in_on(built_in_plugins::ANIMATIONS),

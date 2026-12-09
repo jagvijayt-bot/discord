@@ -213,6 +213,13 @@ impl Settings {
 			} else {
 				stored_lyrics(ui.spotify_lyrics)
 			},
+			timezones: if ui.safe_mode {
+				self.current.timezones
+			} else {
+				local_store::TimezonePreferences {
+					show_in_messages: ui.timezones.settings.show_in_messages,
+				}
+			},
 			// The cover choice and the window picture are one setting: whichever source is
 			// live now is the one written back.
 			theme_cover_background: match &background.source {
@@ -299,6 +306,7 @@ impl Settings {
 		ui.extensions.bar_left = value.plugin_bar_left;
 		ui.animation_settings = from_stored_animations(value.animations.unwrap_or_default());
 		ui.spotify.settings = from_stored_spotify_island(value.spotify_island.unwrap_or_default());
+		ui.timezones.settings.show_in_messages = value.timezones.show_in_messages;
 		ui.spotify_lyrics = if ui.safe_mode {
 			// Safe mode leaves plugins off for this run without replacing what was saved.
 			ui::spotify_lyrics::Settings::default()

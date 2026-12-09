@@ -306,6 +306,30 @@ pub(super) fn contents(
 			roles_menu(ui, state, guild, user.id, action);
 		}
 	}
+	if !user.webhook && crate::built_in_plugins::on(ui.ctx(), crate::timezones::PLUGIN) {
+		ui.separator();
+		if ui
+			.button(crate::i18n::translate(
+				if crate::timezones::offset_for(ui.ctx(), user.id).is_some() {
+					"timezones-change"
+				} else {
+					"timezones-set"
+				},
+			))
+			.clicked()
+		{
+			crate::timezones::request_picker(ui.ctx(), user.id);
+			ui.close();
+		}
+		if crate::timezones::offset_for(ui.ctx(), user.id).is_some()
+			&& ui
+				.button(crate::i18n::translate("timezones-clear"))
+				.clicked()
+		{
+			crate::timezones::request_clear(ui.ctx(), user.id);
+			ui.close();
+		}
+	}
 	if user.webhook || state.user.as_ref().is_some_and(|own| own.id == user.id) {
 		// A webhook's id is not a user id, so only the own account gets the copy row.
 		if !user.webhook {

@@ -72,6 +72,8 @@ pub enum Operation {
 	SaveChannelPreferences(model::ChannelPreferences),
 	LoadGuildPreferences,
 	SaveGuildPreferences(model::GuildPreferences),
+	LoadUserTimezones,
+	SaveUserTimezones(Vec<(Id, i16)>),
 	LoadAccountPresences,
 	SaveAccountPresence(model::OwnPresence),
 	LoadAccounts,
@@ -128,6 +130,8 @@ pub enum Outcome {
 	ChannelPreferencesSaved(Result<(), StoreError>),
 	GuildPreferences(Result<model::GuildPreferences, StoreError>),
 	GuildPreferencesSaved(Result<(), StoreError>),
+	UserTimezones(Result<Vec<(model::Id, i16)>, StoreError>),
+	UserTimezonesSaved(Result<(), StoreError>),
 	AccountPresences(Result<std::collections::BTreeMap<model::Id, model::OwnPresence>, StoreError>),
 	AccountPresenceSaved(Result<(), StoreError>),
 	/// The whole switcher roster, plus any accounts pruned to keep it bounded. Pruning is
@@ -299,6 +303,15 @@ impl Cache {
 				value.hidden.capacity() * size_of::<model::Id>()
 			}
 			Operation::SaveThemeVariant(value) => value.as_ref().map_or(0, String::capacity),
+			Operation::SaveUserTimezones(values) => {
+				if values.len() > 1000
+					|| values.iter().any(|(user, offset)| {
+						user.0 == 0 || !model::timezones::valid_offset_minutes(*offset)
+					}) {
+					return false;
+				}
+				values.capacity() * size_of::<(Id, i16)>()
+			}
 			Operation::SaveAccount(account) => {
 				if !account.is_valid() {
 					return false;
@@ -472,6 +485,18 @@ fn execute(
 				Err(error) => Err(*error),
 			});
 		}
+		Operation::LoadUserTimezones => {
+			return Outcome::UserTimezones(match store {
+				Ok(store) => store.user_timezones(account),
+				Err(error) => Err(*error),
+			});
+		}
+		Operation::SaveUserTimezones(values) => {
+			return Outcome::UserTimezonesSaved(match store {
+				Ok(store) => store.save_user_timezones(account, values),
+				Err(error) => Err(*error),
+			});
+		}
 		Operation::LoadAccountPresences => {
 			return Outcome::AccountPresences(match store {
 				Ok(store) => store.account_presences(),
@@ -639,6 +664,8 @@ fn execute(
 		| Operation::SaveChannelPreferences(_)
 		| Operation::LoadGuildPreferences
 		| Operation::SaveGuildPreferences(_)
+		| Operation::LoadUserTimezones
+		| Operation::SaveUserTimezones(_)
 		| Operation::SaveAppPreferences(_)
 		| Operation::LoadReadingPreferences
 		| Operation::SaveReadingPreferences(_)
@@ -662,6 +689,8 @@ fn execute(
 			| Operation::SaveChannelPreferences(_)
 			| Operation::LoadGuildPreferences
 			| Operation::SaveGuildPreferences(_)
+			| Operation::LoadUserTimezones
+			| Operation::SaveUserTimezones(_)
 			| Operation::SaveAppPreferences(_)
 			| Operation::LoadReadingPreferences
 			| Operation::SaveReadingPreferences(_)

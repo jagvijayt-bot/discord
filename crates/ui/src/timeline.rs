@@ -999,7 +999,9 @@ fn starter_row(
 									.size(12.0)
 									.color(colors.muted),
 							)
-							.on_hover_text_with(|| crate::local_time::full(time));
+							.on_hover_text_with(|| {
+								crate::timezones::timestamp_hover(ui, &message.author, time)
+							});
 						},
 					);
 					ui.add(
@@ -4474,7 +4476,11 @@ impl TimelineView {
 														.color(colors.muted),
 												)
 												.on_hover_text_with(|| {
-													crate::local_time::full(time)
+													crate::timezones::timestamp_hover(
+														ui,
+														&message.author,
+														time,
+													)
 												});
 											surface.exclude(time.rect);
 										},
@@ -4725,7 +4731,11 @@ impl TimelineView {
 														.color(colors.muted),
 													)
 													.on_hover_text_with(|| {
-														crate::local_time::full(time)
+														crate::timezones::timestamp_hover(
+															ui,
+															&message.author,
+															time,
+														)
 													});
 												surface.exclude(time.rect);
 											},
@@ -5572,7 +5582,9 @@ impl TimelineView {
 								ui.scope_id().with("timestamp"),
 								egui::Sense::hover(),
 							)
-							.on_hover_text_with(|| crate::local_time::full(time));
+							.on_hover_text_with(|| {
+								crate::timezones::timestamp_hover(ui, &message.author, time)
+							});
 						}
 						let own = state
 							.user
