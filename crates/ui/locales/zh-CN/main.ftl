@@ -5699,3 +5699,6 @@ timezones-cities-plus-720 = 奥克兰、斐济
 timezones-cities-plus-765 = 查塔姆群岛
 timezones-cities-plus-780 = 阿皮亚
 timezones-cities-plus-840 = 基里蒂马蒂
+## 1.4.0 bot apps
+apps-menu-loading = 正在加载应用…
+apps-menu-error = 无法加载应用：{ $error }

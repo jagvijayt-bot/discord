@@ -46,6 +46,10 @@ pub struct Command {
 	pub permissions: CommandPermissions,
 	#[serde(skip)]
 	pub application_permissions: CommandPermissions,
+	/// Whether this row came from the account's own user-install index rather than a
+	/// guild or bot-DM index. Unofficial/undocumented source; never sent on the wire.
+	#[serde(skip)]
+	pub user_installed: bool,
 }
 
 /// Account-index overrides; `user` applies only to the current account.

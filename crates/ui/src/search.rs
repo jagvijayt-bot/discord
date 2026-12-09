@@ -1697,18 +1697,34 @@ impl SearchUi {
 				&actions,
 				extensions::Placement::Top,
 			));
-			// The same apps' message commands the timeline's menu offers, from the shared index.
+			// The same apps' message commands the timeline's menu offers, from the shared indexes.
 			// The core runs message commands only on the open channel's live messages.
 			let apps = state.application_commands_of(hit.channel, 3);
-			if state.selected == Some(hit.channel) && !apps.is_empty() {
+			let apps_loading = state.application_commands_loading(hit.channel);
+			let apps_error = state.application_commands_error(hit.channel);
+			if state.selected == Some(hit.channel)
+				&& (!apps.is_empty() || apps_loading || apps_error.is_some())
+			{
 				ui.menu_button(
 					crate::i18n::translate("timeline-message-actions-apps"),
 					|ui| {
 						ui.set_min_width(200.0);
-						for command in apps {
+						if apps.is_empty() {
+							let note = if apps_loading {
+								crate::i18n::translate("apps-menu-loading")
+							} else {
+								crate::i18n::translate_args(
+									"apps-menu-error",
+									&[("error", apps_error.unwrap_or_default())],
+								)
+							};
+							crate::slash_commands::apps_menu_note(ui, &note);
+						} else {
 							let icon = Some((&mut *avatars, state.demo));
-							if crate::slash_commands::menu_app_row(ui, command, icon) {
-								self.app_request = Some((command.id, hit.id));
+							if let Some(command) =
+								crate::slash_commands::apps_menu_contents(ui, &apps, icon)
+							{
+								self.app_request = Some((command, hit.id));
 								ui.close();
 							}
 						}

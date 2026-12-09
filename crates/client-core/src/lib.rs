@@ -100,6 +100,12 @@ pub enum Command {
 	ApplicationCommands {
 		channel: Id,
 		guild: Option<Id>,
+		/// Interaction context of `channel`: 0 GUILD, 1 BOT_DM, 2 PRIVATE_CHANNEL.
+		context: u8,
+		request: u64,
+	},
+	/// The account's own user-install command index; shared by every conversation.
+	UserApplicationCommands {
 		request: u64,
 	},
 	MemberSearch(member_search::Request),
@@ -524,6 +530,10 @@ pub enum Event {
 		request: u64,
 		result: Result<Vec<model::application_commands::Command>, auth::Failure>,
 	},
+	UserApplicationCommands {
+		request: u64,
+		result: Result<Vec<model::application_commands::Command>, auth::Failure>,
+	},
 	MemberSearch {
 		request: member_search::Request,
 		result: Result<Vec<Member>, auth::Failure>,
@@ -833,6 +843,8 @@ pub struct State {
 	pub stickers: stickers::Stickers,
 	pub interactions: interactions::Interactions,
 	pub application_commands: application_commands::Catalog,
+	/// The signed-in account's own user-install commands, cached apart from any guild.
+	pub user_application_commands: application_commands::Catalog,
 	pub game_mentions: game_mentions::Catalog,
 	pub messaging_permissions: messaging_permissions::Settings,
 	pub guild_folders: Option<model::guild_folders::Settings>,
@@ -1100,6 +1112,7 @@ impl Default for State {
 			stickers: Default::default(),
 			interactions: Default::default(),
 			application_commands: Default::default(),
+			user_application_commands: Default::default(),
 			messaging_permissions: Default::default(),
 			guild_folders: None,
 			folders_pending: false,
@@ -2279,6 +2292,15 @@ impl State {
 				);
 				return;
 			}
+			Command::UserApplicationCommands { request } => {
+				self.apply_user_application_commands(
+					*request,
+					Err(auth::Failure::ProtocolAt(
+						"Application commands were not queued; try again",
+					)),
+				);
+				return;
+			}
 			Command::StickerPacks => {
 				self.stickers.loading = false;
 				self.stickers.error = Some("Sticker packs were not queued; try again");
@@ -2900,6 +2922,7 @@ impl State {
 			self.posts.clear_summaries();
 			self.interactions.reset();
 			self.application_commands.clear();
+			self.user_application_commands.clear();
 			self.local_game_activity = Default::default();
 			self.invalidate_messaging_permissions(None);
 			self.interrupt_own_profile();
@@ -3303,6 +3326,10 @@ impl State {
 				result,
 			} => {
 				self.apply_application_commands(channel, request, result);
+				Ok(())
+			}
+			Event::UserApplicationCommands { request, result } => {
+				self.apply_user_application_commands(request, result);
 				Ok(())
 			}
 			Event::Polls(event) => self.apply_poll(event),
@@ -4580,6 +4607,7 @@ impl State {
 		}
 		if failure.ends_session() {
 			self.application_commands.clear();
+			self.user_application_commands.clear();
 			self.interrupt_stickers();
 			self.interrupt_gif_favorites();
 			self.invalidate_messaging_permissions(Some(failure));
@@ -4708,6 +4736,18 @@ impl Event {
 							})
 							.sum::<usize>()
 				}),
+				Self::UserApplicationCommands { result, .. } => {
+					result.as_ref().map_or(0, |commands| {
+						commands.capacity() * size_of::<model::application_commands::Command>()
+							+ commands
+								.iter()
+								.map(|command| {
+									command.bytes()
+										- size_of::<model::application_commands::Command>()
+								})
+								.sum::<usize>()
+					})
+				}
 				Self::Startup(startup) => startup.bytes(),
 				Self::MessagingPermissions { result, .. } => result
 					.as_ref()

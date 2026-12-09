@@ -267,19 +267,31 @@ pub(super) fn contents(
 	if !user.webhook
 		&& let Some(channel) = state.selected
 	{
-		// Apps' USER commands act on this person; the index belongs to the open conversation.
+		// Apps' USER commands act on this person; both indexes belong to the open conversation.
 		let commands = state.application_commands_of(channel, 2);
-		if !commands.is_empty() {
+		let loading = state.application_commands_loading(channel);
+		let error = state.application_commands_error(channel);
+		if !commands.is_empty() || loading || error.is_some() {
 			ui.menu_button(crate::i18n::translate("user-menu-apps"), |ui| {
 				ui.set_min_width(200.0);
-				for command in commands {
-					if crate::slash_commands::menu_app_row(ui, command, None) {
-						*action = Some(Action::AppCommand {
-							command: command.id,
-							user: user.id,
-						});
-						ui.close();
-					}
+				if commands.is_empty() {
+					let note = if loading {
+						crate::i18n::translate("apps-menu-loading")
+					} else {
+						crate::i18n::translate_args(
+							"apps-menu-error",
+							&[("error", error.unwrap_or_default())],
+						)
+					};
+					crate::slash_commands::apps_menu_note(ui, &note);
+				} else if let Some(command) =
+					crate::slash_commands::apps_menu_contents(ui, &commands, None)
+				{
+					*action = Some(Action::AppCommand {
+						command,
+						user: user.id,
+					});
+					ui.close();
 				}
 			});
 		}

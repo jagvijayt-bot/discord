@@ -2162,6 +2162,8 @@ fn message_actions(
 		&[&model::application_commands::Command],
 		&mut Option<(Id, Id)>,
 		Option<(&mut crate::avatars::Avatars, bool)>,
+		bool,
+		Option<&'static str>,
 	),
 	translation: (
 		&mut Option<(Id, Id, String)>,
@@ -2174,7 +2176,7 @@ fn message_actions(
 	let (own, can_reply, can_edit, can_delete) = actions;
 	let (can_pin, pinned, pin_request) = pin;
 	let (can_thread, thread_request) = thread;
-	let (apps, app_request, mut app_icons) = apps;
+	let (apps, app_request, mut app_icons, apps_loading, apps_error) = apps;
 	let (translate_request, browser_opening, truncated_translation) = translation;
 	popup.show(|ui| {
 		ui.set_min_width(160.0);
@@ -2189,17 +2191,29 @@ fn message_actions(
 			extension_actions,
 			extensions::Placement::Top,
 		));
-		if !apps.is_empty() {
+		if !apps.is_empty() || apps_loading || apps_error.is_some() {
 			ui.menu_button(
 				crate::i18n::translate("timeline-message-actions-apps"),
 				|ui| {
 					ui.set_min_width(200.0);
-					for command in apps {
+					if apps.is_empty() {
+						let note = if apps_loading {
+							crate::i18n::translate("apps-menu-loading")
+						} else {
+							crate::i18n::translate_args(
+								"apps-menu-error",
+								&[("error", apps_error.unwrap_or_default())],
+							)
+						};
+						crate::slash_commands::apps_menu_note(ui, &note);
+					} else {
 						let icon = app_icons
 							.as_mut()
 							.map(|(avatars, demo)| (&mut **avatars, *demo));
-						if crate::slash_commands::menu_app_row(ui, command, icon) {
-							*app_request = Some((command.id, message.id));
+						if let Some(command) =
+							crate::slash_commands::apps_menu_contents(ui, apps, icon)
+						{
+							*app_request = Some((command, message.id));
 							ui.close();
 						}
 					}
@@ -6049,6 +6063,8 @@ impl TimelineView {
 									&state.application_commands_of(message.channel, 3),
 									&mut self.message_app_request,
 									Some((&mut *avatars, state.demo)),
+									state.application_commands_loading(message.channel),
+									state.application_commands_error(message.channel),
 								),
 								(
 									&mut self.translate_request,
@@ -8330,7 +8346,7 @@ mod tests {
 							(own, &mut thread_request),
 							(false, &mut None),
 							None,
-							(&[], &mut None, None),
+							(&[], &mut None, None, false, None),
 							(&mut None, &mut None, &mut None),
 						)
 					},

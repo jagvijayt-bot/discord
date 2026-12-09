@@ -99,7 +99,26 @@ struct Header {
 
 /// One bot's malformed or oversized command (or application row) is skipped rather than
 /// rejecting every bot in the channel; the catalog stays within its count and byte bounds.
-pub fn decode(bytes: &[u8], guild: Option<Id>) -> Result<Vec<Command>, DecodeError> {
+///
+/// `context` is the interaction context the index is fetched for: 0 GUILD, 1 BOT_DM,
+/// 2 PRIVATE_CHANNEL. Discord's documented contexts are filtered here.
+pub fn decode(bytes: &[u8], guild: Option<Id>, context: u8) -> Result<Vec<Command>, DecodeError> {
+	decode_index(bytes, guild, Some(context), false)
+}
+
+/// Decodes the account's own user-install command index. This endpoint is unofficial and
+/// undocumented; commands keep every context because the account index is shared by guilds
+/// and direct messages, and availability is re-checked per conversation afterwards.
+pub fn decode_user(bytes: &[u8]) -> Result<Vec<Command>, DecodeError> {
+	decode_index(bytes, None, None, true)
+}
+
+fn decode_index(
+	bytes: &[u8],
+	guild: Option<Id>,
+	context: Option<u8>,
+	user_installed: bool,
+) -> Result<Vec<Command>, DecodeError> {
 	let index: Index = crate::decode(bytes)?;
 	let mut applications = BTreeMap::new();
 	// Applications whose rows were invalid: their commands' permissions are unknown, so skip them.
@@ -156,17 +175,20 @@ pub fn decode(bytes: &[u8], guild: Option<Id>) -> Result<Vec<Command>, DecodeErr
 		if !matches!(header.kind, 1..=3)
 			|| header.nsfw
 			|| header.guild_id.is_some_and(|id| Some(id) != guild)
-			|| header
-				.contexts
-				.as_ref()
-				.is_some_and(|contexts| !contexts.0.contains(&u8::from(guild.is_none())))
-			|| (guild.is_none() && header.dm_permission == Some(false))
+			|| context.is_some_and(|context| {
+				header
+					.contexts
+					.as_ref()
+					.is_some_and(|contexts| !contexts.0.contains(&context))
+			})
+			|| (context.is_some() && guild.is_none() && header.dm_permission == Some(false))
 		{
 			continue;
 		}
 		let Ok(mut command) = serde_json::from_str::<Command>(raw.get()) else {
 			continue;
 		};
+		command.user_installed = user_installed;
 		let Ok(permissions) = header.permissions.unwrap_or_default().checked() else {
 			continue;
 		};
@@ -193,4 +215,29 @@ pub fn decode(bytes: &[u8], guild: Option<Id>) -> Result<Vec<Command>, DecodeErr
 	debug_assert!(valid_catalog(&commands));
 	commands.shrink_to_fit();
 	Ok(commands)
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	#[test]
+	fn user_index_keeps_every_context_and_marks_account_commands() {
+		let bytes = br#"{
+			"application_commands":[
+				{"id":"1","version":"2","application_id":"3","type":2,"name":"Profile","contexts":[0,1,2]},
+				{"id":"4","version":"5","application_id":"3","type":3,"name":"Report","contexts":[2]},
+				{"id":"6","version":"7","application_id":"3","type":1,"name":"help","description":"Help","contexts":[0]}
+			],
+			"applications":[{"id":"3","name":"Synthetic App"}]
+		}"#;
+		let commands = decode_user(bytes).expect("account index");
+		assert_eq!(commands.len(), 3);
+		assert!(commands.iter().all(|command| command.user_installed));
+		assert_eq!(commands[0].application_name, "Synthetic App");
+		// The same index decoded for a guild context still drops non-guild commands.
+		let guild = decode(bytes, None, 0).expect("guild context");
+		assert_eq!(guild.len(), 2);
+		assert!(!guild.iter().any(|command| command.id == Id(4)));
+	}
 }

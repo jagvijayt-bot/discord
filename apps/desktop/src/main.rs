@@ -1720,6 +1720,7 @@ fn demo_fetch(command: &Command) -> bool {
 		Command::StickerPacks
 		| Command::Sticker(_)
 		| Command::ApplicationCommands { .. }
+		| Command::UserApplicationCommands { .. }
 		| Command::MemberSearch(_)
 		| Command::Invite { .. }
 		| Command::ForumSummaries { .. }
@@ -4362,10 +4363,15 @@ impl Desktop {
 					channel,
 					guild,
 					request,
+					..
 				} => Event::ApplicationCommands {
 					channel,
 					request,
 					result: Ok(slash_demo::catalog(guild)),
+				},
+				Command::UserApplicationCommands { request } => Event::UserApplicationCommands {
+					request,
+					result: Ok(slash_demo::user_catalog()),
 				},
 				Command::Interaction(request) => {
 					if matches!(

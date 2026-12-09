@@ -89,6 +89,7 @@ impl DiscordApi {
 		&self,
 		channel: model::Id,
 		guild: Option<model::Id>,
+		context: u8,
 	) -> Result<Vec<model::application_commands::Command>, Failure> {
 		if channel.0 == 0 || guild.is_some_and(|id| id.0 == 0) {
 			return Err(Failure::Protocol);
@@ -106,7 +107,31 @@ impl DiscordApi {
 				}
 				failure => failure,
 			})?;
-		discord_protocol::application_commands::decode(&bytes, guild).map_err(|_| {
+		discord_protocol::application_commands::decode(&bytes, guild, context).map_err(|_| {
+			Failure::ProtocolAt("Application commands are unsupported or exceed the catalog limit")
+		})
+	}
+	/// The signed-in account's own installed-app commands. This endpoint is unofficial and
+	/// undocumented; the official client is observed to use it. A failure leaves the
+	/// guild/channel index untouched.
+	pub(crate) async fn user_application_commands(
+		&self,
+	) -> Result<Vec<model::application_commands::Command>, Failure> {
+		let bytes = self
+			.request_limited(
+				wreq::Method::GET,
+				"/users/@me/application-command-index",
+				None,
+				discord_protocol::MAX_WIRE,
+			)
+			.await
+			.map_err(|failure| match failure {
+				Failure::Capacity => {
+					Failure::ProtocolAt("Application commands exceed the catalog limit")
+				}
+				failure => failure,
+			})?;
+		discord_protocol::application_commands::decode_user(&bytes).map_err(|_| {
 			Failure::ProtocolAt("Application commands are unsupported or exceed the catalog limit")
 		})
 	}
@@ -373,6 +398,7 @@ mod tests {
 				.execute(Command::ApplicationCommands {
 					channel: Id(21),
 					guild: Some(Id(20)),
+					context: 0,
 					request: 7,
 				})
 				.await
@@ -458,7 +484,7 @@ mod tests {
 			};
 			assert!(api.interaction(&request, None).await.is_ok());
 			assert!(matches!(
-				api.application_commands(Id(21), Some(Id(20))).await,
+				api.application_commands(Id(21), Some(Id(20)), 0).await,
 				Err(Failure::ProtocolAt(
 					"Application commands exceed the catalog limit"
 				))
@@ -470,7 +496,7 @@ mod tests {
 				"applications":[{"id":"12","name":"Synthetic App","icon":"../other"}]}))
 			.unwrap();
 			assert!(
-				discord_protocol::application_commands::decode(&invalid_icon, Some(Id(20)))
+				discord_protocol::application_commands::decode(&invalid_icon, Some(Id(20)), 0)
 					.unwrap()[0]
 					.application_icon
 					.is_none()
@@ -480,6 +506,7 @@ mod tests {
 				discord_protocol::application_commands::decode(
 					&serde_json::to_vec(index).unwrap(),
 					Some(Id(20)),
+					0,
 				)
 			};
 			let bare = decode_permissions(&permission_index).unwrap().remove(0);
@@ -532,7 +559,8 @@ mod tests {
 				assert!(
 					discord_protocol::application_commands::decode(
 						duplicate.as_bytes(),
-						Some(Id(20))
+						Some(Id(20)),
+						0,
 					)
 					.unwrap()
 					.is_empty()
@@ -562,7 +590,8 @@ mod tests {
 			assert!(
 				discord_protocol::application_commands::decode(
 					&vec![b' '; discord_protocol::MAX_WIRE + 1],
-					Some(Id(20))
+					Some(Id(20)),
+					0,
 				)
 				.is_err()
 			);
@@ -571,7 +600,8 @@ mod tests {
 					&serde_json::to_vec(&json!({
 				"application_commands":vec![json!({"type":2});2001]}))
 					.unwrap(),
-					Some(Id(20))
+					Some(Id(20)),
+					0,
 				)
 				.is_err()
 			);
@@ -601,6 +631,7 @@ mod tests {
 			default_member_permissions: None,
 			permissions: Default::default(),
 			application_permissions: Default::default(),
+			user_installed: false,
 		};
 		let message = Invocation {
 			command: command(3, "Report"),

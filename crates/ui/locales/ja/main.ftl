@@ -5669,3 +5669,6 @@ timezones-cities-plus-720 = オークランド、フィジー
 timezones-cities-plus-765 = チャタム諸島
 timezones-cities-plus-780 = アピア
 timezones-cities-plus-840 = キリティマティ
+## 1.4.0 bot apps
+apps-menu-loading = アプリを読み込み中…
+apps-menu-error = アプリを読み込めませんでした: { $error }

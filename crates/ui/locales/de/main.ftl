@@ -5695,3 +5695,6 @@ timezones-cities-plus-720 = Auckland, Fidschi
 timezones-cities-plus-765 = Chathaminseln
 timezones-cities-plus-780 = Apia
 timezones-cities-plus-840 = Kiritimati
+## 1.4.0 bot apps
+apps-menu-loading = Apps werden geladen…
+apps-menu-error = Apps konnten nicht geladen werden: { $error }

@@ -5741,3 +5741,6 @@ timezones-cities-plus-720 = Окленд, Фиджи
 timezones-cities-plus-765 = Чатем
 timezones-cities-plus-780 = Апиа
 timezones-cities-plus-840 = Киритимати
+## 1.4.0 bot apps
+apps-menu-loading = Загрузка приложений…
+apps-menu-error = Не удалось загрузить приложения: { $error }

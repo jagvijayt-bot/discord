@@ -4601,9 +4601,8 @@ impl MessagingUi {
 				.drafts
 				.get(&channel)
 				.is_some_and(|draft| draft.starts_with('/'))
-			&& let Some(command) = state.request_application_commands(channel, false)
 		{
-			commands.push(command);
+			commands.extend(state.request_application_commands(channel, false));
 		}
 		let composer_content = if editing_here {
 			self.editing
@@ -5431,9 +5430,8 @@ impl MessagingUi {
                             stacked
                         };
                         ctx.data_mut(|d| d.insert_temp(stack_id, (stacked, height)));
-                        if std::mem::take(&mut self.slash_commands.retry)
-                            && let Some(command) = state.request_application_commands(channel, true) {
-                            commands.push(command);
+                        if std::mem::take(&mut self.slash_commands.retry) {
+                            commands.extend(state.request_application_commands(channel, true));
                         }
                         let slash_run = std::mem::take(&mut self.slash_commands.run)
                             && keyboard_enabled && !self.ime_active && !ime_this_frame
@@ -7087,11 +7085,10 @@ impl MessagingUi {
 		message_fill: Option<(egui::layers::ShapeIdx, f32)>,
 	) {
 		let ctx = ui.ctx().clone();
-		// The Apps context menus need the shared guild (or bot-DM) command index; fetch it when
-		// the conversation opens and refresh it after the catalog TTL. Repeated calls dedupe.
-		if let Some(command) = state.request_application_commands(channel, false) {
-			commands.push(command);
-		}
+		// The Apps context menus need the shared guild (or bot-DM) and account command
+		// indexes; fetch them when the conversation opens and refresh after the catalog
+		// TTL. Repeated calls dedupe.
+		commands.extend(state.request_application_commands(channel, false));
 		let colors = design::palette(ui);
 		let background = design::window_palette(ui);
 		let message_surface =
@@ -10521,6 +10518,14 @@ mod composer_tests {
 				);
 				output.drop_without_applying_deltas();
 				ctx.input_mut(|input| input.keys_down.clear());
+				// Catalog reads are not writes; this test only guards user actions.
+				commands.retain(|command| {
+					!matches!(
+						command,
+						Command::ApplicationCommands { .. }
+							| Command::UserApplicationCommands { .. }
+					)
+				});
 				commands
 			};
 		let ctx = egui::Context::default();

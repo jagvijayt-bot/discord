@@ -379,13 +379,21 @@ and `/sticker [query]` open the existing picker. Failed app submissions expose t
 error and retain fields behind Edit again; retries require another explicit submission.
 
 Application discovery uses the unofficial normal-account
-`GET /guilds/{guild}/application-command-index` route for guild conversations and
-`GET /channels/{channel}/application-command-index` for one-to-one bot/app DMs.
-The [maintained client implementation](https://github.com/dolfies/discord.py-self/blob/master/discord/abc.py#L2403-L2457)
-establishes these routes and their rate-limit sensitivity. The active conversation's
-catalog loads on demand and is reused until navigation, invalidation or explicit refresh;
-typing filters locally. Account-installed commands from `/users/@me/application-command-index`,
-ordinary/group-DM app discovery, user/message context commands and Activities are excluded.
+`GET /guilds/{guild}/application-command-index` route for guild conversations,
+`GET /channels/{channel}/application-command-index` for one-to-one bot/app DMs, and the
+per-account `GET /users/@me/application-command-index` route (undocumented and unverified)
+for apps the reader installed to their own account. The account index is cached separately
+from any guild and reused across conversations until its TTL expires; a failure in either
+index leaves the other usable. The
+[maintained client implementation](https://github.com/dolfies/discord.py-self/blob/master/discord/abc.py#L2403-L2457)
+establishes the guild/channel routes and their rate-limit sensitivity. The active
+conversation's catalog loads on demand and is reused until navigation, invalidation or explicit
+refresh; typing filters locally. Account-installed commands also appear in friend DMs and group
+DMs, where only those commands are offered; in a server they require Use External Apps.
+User/message context commands are supported and Activities are excluded.
+
+Interaction contexts follow Discord's documented values: 0 GUILD, 1 BOT_DM (a one-to-one DM
+with a bot) and 2 PRIVATE_CHANNEL (a DM with a non-bot or a group DM).
 
 Slash submissions use type `2` on the existing unofficial `POST /interactions` route,
 including the active Gateway session, nonce, received command ID/version and validated
@@ -396,12 +404,13 @@ String arguments without choices offer the same member suggestions after a trail
 inserting a `<@id>` mention as Discord's string fields do; bots receive it as plain text.
 Required fields, declared limits, choices, command context and channel access are checked
 before sending. Serein requires Send Messages (Send Messages in Threads for threads) for
-all slash commands, plus Use Application Commands for guild application commands. The picker and
-submission path also check default member permission bits and received application/command
-overrides for the current user, roles and channel. User overrides precede role overrides;
-role allows win among matching roles, and threads inherit the parent channel's rules.
-Owners/administrators bypass command restrictions. Apps with no available commands are
-hidden from the rail, and read-only channels disable the composer and all slash commands.
+all slash commands, plus Use Application Commands for guild application commands and Use
+External Apps for account-installed apps in a server. The picker and submission path also
+check default member permission bits and received application/command overrides for the
+current user, roles and channel. User overrides precede role overrides; role allows win among
+matching roles, and threads inherit the parent channel's rules. Owners/administrators bypass
+command restrictions. Apps with no available commands are hidden from the rail, and
+read-only channels disable the composer and all slash commands.
 Permission changes that invalidate the catalog cause it to reload; changes made solely to
 server command overrides may require the picker's Refresh action. These index fields are
 [unofficial account metadata](https://github.com/dolfies/discord.py-self/blob/master/discord/types/command.py#L141-L171).

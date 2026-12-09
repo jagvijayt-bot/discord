@@ -5779,3 +5779,6 @@ timezones-cities-plus-720 = Auckland, Fiji
 timezones-cities-plus-765 = Chatham Islands
 timezones-cities-plus-780 = Apia
 timezones-cities-plus-840 = Kiritimati
+## 1.4.0 bot apps
+apps-menu-loading = Loading apps…
+apps-menu-error = Apps could not load: { $error }

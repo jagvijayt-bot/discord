@@ -10,6 +10,8 @@ pub const KICK_MEMBERS: u128 = 1 << 1;
 pub const BAN_MEMBERS: u128 = 1 << 2;
 pub const MANAGE_GUILD_EXPRESSIONS: u128 = 1 << 30;
 pub const USE_APPLICATION_COMMANDS: u128 = 1 << 31;
+/// Allows using apps installed to the reader's own account inside a server.
+pub const USE_EXTERNAL_APPS: u128 = 1 << 50;
 pub const CREATE_GUILD_EXPRESSIONS: u128 = 1 << 43;
 pub const CHANGE_NICKNAME: u128 = 1 << 26;
 pub const MANAGE_NICKNAMES: u128 = 1 << 27;

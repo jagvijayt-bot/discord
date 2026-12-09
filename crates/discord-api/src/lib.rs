@@ -1385,11 +1385,16 @@ impl DiscordApi {
 			Command::ApplicationCommands {
 				channel,
 				guild,
+				context,
 				request,
 			} => Event::ApplicationCommands {
 				channel,
 				request,
-				result: self.application_commands(channel, guild).await,
+				result: self.application_commands(channel, guild, context).await,
+			},
+			Command::UserApplicationCommands { request } => Event::UserApplicationCommands {
+				request,
+				result: self.user_application_commands().await,
 			},
 			Command::Interaction(request) => {
 				Event::Interaction(client_core::interactions::Event::Submitted {

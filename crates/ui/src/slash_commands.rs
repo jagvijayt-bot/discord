@@ -48,7 +48,7 @@ pub(super) struct Menu {
 	channel: Option<Id>,
 	generation: u64,
 	query: Option<String>,
-	stamp: (u64, bool, usize, bool, bool, bool),
+	stamp: ((u64, u64, bool, usize), bool, bool, bool),
 	filter: Filter,
 	items: Vec<Pick>,
 	applications: std::collections::BTreeSet<Id>,
@@ -203,11 +203,8 @@ impl Menu {
 						|| slash_builtin::parse(draft).is_none())
 			})
 			.map(|query| query.trim_end().to_lowercase());
-		let catalog = &state.application_commands;
 		let stamp = (
-			catalog.request,
-			catalog.loading,
-			catalog.commands.len(),
+			state.application_command_stamp(channel),
 			state.can_compose(channel),
 			state.can_request_application_commands(channel),
 			state.can_view(channel),
@@ -259,8 +256,8 @@ impl Menu {
 				}
 			}
 		}
-		for command in &state.application_commands.commands {
-			if command.kind != 1 || !state.can_use_application_command(channel, command) {
+		for command in state.application_commands_of(channel, 1) {
+			if !state.can_use_application_command(channel, command) {
 				continue;
 			}
 			self.applications.insert(command.application_id);
@@ -410,10 +407,11 @@ impl Menu {
 		// Discord parity: a bare "/" browses by application beside an icon rail; once the
 		// user types a name, one flat "commands matching" list with per-row icons takes over.
 		let flat = self.query.as_deref().is_some_and(|query| !query.is_empty());
-		let footer = self.error.is_some() || state.application_commands.error.is_some();
+		let footer = self.error.is_some() || state.application_commands_error(channel).is_some();
 		let footer_height = if footer { FOOTER } else { 0.0 };
 		// Application commands still loading lead the list as one group of placeholder rows.
-		let pending = state.application_commands.loading && self.filter != Filter::Builtins;
+		let pending =
+			state.application_commands_loading(channel) && self.filter != Filter::Builtins;
 		let placeholders = if pending { PLACEHOLDER_ROWS } else { 0 };
 		let groups = self
 			.items
@@ -574,7 +572,7 @@ impl Menu {
 					.scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
 					.show(&mut rail, |ui| {
 						let mut seen = std::collections::BTreeSet::new();
-						for command in &state.application_commands.commands {
+						for command in state.application_commands_of(channel, 1) {
 							if !self.applications.contains(&command.application_id)
 								|| !seen.insert(command.application_id)
 							{
@@ -720,10 +718,10 @@ impl Menu {
 		);
 		body.set_clip_rect(footer_rect);
 		body.spacing_mut().item_spacing.x = 8.0;
-		let Some(hint) = self.error.or(state.application_commands.error) else {
+		let Some(hint) = self.error.or(state.application_commands_error(channel)) else {
 			return;
 		};
-		if !state.application_commands.loading
+		if !state.application_commands_loading(channel)
 			&& state.can_request_application_commands(channel)
 			&& icons::button(
 				&mut body,
@@ -745,10 +743,12 @@ impl Menu {
 		let Some(active) = self.active.as_ref() else {
 			return false;
 		};
+		let Some(channel) = self.channel else {
+			return false;
+		};
 		let Some(command) = state
-			.application_commands
-			.commands
-			.iter()
+			.application_command_catalog(channel)
+			.into_iter()
 			.find(|command| command.id == active.id)
 		else {
 			return false;
@@ -771,18 +771,18 @@ impl Menu {
 		self.active.as_ref().is_some_and(|active| {
 			!state.interactions.busy()
 				&& state.interactions.modal.is_none()
-				&& state.application_commands_cover(channel)
-				&& !state.application_commands.loading
-				&& state.application_commands.error.is_none()
-				&& state.application_commands.commands.iter().any(|command| {
-					command.id == active.id
-						&& state.can_use_application_command(channel, command)
-						&& command.options_at(&active.path).is_ok_and(|options| {
-							!options
-								.iter()
-								.any(|option| option.kind == 11 && option.required)
-						})
-				})
+				&& state
+					.application_command_catalog(channel)
+					.into_iter()
+					.any(|command| {
+						command.id == active.id
+							&& state.can_use_application_command(channel, command)
+							&& command.options_at(&active.path).is_ok_and(|options| {
+								!options
+									.iter()
+									.any(|option| option.kind == 11 && option.required)
+							})
+					})
 		})
 	}
 	/// Replace the draft editor with a command token and compact, wrapping argument chips.
@@ -801,9 +801,8 @@ impl Menu {
 		};
 		let mut member_query = String::new();
 		let command = state
-			.application_commands
-			.commands
-			.iter()
+			.application_command_catalog(channel)
+			.into_iter()
 			.find(|command| command.id == active.id);
 		let allowed =
 			command.is_some_and(|command| state.can_use_application_command(channel, command));
@@ -1084,9 +1083,8 @@ impl Menu {
 			return;
 		};
 		let command = state
-			.application_commands
-			.commands
-			.iter()
+			.application_command_catalog(channel)
+			.into_iter()
 			.find(|command| command.id == active.id);
 		let option = command
 			.and_then(|command| command.options_at(&active.path).ok())
@@ -1279,6 +1277,68 @@ pub(super) fn menu_app_icon(
 		rect.width(),
 		demo,
 		&label,
+	);
+}
+
+/// Fills an Apps submenu body, grouping by application when more than one app contributes
+/// commands. Returns the chosen command id.
+pub(super) fn apps_menu_contents(
+	ui: &mut egui::Ui,
+	commands: &[&model::application_commands::Command],
+	mut icon: Option<(&mut Avatars, bool)>,
+) -> Option<Id> {
+	let colors = design::palette(ui);
+	let grouped = commands.first().is_some_and(|first| {
+		commands
+			.iter()
+			.any(|command| command.application_id != first.application_id)
+	});
+	let mut previous = None;
+	for command in commands {
+		if grouped && previous != Some(command.application_id) {
+			if previous.is_some() {
+				ui.add_space(4.0);
+			}
+			let (rect, _) = ui.allocate_exact_size(
+				egui::vec2(ui.available_width().clamp(160.0, 260.0), 24.0),
+				egui::Sense::hover(),
+			);
+			let icon_rect = egui::Rect::from_min_size(
+				egui::pos2(rect.left() + 6.0, rect.center().y - 8.0),
+				egui::Vec2::splat(16.0),
+			);
+			let reborrow = icon.as_mut().map(|(avatars, demo)| (&mut **avatars, *demo));
+			menu_app_icon(ui, icon_rect, command, reborrow);
+			ui.painter().with_clip_rect(rect).text(
+				egui::pos2(icon_rect.right() + 8.0, rect.center().y),
+				egui::Align2::LEFT_CENTER,
+				&command.application_name,
+				egui::FontId::proportional(12.0),
+				colors.muted,
+			);
+			previous = Some(command.application_id);
+		}
+		let reborrow = icon.as_mut().map(|(avatars, demo)| (&mut **avatars, *demo));
+		if menu_app_row(ui, command, reborrow) {
+			return Some(command.id);
+		}
+	}
+	None
+}
+
+/// A disabled row standing in for an Apps submenu that is still loading or failed.
+pub(super) fn apps_menu_note(ui: &mut egui::Ui, text: &str) {
+	let colors = design::palette(ui);
+	let (rect, _) = ui.allocate_exact_size(
+		egui::vec2(ui.available_width().clamp(160.0, 260.0), 30.0),
+		egui::Sense::hover(),
+	);
+	ui.painter().with_clip_rect(rect).text(
+		egui::pos2(rect.left() + 10.0, rect.center().y),
+		egui::Align2::LEFT_CENTER,
+		text,
+		egui::FontId::proportional(13.0),
+		colors.muted,
 	);
 }
 
@@ -2057,10 +2117,10 @@ impl crate::MessagingUi {
 				return false;
 			}
 			let name = draft[1..].split_whitespace().next().unwrap_or("");
-			let mut matching = state
-				.application_commands
-				.commands
+			let catalog = state.application_command_catalog(channel);
+			let mut matching = catalog
 				.iter()
+				.copied()
 				.filter(|command| command.name == name)
 				.peekable();
 			if matching.peek().is_some()
@@ -2070,13 +2130,9 @@ impl crate::MessagingUi {
 				self.slash_commands.error = Some(NO_PERMISSION);
 				return true;
 			}
-			if state.application_commands.loading
+			if state.application_commands_loading(channel)
 				|| self.slash_commands.visible()
-				|| state
-					.application_commands
-					.commands
-					.iter()
-					.any(|command| command.name == name)
+				|| catalog.iter().any(|command| command.name == name)
 			{
 				state.status = "Choose a command from the list before running it.";
 				self.slash_commands.dismissed = false;
@@ -2346,8 +2402,10 @@ mod tests {
 			.unwrap()
 			.recipients = recipients;
 		remote.id = Id(701);
-		let Some(Command::ApplicationCommands { request, .. }) =
-			state.request_application_commands(channel, false)
+		let requests = state.request_application_commands(channel, false);
+		let Some(&Command::ApplicationCommands { request, .. }) = requests
+			.iter()
+			.find(|command| matches!(command, Command::ApplicationCommands { .. }))
 		else {
 			panic!("load the synthetic catalog");
 		};
@@ -2373,6 +2431,7 @@ mod tests {
 			default_member_permissions: None,
 			permissions: Default::default(),
 			application_permissions: Default::default(),
+			user_installed: false,
 		};
 		state.apply_application_commands(channel, request, Ok(vec![app]));
 		state.drafts.insert(channel, "/user-info ".into());
@@ -2515,6 +2574,7 @@ mod tests {
 				default_member_permissions: None,
 				permissions: Default::default(),
 				application_permissions: Default::default(),
+				user_installed: false,
 			};
 		let mut state = test_support::demo_state();
 		let channel = state.selected.unwrap();
@@ -2530,6 +2590,7 @@ mod tests {
 		state.permissions.replace(permissions).unwrap();
 		let mut menu = Menu::default();
 		let set = |state: &mut State, commands: Vec<Synthetic>| {
+			state.application_commands.scope = state.application_command_scope(channel);
 			state.application_commands.commands = commands;
 			state.application_commands.request += 1;
 		};
@@ -2726,9 +2787,12 @@ mod tests {
 				default_member_permissions: None,
 				permissions: Default::default(),
 				application_permissions: Default::default(),
+				user_installed: false,
 			};
-			let Some(Command::ApplicationCommands { request, .. }) =
-				state.request_application_commands(channel, true)
+			let requests = state.request_application_commands(channel, true);
+			let Some(&Command::ApplicationCommands { request, .. }) = requests
+				.iter()
+				.find(|command| matches!(command, Command::ApplicationCommands { .. }))
 			else {
 				panic!("catalog request");
 			};

@@ -5707,3 +5707,6 @@ timezones-cities-plus-720 = 오클랜드, 피지
 timezones-cities-plus-765 = 채텀 제도
 timezones-cities-plus-780 = 아피아
 timezones-cities-plus-840 = 키리티마티
+## 1.4.0 bot apps
+apps-menu-loading = 앱 불러오는 중…
+apps-menu-error = 앱을 불러오지 못했습니다: { $error }

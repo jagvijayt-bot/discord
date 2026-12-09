@@ -77,6 +77,47 @@ impl Catalog {
 }
 
 impl State {
+	/// Whether this DM row belongs to a bot or app account.
+	fn dm_has_bot(channel: &model::Channel) -> bool {
+		channel.recipients.iter().any(|user| {
+			matches!(
+				user.kind,
+				model::AccountKind::Bot | model::AccountKind::App | model::AccountKind::VerifiedBot
+			)
+		})
+	}
+	/// Discord's interaction context for a conversation: 0 GUILD, 1 BOT_DM,
+	/// 2 PRIVATE_CHANNEL (a DM with a non-bot, or a group DM).
+	pub fn application_command_context(&self, channel: Id) -> Option<u8> {
+		self.channel(channel).map(|channel| {
+			if channel.guild.is_some() {
+				0
+			} else if channel.kind == 1 && Self::dm_has_bot(channel) {
+				1
+			} else {
+				2
+			}
+		})
+	}
+	/// Whether the guild (or bot-DM) index applies to this conversation.
+	fn guild_catalog_applicable(&self, channel: Id) -> bool {
+		self.channel(channel).is_some_and(|c| {
+			c.guild.map_or_else(
+				|| c.kind == 1 && Self::dm_has_bot(c),
+				|_| {
+					self.permission(channel, model::permissions::USE_APPLICATION_COMMANDS)
+						== Some(true)
+				},
+			)
+		})
+	}
+	/// Whether the account's own user-install index applies to this conversation.
+	fn user_catalog_applicable(&self, channel: Id) -> bool {
+		self.channel(channel).is_some_and(|c| {
+			c.guild.is_none()
+				|| self.permission(channel, model::permissions::USE_EXTERNAL_APPS) == Some(true)
+		})
+	}
 	/// Shared by command discovery and submission; Discord remains authoritative.
 	pub fn can_use_application_command(&self, channel: Id, command: &schema::Command) -> bool {
 		if !matches!(command.kind, 1..=3) || !self.can_request_application_commands(channel) {
@@ -85,7 +126,9 @@ impl State {
 		let Some(channel) = self.channel(channel) else {
 			return false;
 		};
-		let context = u8::from(channel.guild.is_none());
+		let Some(context) = self.application_command_context(channel.id) else {
+			return false;
+		};
 		if command.guild_id.is_some() && command.guild_id != channel.guild
 			|| command
 				.contexts
@@ -97,6 +140,15 @@ impl State {
 		let Some(guild) = channel.guild else {
 			return true;
 		};
+		// Apps installed to the reader's own account need the external-apps permission
+		// inside a server; only guild-installed commands use the guild permission layers.
+		if command.user_installed {
+			return self.permission(channel.id, model::permissions::USE_EXTERNAL_APPS)
+				== Some(true);
+		}
+		if self.permission(channel.id, model::permissions::USE_APPLICATION_COMMANDS) != Some(true) {
+			return false;
+		}
 		if self.guild_permission(guild, model::permissions::ADMINISTRATOR) {
 			return true;
 		}
@@ -138,18 +190,16 @@ impl State {
 			&& self.channel(channel).is_some_and(|c| {
 				c.supports_text()
 					&& if c.guild.is_some() {
+						// Guild-installed commands need USE_APPLICATION_COMMANDS; commands
+						// from the reader's own apps need USE_EXTERNAL_APPS. Either admits
+						// the conversation to the Apps menus.
 						self.permission(channel, model::permissions::USE_APPLICATION_COMMANDS)
 							== Some(true)
+							|| self.permission(channel, model::permissions::USE_EXTERNAL_APPS)
+								== Some(true)
 					} else {
-						c.kind == 1
-							&& c.recipients.iter().any(|u| {
-								matches!(
-									u.kind,
-									model::AccountKind::Bot
-										| model::AccountKind::App
-										| model::AccountKind::VerifiedBot
-								)
-							})
+						// A one-to-one DM (with or without a bot) or a group DM.
+						matches!(c.kind, 1 | 3)
 					}
 			})
 	}
@@ -157,32 +207,122 @@ impl State {
 	pub fn application_command_scope(&self, channel: Id) -> Option<Id> {
 		self.channel(channel).map(|c| c.guild.unwrap_or(channel))
 	}
-	/// The current index covers this channel (loaded, loading or failed).
+	/// The guild/channel index covers this channel (loaded, loading or failed).
 	pub fn application_commands_cover(&self, channel: Id) -> bool {
 		let scope = self.application_command_scope(channel);
 		scope.is_some() && self.application_commands.scope == scope
 	}
-	pub fn request_application_commands(&mut self, channel: Id, refresh: bool) -> Option<Command> {
+	/// A cheap change token for the visible command catalogs.
+	pub fn application_command_stamp(&self, channel: Id) -> (u64, u64, bool, usize) {
+		(
+			self.application_commands.request,
+			self.user_application_commands.request,
+			self.application_commands_loading(channel),
+			self.application_commands.commands.len()
+				+ self.user_application_commands.commands.len(),
+		)
+	}
+	/// Every command from the guild/channel and account indexes, the guild copy winning
+	/// on a shared id. Only loaded, healthy indexes contribute.
+	pub fn application_command_catalog(&self, channel: Id) -> Vec<&schema::Command> {
+		let mut commands = Vec::new();
+		if self.application_commands_cover(channel)
+			&& !self.application_commands.loading
+			&& self.application_commands.error.is_none()
+		{
+			commands.extend(self.application_commands.commands.iter());
+		}
+		if self.user_application_commands.loaded_at.is_some()
+			&& !self.user_application_commands.loading
+			&& self.user_application_commands.error.is_none()
+		{
+			let ids: std::collections::BTreeSet<Id> =
+				commands.iter().map(|command| command.id).collect();
+			commands.extend(
+				self.user_application_commands
+					.commands
+					.iter()
+					.filter(|command| !ids.contains(&command.id)),
+			);
+		}
+		commands
+	}
+	/// Whether any applicable index is still loading (or not requested yet).
+	pub fn application_commands_loading(&self, channel: Id) -> bool {
+		if !self.can_request_application_commands(channel) {
+			return false;
+		}
+		(self.guild_catalog_applicable(channel)
+			&& (self.application_commands.loading || self.application_commands.loaded_at.is_none()))
+			|| (self.user_catalog_applicable(channel)
+				&& (self.user_application_commands.loading
+					|| self.user_application_commands.loaded_at.is_none()))
+	}
+	/// The first failure to show when no applicable index loaded successfully.
+	pub fn application_commands_error(&self, channel: Id) -> Option<&'static str> {
 		if !self.can_request_application_commands(channel) {
 			return None;
 		}
-		let catalog = &self.application_commands;
-		if self.application_commands_cover(channel)
-			&& (catalog.loading || (!refresh && !catalog.stale()))
-		{
+		let guild_ready = self.guild_catalog_applicable(channel)
+			&& self.application_commands.loaded_at.is_some()
+			&& self.application_commands.error.is_none();
+		let user_ready = self.user_catalog_applicable(channel)
+			&& self.user_application_commands.loaded_at.is_some()
+			&& self.user_application_commands.error.is_none();
+		if guild_ready || user_ready {
 			return None;
 		}
-		let guild = self.channel(channel)?.guild;
+		self.guild_catalog_applicable(channel)
+			.then_some(self.application_commands.error)
+			.flatten()
+			.or_else(|| {
+				self.user_catalog_applicable(channel)
+					.then_some(self.user_application_commands.error)
+					.flatten()
+			})
+	}
+	pub fn request_application_commands(&mut self, channel: Id, refresh: bool) -> Vec<Command> {
+		let mut commands = Vec::with_capacity(2);
+		if !self.can_request_application_commands(channel) {
+			return commands;
+		}
+		let Some(guild) = self.channel(channel).map(|c| c.guild) else {
+			return commands;
+		};
+		let context = self.application_command_context(channel).unwrap_or(0);
 		let scope = self.application_command_scope(channel);
-		let catalog = &mut self.application_commands;
-		catalog.clear();
-		catalog.scope = scope;
-		catalog.loading = true;
-		Some(Command::ApplicationCommands {
-			channel,
-			guild,
-			request: catalog.request,
-		})
+		if self.guild_catalog_applicable(channel) {
+			let catalog = &self.application_commands;
+			let covered = self.application_commands_cover(channel);
+			let due = !covered || (!catalog.loading && (refresh || catalog.stale()));
+			if due {
+				let catalog = &mut self.application_commands;
+				catalog.clear();
+				catalog.scope = scope;
+				catalog.loading = true;
+				commands.push(Command::ApplicationCommands {
+					channel,
+					guild,
+					context,
+					request: catalog.request,
+				});
+			}
+		}
+		if self.user_catalog_applicable(channel) {
+			let catalog = &self.user_application_commands;
+			// The account index is shared by every conversation, so a channel switch
+			// within one guild or between DMs must not refetch it.
+			let due = !catalog.loading && (refresh || catalog.stale());
+			if due {
+				let catalog = &mut self.user_application_commands;
+				catalog.clear();
+				catalog.loading = true;
+				commands.push(Command::UserApplicationCommands {
+					request: catalog.request,
+				});
+			}
+		}
+		commands
 	}
 	pub fn apply_application_commands(
 		&mut self,
@@ -202,7 +342,7 @@ impl State {
 		match result {
 			Ok(mut commands) => {
 				let guild = self.channel(channel).and_then(|c| c.guild);
-				let context = if guild.is_some() { 0 } else { 1 };
+				let context = self.application_command_context(channel).unwrap_or(0);
 				// A command scoped to another guild or context is simply absent here; it must
 				// not invalidate the rest of the index.
 				commands.retain(|command| {
@@ -235,6 +375,46 @@ impl State {
 		self.application_commands.loaded_at = Some(Instant::now());
 		self.revision = self.revision.wrapping_add(1);
 	}
+	/// Applies the account's own user-install index. Bounded like the guild index; a
+	/// failure here never hides the guild/channel commands.
+	pub fn apply_user_application_commands(
+		&mut self,
+		request: u64,
+		result: Result<Vec<schema::Command>, Failure>,
+	) {
+		if self.auth != AuthState::Authenticated
+			|| self.user_application_commands.request != request
+			|| !self.user_application_commands.loading
+		{
+			return;
+		}
+		self.user_application_commands.loading = false;
+		match result {
+			Ok(mut commands) => {
+				commands.retain(|command| command.user_installed && command.guild_id.is_none());
+				commands.shrink_to_fit();
+				if !schema::valid_catalog(&commands)
+					|| schema::catalog_bytes(&commands)
+						+ (commands.capacity() - commands.len()) * size_of::<schema::Command>()
+						> schema::MAX_CATALOG_BYTES
+				{
+					self.user_application_commands.error =
+						Some("Application command list is invalid or exceeds its limits");
+				} else {
+					self.user_application_commands.commands = commands;
+					self.user_application_commands.error = None;
+				}
+			}
+			Err(failure) => {
+				self.user_application_commands.error = Some(failure.label());
+				if failure.ends_session() {
+					self.fail(failure);
+				}
+			}
+		}
+		self.user_application_commands.loaded_at = Some(Instant::now());
+		self.revision = self.revision.wrapping_add(1);
+	}
 	pub fn prepare_application_command(
 		&mut self,
 		command_id: Id,
@@ -248,16 +428,13 @@ impl State {
 		if self.interactions.busy() || self.interactions.modal.is_some() {
 			return Err("Finish the current application interaction first");
 		}
-		let catalog = &self.application_commands;
-		if !self.application_commands_cover(channel) || catalog.loading || catalog.error.is_some() {
-			return Err("Refresh the application command list first");
-		}
-		let command = catalog
-			.commands
-			.iter()
+		let command = self
+			.application_command_catalog(channel)
+			.into_iter()
 			.find(|c| c.id == command_id)
+			.cloned()
 			.ok_or("This command is no longer available")?;
-		if !self.can_use_application_command(channel, command) {
+		if !self.can_use_application_command(channel, &command) {
 			return Err("You don't have permission to use this command here");
 		}
 		let guild = self.channel(channel).and_then(|c| c.guild);
@@ -291,18 +468,11 @@ impl State {
 		)
 		.ok_or("Application interaction could not be started")
 	}
-	/// The index's usable commands of one kind (1 chat input, 2 user, 3 message) for `channel`.
-	/// Nothing is returned until the shared index covers the conversation and has loaded.
+	/// The usable commands of one kind (1 chat input, 2 user, 3 message) for `channel`,
+	/// merged from the guild/channel and account indexes.
 	pub fn application_commands_of(&self, channel: Id, kind: u8) -> Vec<&schema::Command> {
-		if !self.application_commands_cover(channel)
-			|| self.application_commands.loading
-			|| self.application_commands.error.is_some()
-		{
-			return Vec::new();
-		}
-		self.application_commands
-			.commands
-			.iter()
+		self.application_command_catalog(channel)
+			.into_iter()
 			.filter(|command| {
 				command.kind == kind && self.can_use_application_command(channel, command)
 			})
@@ -360,13 +530,9 @@ impl State {
 		if self.interactions.busy() || self.interactions.modal.is_some() {
 			return Err("Finish the current application interaction first");
 		}
-		let catalog = &self.application_commands;
-		if !self.application_commands_cover(channel) || catalog.loading || catalog.error.is_some() {
-			return Err("Refresh the application command list first");
-		}
-		let command = catalog
-			.commands
-			.iter()
+		let command = self
+			.application_command_catalog(channel)
+			.into_iter()
 			.find(|command| command.id == command_id && command.kind == kind)
 			.cloned()
 			.ok_or("This command is no longer available")?;
@@ -451,6 +617,7 @@ mod tests {
 			default_member_permissions: None,
 			permissions: Default::default(),
 			application_permissions: Default::default(),
+			user_installed: false,
 			contexts: Some(vec![1]),
 			integration_types: None,
 			options: vec![schema::CommandOption {
@@ -678,12 +845,16 @@ mod tests {
 		}
 		{
 			let mut state = bot_state();
-			let Some(Command::ApplicationCommands {
-				channel, request, ..
-			}) = state.request_application_commands(Id(2), false)
-			else {
-				panic!()
-			};
+			let requests = state.request_application_commands(Id(2), false);
+			let (channel, request) = requests
+				.iter()
+				.find_map(|command| match command {
+					Command::ApplicationCommands {
+						channel, request, ..
+					} => Some((*channel, *request)),
+					_ => None,
+				})
+				.expect("guild/bot-DM index request");
 			let apply = |state: &mut State, generation, request, commands| {
 				state.apply(Envelope {
 					generation,
@@ -772,7 +943,7 @@ mod tests {
 			assert!(state.application_commands.commands.is_empty());
 			state.selected = Some(channel);
 			state.interactions.reset();
-			state.request_application_commands(channel, true).unwrap();
+			assert!(!state.request_application_commands(channel, true).is_empty());
 			state.apply(Envelope {
 				generation,
 				event: Event::Disconnected,
@@ -833,14 +1004,16 @@ mod tests {
 					.collect(),
 			})
 			.unwrap();
-		let Some(Command::ApplicationCommands { guild, request, .. }) =
-			state.request_application_commands(Id(2), false)
+		let requests = state.request_application_commands(Id(2), false);
+		let Some(&Command::ApplicationCommands { guild, request, .. }) = requests
+			.iter()
+			.find(|command| matches!(command, Command::ApplicationCommands { .. }))
 		else {
 			panic!("guild index request");
 		};
 		assert_eq!(guild, Some(Id(10)));
 		assert!(
-			state.request_application_commands(Id(2), false).is_none(),
+			state.request_application_commands(Id(2), false).is_empty(),
 			"one request per index while loading"
 		);
 		state.apply(Envelope {
@@ -863,10 +1036,15 @@ mod tests {
 		assert_eq!(state.application_commands.commands.len(), 1);
 		assert!(state.application_commands_cover(Id(3)));
 		assert!(
-			state.request_application_commands(Id(3), false).is_none(),
+			state.request_application_commands(Id(3), false).is_empty(),
 			"sibling channels share the guild index"
 		);
-		assert!(state.request_application_commands(Id(3), true).is_some());
+		assert!(
+			state
+				.request_application_commands(Id(3), true)
+				.iter()
+				.any(|command| matches!(command, Command::ApplicationCommands { .. }))
+		);
 	}
 	#[test]
 	fn guild_index_drops_mismatched_commands_but_keeps_the_rest() {
@@ -916,8 +1094,10 @@ mod tests {
 					.collect(),
 			})
 			.unwrap();
-		let Some(Command::ApplicationCommands { request, .. }) =
-			state.request_application_commands(Id(2), false)
+		let requests = state.request_application_commands(Id(2), false);
+		let Some(&Command::ApplicationCommands { request, .. }) = requests
+			.iter()
+			.find(|command| matches!(command, Command::ApplicationCommands { .. }))
 		else {
 			panic!("guild index request");
 		};
@@ -938,8 +1118,10 @@ mod tests {
 		assert_eq!(state.application_commands.error, None);
 		assert_eq!(state.application_commands.commands, vec![good]);
 
-		let Some(Command::ApplicationCommands { request, .. }) =
-			state.request_application_commands(Id(2), true)
+		let requests = state.request_application_commands(Id(2), true);
+		let Some(&Command::ApplicationCommands { request, .. }) = requests
+			.iter()
+			.find(|command| matches!(command, Command::ApplicationCommands { .. }))
 		else {
 			panic!("guild index refresh");
 		};
@@ -951,5 +1133,322 @@ mod tests {
 			Some("Application command list is invalid or exceeds its limits")
 		);
 		assert!(state.application_commands.commands.is_empty());
+	}
+
+	fn user_command(id: u64, name: &str, contexts: Option<Vec<u8>>) -> schema::Command {
+		let mut command = command();
+		command.id = Id(id);
+		command.application_id = Id(id + 100);
+		command.name = name.into();
+		command.description = "Synthetic user command".into();
+		command.contexts = contexts;
+		command.application_name = "Synthetic user app".into();
+		command.user_installed = true;
+		command
+	}
+
+	fn guild_state(bits: u128) -> State {
+		let mut state = bot_state();
+		state.user = Some(state.channels[0].recipients[0].clone());
+		state.channels[0].guild = Some(Id(10));
+		state.channels[0].kind = 0;
+		state.channels[0].recipients.clear();
+		state.guilds.push(model::Guild {
+			banner: None,
+			default_message_notifications: None,
+			id: Id(10),
+			name: "Synthetic guild".into(),
+			icon: None,
+			emojis: None,
+			stickers: None,
+		});
+		use model::permissions as p;
+		state
+			.permissions
+			.replace(p::Snapshot {
+				guilds: vec![p::Guild {
+					id: Id(10),
+					owner: Some(Id(99)),
+					roles: Some(vec![p::Role {
+						id: Id(10),
+						bits: bits | p::VIEW_CHANNEL | p::SEND_MESSAGES,
+						name: "Synthetic role".into(),
+						color: 0,
+						secondary_color: None,
+						tertiary_color: None,
+						position: 0,
+						hoist: false,
+						managed: false,
+					}]),
+					member: Some(p::Member {
+						roles: vec![],
+						timeout_until: None,
+					}),
+				}],
+				channels: vec![p::Channel {
+					id: Id(2),
+					guild: Id(10),
+					overwrites: Some(vec![]),
+				}],
+			})
+			.unwrap();
+		state
+	}
+
+	fn requests(state: &mut State, channel: Id, refresh: bool) -> (u64, u64) {
+		let commands = state.request_application_commands(channel, refresh);
+		let guild = commands
+			.iter()
+			.find_map(|command| match command {
+				Command::ApplicationCommands { request, .. } => Some(*request),
+				_ => None,
+			})
+			.expect("guild request");
+		let user = commands
+			.iter()
+			.find_map(|command| match command {
+				Command::UserApplicationCommands { request } => Some(*request),
+				_ => None,
+			})
+			.expect("user request");
+		(guild, user)
+	}
+
+	#[test]
+	fn user_index_merges_and_the_guild_copy_wins_duplicate_ids() {
+		use model::permissions as p;
+		let mut state = guild_state(p::USE_APPLICATION_COMMANDS | p::USE_EXTERNAL_APPS);
+		let (guild_request, user_request) = requests(&mut state, Id(2), false);
+		let mut guild_copy = user_command(4, "shared", Some(vec![0]));
+		guild_copy.user_installed = false;
+		guild_copy.guild_id = Some(Id(10));
+		guild_copy.application_name = "Guild copy".into();
+		state.apply_application_commands(Id(2), guild_request, Ok(vec![guild_copy]));
+		let mut duplicate = user_command(4, "shared", Some(vec![0]));
+		duplicate.application_name = "User copy".into();
+		state.apply_user_application_commands(
+			user_request,
+			Ok(vec![duplicate, user_command(5, "only-user", Some(vec![0]))]),
+		);
+		let commands = state.application_commands_of(Id(2), 1);
+		assert_eq!(commands.len(), 2);
+		let shared = commands
+			.iter()
+			.find(|command| command.id == Id(4))
+			.expect("shared id");
+		assert_eq!(shared.application_name, "Guild copy");
+		assert!(
+			state.request_application_commands(Id(2), false).is_empty(),
+			"the account index is not refetched on a channel switch"
+		);
+	}
+
+	#[test]
+	fn context_selects_guild_bot_dm_and_private_channel_commands() {
+		use model::permissions as p;
+		let mut state = guild_state(p::USE_APPLICATION_COMMANDS | p::USE_EXTERNAL_APPS);
+		let mut group = state.channels[0].clone();
+		group.id = Id(21);
+		group.guild = None;
+		group.kind = 3;
+		group.recipients.clear();
+		state.channels.push(group);
+		let mut bot_dm = state.channels[0].clone();
+		bot_dm.id = Id(22);
+		bot_dm.guild = None;
+		bot_dm.kind = 1;
+		bot_dm.recipients = vec![User {
+			id: Id(3),
+			name: "Synthetic app".into(),
+			kind: AccountKind::Bot,
+			webhook: false,
+			avatar: None,
+			discriminator: 0,
+			username: None,
+			primary_guild: None,
+			cosmetics: None,
+		}];
+		state.channels.push(bot_dm);
+		let guild_only = user_command(50, "guild-only", Some(vec![0]));
+		let bot_only = user_command(51, "bot-only", Some(vec![1]));
+		let private = user_command(52, "private", Some(vec![2]));
+		let guild_and_private = user_command(53, "both", Some(vec![0, 2]));
+		assert_eq!(state.application_command_context(Id(2)), Some(0));
+		assert_eq!(state.application_command_context(Id(22)), Some(1));
+		assert_eq!(state.application_command_context(Id(21)), Some(2));
+		for (channel, allowed) in [
+			(Id(2), [true, false, false, true]),
+			(Id(22), [false, true, false, false]),
+			(Id(21), [false, false, true, true]),
+		] {
+			state.selected = Some(channel);
+			assert!(
+				state.can_request_application_commands(channel),
+				"Apps must be available in {channel}"
+			);
+			for (command, expected) in [
+				(&guild_only, allowed[0]),
+				(&bot_only, allowed[1]),
+				(&private, allowed[2]),
+				(&guild_and_private, allowed[3]),
+			] {
+				assert_eq!(
+					state.can_use_application_command(channel, command),
+					expected,
+					"{} in {channel}",
+					command.name
+				);
+			}
+		}
+	}
+
+	#[test]
+	fn user_installed_commands_in_a_guild_need_external_apps() {
+		use model::permissions as p;
+		let mut state = guild_state(p::USE_APPLICATION_COMMANDS);
+		let user = user_command(60, "user-app", Some(vec![0]));
+		assert!(!state.can_use_application_command(Id(2), &user));
+		let mut guild = user_command(61, "guild-app", None);
+		guild.user_installed = false;
+		guild.guild_id = Some(Id(10));
+		assert!(
+			state.can_use_application_command(Id(2), &guild),
+			"guild commands only need USE_APPLICATION_COMMANDS"
+		);
+		let role = |bits| p::Role {
+			id: Id(10),
+			bits,
+			name: "Synthetic role".into(),
+			color: 0,
+			secondary_color: None,
+			tertiary_color: None,
+			position: 0,
+			hoist: false,
+			managed: false,
+		};
+		state
+			.update_permissions(crate::permissions::Event::Role {
+				guild: Id(10),
+				role: role(
+					p::VIEW_CHANNEL
+						| p::SEND_MESSAGES
+						| p::USE_APPLICATION_COMMANDS
+						| p::USE_EXTERNAL_APPS,
+				),
+			})
+			.unwrap();
+		assert!(
+			state.can_use_application_command(Id(2), &user),
+			"USE_EXTERNAL_APPS admits account apps in a server"
+		);
+
+		let mut external_only = guild_state(p::USE_EXTERNAL_APPS);
+		let account = user_command(62, "account-app", Some(vec![0]));
+		let mut server = user_command(63, "server-app", None);
+		server.user_installed = false;
+		server.guild_id = Some(Id(10));
+		assert!(external_only.can_use_application_command(Id(2), &account));
+		assert!(
+			!external_only.can_use_application_command(Id(2), &server),
+			"guild-installed commands still need USE_APPLICATION_COMMANDS"
+		);
+		let requested = external_only.request_application_commands(Id(2), false);
+		assert!(
+			requested
+				.iter()
+				.all(|command| matches!(command, Command::UserApplicationCommands { .. })),
+			"without USE_APPLICATION_COMMANDS only the account index is fetched"
+		);
+	}
+
+	#[test]
+	fn user_installed_context_command_submits_without_a_guild() {
+		let mut state = bot_state();
+		state.channels[0].kind = 3;
+		state.channels[0].recipients.clear();
+		let requests = state.request_application_commands(Id(2), false);
+		let user_request = requests
+			.iter()
+			.find_map(|command| match command {
+				Command::UserApplicationCommands { request } => Some(*request),
+				_ => None,
+			})
+			.expect("account index request");
+		assert!(
+			!requests
+				.iter()
+				.any(|command| matches!(command, Command::ApplicationCommands { .. })),
+			"a group DM has no guild/channel index"
+		);
+		let mut inspect = user_command(80, "inspect-user", Some(vec![2]));
+		inspect.kind = 2;
+		inspect.options.clear();
+		state.apply_user_application_commands(user_request, Ok(vec![inspect]));
+		let Command::Interaction(request) = state
+			.prepare_user_command(Id(80), Id(55))
+			.expect("user command submission")
+		else {
+			panic!("interaction command");
+		};
+		assert_eq!(request.guild_id, None);
+		assert_eq!(request.channel_id, Id(2));
+		assert_eq!(request.application_id, Id(180));
+		let interactions::Data::ApplicationCommand { invocation } = request.data else {
+			panic!("application command data");
+		};
+		assert_eq!(invocation.command.id, Id(80));
+		assert_eq!(invocation.command.version, Id(5));
+		assert_eq!(invocation.command.application_id, Id(180));
+		assert_eq!(invocation.target, Some(Id(55)));
+	}
+
+	#[test]
+	fn one_command_index_failure_leaves_the_other_usable() {
+		use model::permissions as p;
+		let mut state = guild_state(p::USE_APPLICATION_COMMANDS | p::USE_EXTERNAL_APPS);
+		let (guild_request, user_request) = requests(&mut state, Id(2), false);
+		state.apply_application_commands(
+			Id(2),
+			guild_request,
+			Err(Failure::ProtocolAt("guild index failed")),
+		);
+		state.apply_user_application_commands(
+			user_request,
+			Ok(vec![user_command(70, "user-app", Some(vec![0]))]),
+		);
+		assert_eq!(
+			state
+				.application_commands_of(Id(2), 1)
+				.iter()
+				.map(|command| command.id)
+				.collect::<Vec<_>>(),
+			vec![Id(70)]
+		);
+		assert!(
+			state.application_commands_error(Id(2)).is_none(),
+			"a working index hides the other's failure"
+		);
+
+		let (guild_request, user_request) = requests(&mut state, Id(2), true);
+		let mut guild = user_command(71, "guild-app", None);
+		guild.user_installed = false;
+		guild.guild_id = Some(Id(10));
+		state.apply_application_commands(Id(2), guild_request, Ok(vec![guild]));
+		state.apply_user_application_commands(
+			user_request,
+			Err(Failure::ProtocolAt("user index failed")),
+		);
+		assert_eq!(
+			state
+				.application_commands_of(Id(2), 1)
+				.iter()
+				.map(|command| command.id)
+				.collect::<Vec<_>>(),
+			vec![Id(71)]
+		);
+		assert!(
+			state.application_commands_error(Id(2)).is_none(),
+			"the guild index still serves commands"
+		);
 	}
 }

@@ -1088,7 +1088,14 @@ mod tests {
 				|ui| commands.extend(messaging.show(ui, &mut state)),
 			);
 			output.textures_delta.clear();
-			assert!(commands.is_empty());
+			assert!(
+				commands.iter().all(|command| matches!(
+					command,
+					client_core::Command::ApplicationCommands { .. }
+						| client_core::Command::UserApplicationCommands { .. }
+				)),
+				"typing and drafting must not emit user actions"
+			);
 			assert!(output.platform_output.commands.is_empty());
 			if pass > 0 {
 				assert!(output.shapes.iter().any(|shape| matches!(&shape.shape,

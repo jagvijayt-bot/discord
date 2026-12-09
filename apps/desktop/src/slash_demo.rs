@@ -63,6 +63,11 @@ pub fn catalog(guild: Option<Id>) -> Vec<schema::Command> {
 	commands
 }
 
+/// The offline demo has no account-installed apps; nothing leaves the process.
+pub fn user_catalog() -> Vec<schema::Command> {
+	Vec::new()
+}
+
 pub fn preview() -> State {
 	let mut state = test_support::demo_state();
 	state.auth = client_core::auth::AuthState::Authenticated;
@@ -76,8 +81,10 @@ pub fn preview() -> State {
 	}
 	state.permissions.replace(permissions).unwrap();
 	let channel = state.selected.expect("synthetic conversation");
-	let Some(Command::ApplicationCommands { guild, request, .. }) =
-		state.request_application_commands(channel, false)
+	let Some(Command::ApplicationCommands { guild, request, .. }) = state
+		.request_application_commands(channel, false)
+		.into_iter()
+		.find(|command| matches!(command, Command::ApplicationCommands { .. }))
 	else {
 		panic!("synthetic application-command permission");
 	};

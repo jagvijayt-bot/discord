@@ -101,11 +101,18 @@ impl eframe::App for Preview {
 					channel,
 					guild,
 					request,
+					..
 				} => client_core::Event::ApplicationCommands {
 					channel,
 					request,
 					result: Ok(slash_demo::catalog(guild)),
 				},
+				client_core::Command::UserApplicationCommands { request } => {
+					client_core::Event::UserApplicationCommands {
+						request,
+						result: Ok(slash_demo::user_catalog()),
+					}
+				}
 				client_core::Command::Interaction(request) => {
 					slash_demo::respond(&mut self.state, request);
 					continue;
