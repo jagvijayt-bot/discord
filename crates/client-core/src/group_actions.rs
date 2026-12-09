@@ -362,6 +362,7 @@ mod tests {
 			selected: Some(Id(10)),
 			channels: vec![model::Channel {
 				topic: String::new(),
+				nsfw: false,
 				user_limit: None,
 				bitrate: None,
 				slowmode: 0,
@@ -384,6 +385,7 @@ mod tests {
 	fn patch(name: &str) -> ChannelPatch {
 		ChannelPatch {
 			topic: Patch::Absent,
+			nsfw: Patch::Absent,
 			user_limit: Patch::Absent,
 			bitrate: Patch::Absent,
 			slowmode: Patch::Absent,

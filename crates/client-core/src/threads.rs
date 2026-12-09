@@ -261,9 +261,51 @@ mod tests {
 	use model::{Freshness, Guild, Message, User};
 
 	#[test]
+	fn a_thread_inherits_age_restriction_from_its_parent() {
+		let channel = |id, parent_id: Option<u64>, kind, nsfw| Channel {
+			topic: String::new(),
+			nsfw,
+			user_limit: None,
+			bitrate: None,
+			slowmode: 0,
+			id: Id(id),
+			guild: Some(Id(1)),
+			parent_id: parent_id.map(Id),
+			kind,
+			name: "Synthetic".into(),
+			position: 0,
+			recipients: vec![],
+			last_message: None,
+			icon: None,
+			member_list_id: None,
+			tags: None,
+			message_count: None,
+		};
+		let state = State {
+			channels: vec![
+				channel(10, None, 0, true),
+				channel(11, Some(10), 11, false),
+				channel(12, Some(11), 10, false),
+				channel(20, None, 0, false),
+				channel(21, Some(20), 11, false),
+			],
+			..State::default()
+		};
+		assert!(state.channel_nsfw(Id(10)));
+		assert!(state.channel_nsfw(Id(11)), "a thread inherits its parent");
+		assert!(
+			state.channel_nsfw(Id(12)),
+			"a thread under a thread inherits too"
+		);
+		assert!(!state.channel_nsfw(Id(21)));
+		assert!(!state.channel_nsfw(Id(99)), "an unknown channel is safe");
+	}
+
+	#[test]
 	fn thread_snapshots_preserve_other_scopes_and_cancel_removed_history() {
 		let channel = |id, guild, parent_id: Option<u64>, kind| Channel {
 			topic: String::new(),
+			nsfw: false,
 			user_limit: None,
 			bitrate: None,
 			slowmode: 0,
@@ -536,6 +578,7 @@ mod tests {
 	fn invalid_thread_snapshots_leave_navigation_and_drafts_unchanged() {
 		let channel = |id, guild, parent_id: Option<u64>, kind| Channel {
 			topic: String::new(),
+			nsfw: false,
 			user_limit: None,
 			bitrate: None,
 			slowmode: 0,

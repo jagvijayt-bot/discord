@@ -625,6 +625,7 @@ mod tests {
 						guild_id: Some(Id(1)),
 						name: None,
 						topic: None,
+						nsfw: false,
 						kind: 0,
 						icon: None,
 						flags: 1 << 17,

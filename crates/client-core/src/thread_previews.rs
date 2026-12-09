@@ -313,6 +313,7 @@ mod tests {
 	fn channel(id: Id, kind: u8, parent: Option<Id>) -> Channel {
 		Channel {
 			topic: String::new(),
+			nsfw: false,
 			user_limit: None,
 			bitrate: None,
 			slowmode: 0,

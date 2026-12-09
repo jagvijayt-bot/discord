@@ -346,6 +346,7 @@ mod tests {
 		let (mut state, people) = fixture();
 		state.channels.push(model::Channel {
 			topic: String::new(),
+			nsfw: false,
 			id: Id(50),
 			guild: None,
 			kind: 3,
@@ -411,6 +412,7 @@ mod tests {
 		// Regression: choosing the group already on screen sends nothing but still closes.
 		state.channels.push(model::Channel {
 			topic: String::new(),
+			nsfw: false,
 			user_limit: None,
 			bitrate: None,
 			slowmode: 0,

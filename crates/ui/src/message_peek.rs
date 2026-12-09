@@ -153,6 +153,7 @@ mod tests {
 	}
 	fn channel() -> Channel {
 		Channel {
+			nsfw: false,
 			topic: String::new(),
 			user_limit: None,
 			bitrate: None,

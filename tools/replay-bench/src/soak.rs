@@ -25,6 +25,7 @@ fn ready(state: &mut State) {
 			channels: (20..52)
 				.map(|id| Channel {
 					topic: String::new(),
+					nsfw: false,
 					user_limit: None,
 					bitrate: None,
 					slowmode: 0,

@@ -396,6 +396,9 @@ pub struct Channel {
 	/// Text channel topic, at most [`MAX_CHANNEL_TOPIC`] bytes; empty when absent or unreadable.
 	#[serde(default)]
 	pub topic: String,
+	/// Age-restricted channel. Threads inherit this from the channel they were opened under.
+	#[serde(default)]
+	pub nsfw: bool,
 	pub kind: u8,
 	pub recipients: Vec<User>,
 	/// Unofficial service member-list identity; absent when permission metadata is missing.
@@ -434,6 +437,8 @@ pub struct ChannelPatch {
 	pub name: Patch<String>,
 	/// Bounded like the channel's own topic; null clears it.
 	pub topic: Patch<String>,
+	/// Null clears the age-restricted flag.
+	pub nsfw: Patch<bool>,
 	pub parent_id: Patch<Id>,
 	pub position: Patch<i32>,
 	pub kind: Patch<u8>,

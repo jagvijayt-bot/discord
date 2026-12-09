@@ -1007,6 +1007,7 @@ impl State {
 							generation: self.generation,
 							event: crate::Event::ChannelChanged(model::ChannelPatch {
 								topic: model::Patch::Absent,
+								nsfw: model::Patch::Absent,
 								user_limit: Patch::Absent,
 								bitrate: Patch::Absent,
 								slowmode: Patch::Absent,
@@ -1189,6 +1190,7 @@ impl State {
 						generation: self.generation,
 						event: crate::Event::ChannelChanged(model::ChannelPatch {
 							topic: model::Patch::Absent,
+							nsfw: model::Patch::Absent,
 							user_limit: Patch::Absent,
 							bitrate: Patch::Absent,
 							slowmode: Patch::Absent,
@@ -1208,6 +1210,7 @@ impl State {
 							generation: self.generation,
 							event: crate::Event::ChannelChanged(model::ChannelPatch {
 								topic: model::Patch::Absent,
+								nsfw: model::Patch::Absent,
 								user_limit: Patch::Absent,
 								bitrate: Patch::Absent,
 								slowmode: Patch::Absent,
@@ -1291,6 +1294,7 @@ mod tests {
 			}],
 			channels: vec![model::Channel {
 				topic: String::new(),
+				nsfw: false,
 				user_limit: None,
 				bitrate: None,
 				slowmode: 0,
@@ -1518,6 +1522,7 @@ mod tests {
 		let mut state = state();
 		let thread = model::Channel {
 			topic: String::new(),
+			nsfw: false,
 			user_limit: None,
 			bitrate: None,
 			slowmode: 0,
@@ -1614,6 +1619,7 @@ mod tests {
 				guild: Id(2),
 				patch: model::ChannelPatch {
 					topic: model::Patch::Absent,
+					nsfw: model::Patch::Absent,
 					user_limit: Patch::Absent,
 					bitrate: Patch::Absent,
 					slowmode: Patch::Absent,
@@ -1678,6 +1684,7 @@ mod tests {
 			generation: state.generation,
 			event: CoreEvent::ChannelChanged(model::ChannelPatch {
 				topic: model::Patch::Absent,
+				nsfw: model::Patch::Absent,
 				user_limit: Patch::Absent,
 				bitrate: Patch::Absent,
 				slowmode: Patch::Absent,
@@ -1725,6 +1732,7 @@ mod tests {
 			Ok(Outcome::Channel {
 				channel: Box::new(model::Channel {
 					topic: String::new(),
+					nsfw: false,
 					user_limit: None,
 					bitrate: None,
 					slowmode: 0,
@@ -1766,6 +1774,7 @@ mod tests {
 			Ok(Outcome::Channel {
 				channel: Box::new(model::Channel {
 					topic: String::new(),
+					nsfw: false,
 					user_limit: None,
 					bitrate: None,
 					slowmode: 0,
@@ -1900,6 +1909,7 @@ mod tests {
 			renamed.name = "renamed".into();
 			state.observe_channel_action(&CoreEvent::ChannelChanged(model::ChannelPatch {
 				topic: model::Patch::Absent,
+				nsfw: model::Patch::Absent,
 				user_limit: Patch::Absent,
 				bitrate: Patch::Absent,
 				slowmode: Patch::Absent,

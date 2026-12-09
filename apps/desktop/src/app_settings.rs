@@ -236,6 +236,7 @@ impl Settings {
 				last_channel: self.current.voice_rejoin.last_channel.clone(),
 				start_muted: !ui.voice_rejoin_start_unmuted,
 			},
+			blur_nsfw_reveal_on_hover: (!ui.nsfw.reveal_on_hover).then_some(false),
 		};
 		if value != self.current {
 			self.state.touched = true;
@@ -327,6 +328,7 @@ impl Settings {
 		ui.translate
 			.seed_target_language(value.translate_target_language.as_deref());
 		ui.voice_rejoin_start_unmuted = !value.voice_rejoin.start_muted;
+		ui.nsfw.reveal_on_hover = value.blur_nsfw_reveal_on_hover.unwrap_or(true);
 		ui::background::set_style(background_style(value));
 	}
 }

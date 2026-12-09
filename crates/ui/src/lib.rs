@@ -65,6 +65,7 @@ pub mod translate;
 pub mod voice_rejoin;
 mod waveform;
 pub use built_in_plugins::ANIMATIONS as BUILT_IN_ANIMATIONS;
+pub use built_in_plugins::BLUR_NSFW as BUILT_IN_BLUR_NSFW;
 pub use built_in_plugins::MESSAGE_LOGGER as BUILT_IN_MESSAGE_LOGGER;
 pub use built_in_plugins::PERFORMANCE_OVERLAY as BUILT_IN_PERFORMANCE_OVERLAY;
 pub use built_in_plugins::READ_ALL_NOTIFICATIONS_BUTTON as BUILT_IN_READ_ALL_NOTIFICATIONS_BUTTON;
@@ -79,6 +80,7 @@ pub use spotify_island::{SpotifyCommand, SpotifyState, SpotifyTrack};
 mod interface_tweaks;
 mod interface_ui;
 mod new_message;
+mod nsfw;
 pub mod proxy_auth;
 mod rich_presence;
 mod start_screen;
@@ -377,6 +379,8 @@ pub struct MessagingUi {
 	built_in_plugins: std::sync::Arc<std::collections::BTreeSet<String>>,
 	/// Settings for the built-in Animations plugin (category switches and playback speed).
 	pub animation_settings: motion::Settings,
+	/// Settings for the built-in BlurNSFW plugin. Reveals are session-only and never saved.
+	pub nsfw: nsfw::Settings,
 	/// Composer silent-send switch, owned by the SilentMessageToggle built-in plugin.
 	pub silent: silent_message::SilentState,
 	/// An over-limit draft being delivered in order, one message at a time.
@@ -6109,6 +6113,7 @@ impl MessagingUi {
 		interface_tweaks::publish(ui.ctx(), &self.interface_tweaks);
 		built_in_plugins::publish(ui.ctx(), &self.built_in_plugins);
 		self.timezones.publish(ui.ctx());
+		nsfw::publish(ui.ctx(), self.nsfw);
 		motion::publish(
 			ui.ctx(),
 			self.built_in_on(built_in_plugins::ANIMATIONS),
@@ -8925,6 +8930,7 @@ mod composer_tests {
 			selected: Some(Id(10)),
 			channels: vec![model::Channel {
 				topic: String::new(),
+				nsfw: false,
 				user_limit: None,
 				bitrate: None,
 				slowmode: 0,
@@ -11454,6 +11460,7 @@ mod composer_tests {
 			state.selected = Some(Id(11));
 			state.channels.push(model::Channel {
 				topic: String::new(),
+				nsfw: false,
 				user_limit: None,
 				bitrate: None,
 				slowmode: 0,
@@ -11531,6 +11538,7 @@ mod composer_tests {
 			selected: Some(Id(1)),
 			channels: vec![model::Channel {
 				topic: String::new(),
+				nsfw: false,
 				user_limit: None,
 				bitrate: None,
 				slowmode: 0,
@@ -11730,6 +11738,7 @@ mod composer_tests {
 			}),
 			channels: vec![model::Channel {
 				topic: String::new(),
+				nsfw: false,
 				user_limit: None,
 				bitrate: None,
 				slowmode: 0,
@@ -12137,6 +12146,7 @@ mod composer_tests {
 				selected: Some(Id(1)),
 				channels: vec![model::Channel {
 					topic: String::new(),
+					nsfw: false,
 					user_limit: None,
 					bitrate: None,
 					slowmode: 0,
@@ -12740,6 +12750,7 @@ mod composer_tests {
 			selected: Some(Id(1)),
 			channels: vec![model::Channel {
 				topic: String::new(),
+				nsfw: false,
 				user_limit: None,
 				bitrate: None,
 				slowmode: 0,

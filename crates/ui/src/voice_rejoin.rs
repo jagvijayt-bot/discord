@@ -166,6 +166,7 @@ mod tests {
 
 	fn channel(id: u64, guild: Option<u64>, kind: u8) -> Channel {
 		Channel {
+			nsfw: false,
 			topic: String::new(),
 			user_limit: None,
 			bitrate: None,

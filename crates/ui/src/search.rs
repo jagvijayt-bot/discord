@@ -2018,6 +2018,8 @@ impl SearchUi {
 								..Default::default()
 							})
 							.show(ui, |ui| {
+								let _nsfw =
+									crate::nsfw::scope(ui.ctx(), state.channel_nsfw(hit.channel));
 								if hit.forwarded {
 									ui.label(
 										RichText::new(crate::i18n::translate(
@@ -2701,6 +2703,7 @@ mod tests {
 				selected: Some(Id(1)),
 				channels: vec![model::Channel {
 					topic: String::new(),
+					nsfw: false,
 					user_limit: None,
 					bitrate: None,
 					slowmode: 0,
@@ -3013,6 +3016,7 @@ mod tests {
 			};
 			state.channels.push(model::Channel {
 				topic: String::new(),
+				nsfw: false,
 				user_limit: None,
 				bitrate: None,
 				slowmode: 0,
@@ -3088,6 +3092,7 @@ mod tests {
 	fn search_results_resolve_payload_mentions_and_queue_unknown_channels() {
 		let channel = model::Channel {
 			topic: String::new(),
+			nsfw: false,
 			user_limit: None,
 			bitrate: None,
 			slowmode: 0,

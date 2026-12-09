@@ -5707,3 +5707,9 @@ message-peek-time-now = maintenant
 message-peek-time-minutes = { $count } min
 message-peek-time-hours = { $count } h
 message-peek-time-days = { $count } j
+## 1.4.0 blur nsfw
+blur-nsfw-reveal-on-hover = Révéler au survol
+blur-nsfw-reveal-on-hover-description = Affiche le contenu réservé aux adultes tant que le pointeur le survole. Désactivé, seul un clic le révèle.
+blur-nsfw-hidden = Média NSFW masqué. Cliquez pour révéler.
+blur-nsfw-plugin-name = BlurNSFW
+blur-nsfw-plugin-description = Pixelise les images, GIF, autocollants et miniatures de vidéo dans les salons réservés aux adultes jusqu'au survol ou au clic.

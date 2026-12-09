@@ -2870,6 +2870,7 @@ mod tests {
 			generation: 1,
 			event: client_core::Event::ChannelCreated(model::Channel {
 				topic: String::new(),
+				nsfw: false,
 				user_limit: None,
 				bitrate: None,
 				slowmode: 0,
@@ -3190,6 +3191,7 @@ mod tests {
 				.enumerate()
 				.map(|(index, kind)| Channel {
 					topic: String::new(),
+					nsfw: false,
 					user_limit: None,
 					bitrate: None,
 					slowmode: 0,

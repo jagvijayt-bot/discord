@@ -1349,6 +1349,7 @@ mod tests {
 		test_support::seed_demo_folder_mosaic(&mut state);
 		state.channels.push(Channel {
 			topic: String::new(),
+			nsfw: false,
 			user_limit: None,
 			bitrate: None,
 			slowmode: 0,

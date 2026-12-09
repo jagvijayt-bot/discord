@@ -369,25 +369,14 @@ fn gallery(
 					.as_deref()
 					.or(media.proxy_url.as_deref())
 					.and_then(external_url);
-				let image = images
-					.show_media(ui, media, rect.size(), demo, Surface::Banner)
-					.response;
+				let shown = images.show_media(ui, media, rect.size(), demo, Surface::Banner);
+				let concealed = shown.concealed;
+				let image = shown.response;
 				let response =
 					ui.interact(image.rect, image.id.with("media"), egui::Sense::click());
-				embed_context_menu(&response, media, download, demo);
-				let star =
-					gif_for_media(media, embed.url.as_deref(), embed.kind == "gifv").map(|gif| {
-						let favorite = download.gif_favorites.contains(&gif.url);
-						let star =
-							favorite_star(ui, &response, favorite, images.gifs_playing(ui.ctx()));
-						if star.clicked() {
-							download.gif_favorite_request = Some(gif);
-						}
-						star
-					});
 				response.widget_info(|| {
 					egui::WidgetInfo::labeled(
-						if target.is_some() {
+						if target.is_some() && !concealed {
 							egui::Role::Button
 						} else {
 							egui::Role::Image
@@ -402,6 +391,23 @@ fn gallery(
 						),
 					)
 				});
+				if concealed {
+					if response.clicked() {
+						crate::nsfw::reveal(ui.ctx(), crate::nsfw::media_key(media));
+					}
+					return;
+				}
+				embed_context_menu(&response, media, download, demo);
+				let star =
+					gif_for_media(media, embed.url.as_deref(), embed.kind == "gifv").map(|gif| {
+						let favorite = download.gif_favorites.contains(&gif.url);
+						let star =
+							favorite_star(ui, &response, favorite, images.gifs_playing(ui.ctx()));
+						if star.clicked() {
+							download.gif_favorite_request = Some(gif);
+						}
+						star
+					});
 				if response.has_focus() {
 					ui.painter().rect_stroke(
 						rect,
@@ -627,17 +633,27 @@ fn image_preview(
 	download: &mut DownloadUi,
 	demo: bool,
 ) {
-	let painted = images
-		.show_media(ui, image, size, demo, Surface::Inline)
-		.response;
+	let shown = images.show_media(ui, image, size, demo, Surface::Inline);
+	let concealed = shown.concealed;
+	let painted = shown.response;
 	let response = ui.interact(painted.rect, painted.id.with("media"), egui::Sense::click());
 	response.widget_info(|| {
 		egui::WidgetInfo::labeled(
-			egui::Role::Button,
+			if concealed {
+				egui::Role::Image
+			} else {
+				egui::Role::Button
+			},
 			ui.is_enabled(),
 			crate::i18n::translate("embeds-image-preview-image-actions"),
 		)
 	});
+	if concealed {
+		if response.clicked() {
+			crate::nsfw::reveal(ui.ctx(), crate::nsfw::media_key(image));
+		}
+		return;
+	}
 	embed_context_menu(&response, image, download, demo);
 	if response.clicked() {
 		crate::motion::zoom_from(ui.ctx(), response.rect);

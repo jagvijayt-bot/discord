@@ -5756,3 +5756,9 @@ message-peek-time-now = bây giờ
 message-peek-time-minutes = { $count } phút
 message-peek-time-hours = { $count } giờ
 message-peek-time-days = { $count } ngày
+## 1.4.0 blur nsfw
+blur-nsfw-reveal-on-hover = Hiện khi di chuột
+blur-nsfw-reveal-on-hover-description = Hiện phương tiện bị giới hạn độ tuổi khi con trỏ ở trên đó. Khi tắt, chỉ nhấp mới hiện.
+blur-nsfw-hidden = Phương tiện NSFW đã bị ẩn. Nhấp để hiện.
+blur-nsfw-plugin-name = BlurNSFW
+blur-nsfw-plugin-description = Làm mờ pixel ảnh, GIF, nhãn dán và hình thu nhỏ video trong kênh giới hạn độ tuổi cho đến khi di chuột hoặc nhấp.

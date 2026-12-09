@@ -1114,6 +1114,7 @@ mod navigation_tests {
 			selected: Some(Id(1)),
 			channels: vec![Channel {
 				topic: String::new(),
+				nsfw: false,
 				user_limit: None,
 				bitrate: None,
 				slowmode: 0,

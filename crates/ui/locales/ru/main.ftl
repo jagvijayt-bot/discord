@@ -5753,3 +5753,9 @@ message-peek-time-now = сейчас
 message-peek-time-minutes = { $count } мин
 message-peek-time-hours = { $count } ч
 message-peek-time-days = { $count } д
+## 1.4.0 blur nsfw
+blur-nsfw-reveal-on-hover = Показывать при наведении
+blur-nsfw-reveal-on-hover-description = Показывает контент с возрастным ограничением, пока указатель находится над ним. Если выключено, он открывается только по клику.
+blur-nsfw-hidden = NSFW-медиа скрыто. Нажмите, чтобы показать.
+blur-nsfw-plugin-name = BlurNSFW
+blur-nsfw-plugin-description = Пикселизирует изображения, GIF, стикеры и миниатюры видео в каналах с возрастным ограничением, пока вы не наведёте курсор или не нажмёте.

@@ -4536,6 +4536,7 @@ impl Desktop {
 							id: channel,
 							name: name.map_or(Patch::Absent, Patch::Value),
 							topic: Patch::Absent,
+							nsfw: Patch::Absent,
 							icon: match icon {
 								Patch::Absent => self
 									.state
@@ -4725,6 +4726,7 @@ impl Desktop {
 							position: 0,
 							name: title,
 							topic: String::new(),
+							nsfw: false,
 							icon: None,
 							kind: 11,
 							recipients: vec![],
@@ -4781,6 +4783,7 @@ impl Desktop {
 							position: 0,
 							name: format!("Synthetic archived thread {id}"),
 							topic: String::new(),
+							nsfw: false,
 							icon: None,
 							kind: if kind == Kind::Public {
 								public_kind

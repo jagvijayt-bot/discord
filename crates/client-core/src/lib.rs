@@ -1278,6 +1278,24 @@ impl State {
 		self.channel_index(id)
 			.and_then(|index| self.channels.get(index))
 	}
+	/// Whether media in this channel is age-restricted. A thread inherits the flag from the
+	/// channel it was opened under, since the service states it on the parent only.
+	pub fn channel_nsfw(&self, id: Id) -> bool {
+		let mut current = Some(id);
+		for _ in 0..4 {
+			let Some(channel) = current.and_then(|id| self.channel(id)) else {
+				return false;
+			};
+			if channel.nsfw {
+				return true;
+			}
+			if !matches!(channel.kind, 10..=12) {
+				return false;
+			}
+			current = channel.parent_id;
+		}
+		false
+	}
 	/// Call after replacing IDs or payloads directly in synthetic navigation vectors.
 	pub fn invalidate_navigation(&self) {
 		self.navigation_index
@@ -3621,6 +3639,11 @@ impl State {
 						Patch::Null => channel.topic.clear(),
 						Patch::Absent => {}
 					}
+					match patch.nsfw {
+						Patch::Value(nsfw) => channel.nsfw = nsfw,
+						Patch::Null => channel.nsfw = false,
+						Patch::Absent => {}
+					}
 					match patch.icon {
 						Patch::Value(hash) => {
 							channel.icon = model::valid_avatar_hash(&hash).then_some(hash)
@@ -5122,6 +5145,7 @@ mod tests {
 		let mut state = State {
 			channels: vec![Channel {
 				topic: String::new(),
+				nsfw: false,
 				user_limit: None,
 				bitrate: None,
 				slowmode: 0,
@@ -5209,6 +5233,7 @@ mod tests {
 		let mut state = State {
 			channels: vec![Channel {
 				topic: String::new(),
+				nsfw: false,
 				user_limit: None,
 				bitrate: None,
 				slowmode: 0,
@@ -5279,6 +5304,7 @@ mod tests {
 		let mut state = State {
 			channels: vec![Channel {
 				topic: String::new(),
+				nsfw: false,
 				user_limit: None,
 				bitrate: None,
 				slowmode: 0,
@@ -5411,6 +5437,7 @@ mod tests {
 		let mut state = State {
 			channels: vec![Channel {
 				topic: String::new(),
+				nsfw: false,
 				user_limit: None,
 				bitrate: None,
 				slowmode: 0,
@@ -5551,6 +5578,7 @@ mod tests {
 					.into_iter()
 					.map(|(id, guild, kind)| Channel {
 						topic: String::new(),
+						nsfw: false,
 						user_limit: None,
 						bitrate: None,
 						slowmode: 0,
@@ -5770,6 +5798,7 @@ mod tests {
 		{
 			let channel = Channel {
 				topic: String::new(),
+				nsfw: false,
 				user_limit: None,
 				bitrate: None,
 				slowmode: 0,
@@ -5824,6 +5853,7 @@ mod tests {
 				&mut state,
 				Event::ChannelChanged(ChannelPatch {
 					topic: Patch::Absent,
+					nsfw: Patch::Absent,
 					user_limit: Patch::Absent,
 					bitrate: Patch::Absent,
 					slowmode: Patch::Absent,
@@ -5939,6 +5969,7 @@ mod tests {
 			selected: Some(channel),
 			channels: vec![Channel {
 				topic: String::new(),
+				nsfw: false,
 				user_limit: None,
 				bitrate: None,
 				slowmode: 0,
@@ -6176,6 +6207,7 @@ mod tests {
 			}],
 			channels: vec![Channel {
 				topic: String::new(),
+				nsfw: false,
 				user_limit: None,
 				bitrate: None,
 				slowmode: 0,
@@ -6450,6 +6482,7 @@ mod tests {
 			};
 			let channel = Channel {
 				topic: String::new(),
+				nsfw: false,
 				user_limit: None,
 				bitrate: None,
 				slowmode: 0,
@@ -6473,6 +6506,7 @@ mod tests {
 				&mut state,
 				Event::ChannelChanged(ChannelPatch {
 					topic: Patch::Absent,
+					nsfw: Patch::Absent,
 					user_limit: Patch::Absent,
 					bitrate: Patch::Absent,
 					slowmode: Patch::Absent,
@@ -6497,6 +6531,7 @@ mod tests {
 				&mut state,
 				Event::ChannelChanged(ChannelPatch {
 					topic: Patch::Absent,
+					nsfw: Patch::Absent,
 					user_limit: Patch::Absent,
 					bitrate: Patch::Absent,
 					slowmode: Patch::Absent,
@@ -6521,6 +6556,7 @@ mod tests {
 					&mut state,
 					Event::ChannelCreated(Channel {
 						topic: String::new(),
+						nsfw: false,
 						user_limit: None,
 						bitrate: None,
 						slowmode: 0,
@@ -6550,6 +6586,7 @@ mod tests {
 				selected: Some(Id(1)),
 				channels: vec![Channel {
 					topic: String::new(),
+					nsfw: false,
 					user_limit: None,
 					bitrate: None,
 					slowmode: 0,
@@ -6747,6 +6784,7 @@ mod tests {
 			auth: auth::AuthState::Authenticated,
 			channels: vec![Channel {
 				topic: String::new(),
+				nsfw: false,
 				user_limit: None,
 				bitrate: None,
 				slowmode: 0,
@@ -6892,6 +6930,7 @@ mod tests {
 	fn voice_navigation_survives_ready_but_revocation_ends_the_call_before_restoration() {
 		let channel = Channel {
 			topic: String::new(),
+			nsfw: false,
 			user_limit: None,
 			bitrate: None,
 			slowmode: 0,
@@ -6990,6 +7029,7 @@ mod tests {
 		{
 			let channel = |kind| Channel {
 				topic: String::new(),
+				nsfw: false,
 				user_limit: None,
 				bitrate: None,
 				slowmode: 0,
@@ -7152,6 +7192,7 @@ mod tests {
 					guilds: vec![],
 					channels: vec![Channel {
 						topic: String::new(),
+						nsfw: false,
 						user_limit: None,
 						bitrate: None,
 						slowmode: 0,

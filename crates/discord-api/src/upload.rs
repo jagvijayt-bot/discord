@@ -1297,6 +1297,7 @@ mod tests {
 				});
 				let mut state = client_core::State {
 					channels: vec![model::Channel { topic: String::new(),
+					nsfw: false,
 						id: model::Id(1),
 						guild: None,
 						parent_id: None,

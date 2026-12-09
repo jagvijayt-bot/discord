@@ -5711,3 +5711,9 @@ message-peek-time-now = 刚刚
 message-peek-time-minutes = { $count } 分钟
 message-peek-time-hours = { $count } 小时
 message-peek-time-days = { $count } 天
+## 1.4.0 blur nsfw
+blur-nsfw-reveal-on-hover = 悬停时显示
+blur-nsfw-reveal-on-hover-description = 指针悬停时显示年龄限制媒体。关闭时仅点击才会显示。
+blur-nsfw-hidden = NSFW 媒体已隐藏。点击即可显示。
+blur-nsfw-plugin-name = BlurNSFW
+blur-nsfw-plugin-description = 在年龄限制频道中，将图片、GIF、贴纸和视频缩略图像素化，直到悬停或点击。

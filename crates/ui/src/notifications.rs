@@ -825,6 +825,7 @@ mod tests {
 			&mut state,
 			Event::ChannelCreated(model::Channel {
 				topic: String::new(),
+				nsfw: false,
 				user_limit: None,
 				bitrate: None,
 				slowmode: 0,
@@ -857,6 +858,7 @@ mod tests {
 			&mut state,
 			Event::ChannelCreated(model::Channel {
 				topic: String::new(),
+				nsfw: false,
 				user_limit: None,
 				bitrate: None,
 				slowmode: 0,

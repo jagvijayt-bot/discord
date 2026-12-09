@@ -263,6 +263,8 @@ enum StandIn {
 pub(crate) struct Shown {
 	pub response: egui::Response,
 	pub quality: Quality,
+	/// BlurNSFW kept this media pixelated; a click should reveal it instead of opening it.
+	pub concealed: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -1275,10 +1277,8 @@ impl Avatars {
 			height,
 			..Default::default()
 		};
-		!matches!(
-			self.paint_media(ui, &media, rect, native, demo, Surface::Tile),
-			Quality::Placeholder { .. }
-		)
+		let (quality, _) = self.paint_media(ui, &media, rect, native, demo, Surface::Tile);
+		!matches!(quality, Quality::Placeholder { .. })
 	}
 
 	pub(crate) fn decoded_longest_side(&mut self, media: &model::EmbedMedia) -> Option<u32> {
@@ -1352,19 +1352,25 @@ impl Avatars {
 			(original * scale).max(egui::vec2(1.0, 1.0))
 		};
 		let (rect, response) = ui.allocate_exact_size(size, egui::Sense::hover());
-		let quality = if ui.is_rect_visible(rect) {
+		let (quality, concealed) = if ui.is_rect_visible(rect) {
 			self.paint_media(ui, media, rect, native, demo, surface)
 		} else {
-			Quality::Placeholder { failed: false }
+			(Quality::Placeholder { failed: false }, false)
 		};
-		let label = if viewer && quality == Quality::Upgrading {
+		let label = if concealed {
+			"NSFW media hidden"
+		} else if viewer && quality == Quality::Upgrading {
 			"Embedded image, loading full quality"
 		} else {
 			"Embedded image"
 		};
 		response
 			.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, ui.is_enabled(), label));
-		Shown { response, quality }
+		Shown {
+			response,
+			quality,
+			concealed,
+		}
 	}
 
 	fn paint_media(
@@ -1375,7 +1381,7 @@ impl Avatars {
 		native: Option<[u32; 2]>,
 		demo: bool,
 		surface: Surface,
-	) -> Quality {
+	) -> (Quality, bool) {
 		let cover = surface.covers();
 		let viewer = surface == Surface::Viewer;
 		let radius = if cover { 8 } else { 5 };
@@ -1385,7 +1391,7 @@ impl Avatars {
 			if surface != Surface::Tile {
 				self.paint_stand_in(ui, media, rect, radius, cover, demo, false);
 			}
-			return Quality::Placeholder { failed: true };
+			return (Quality::Placeholder { failed: true }, false);
 		};
 		let now = Instant::now();
 		let pass = ui.ctx().cumulative_pass_nr();
@@ -1526,7 +1532,14 @@ impl Avatars {
 			);
 			ui.ctx().request_repaint();
 		}
-		choice.quality
+		let concealed = crate::nsfw::active(ui.ctx())
+			&& crate::nsfw::cover(
+				ui,
+				crate::nsfw::media_key(media),
+				rect,
+				base.as_ref().map(|texture| texture.id()),
+			);
+		(choice.quality, concealed)
 	}
 
 	#[allow(clippy::too_many_arguments)]

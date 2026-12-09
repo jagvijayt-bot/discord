@@ -457,6 +457,7 @@ mod tests {
 			channels: (1..=MAX_WINDOWS as u64 + 2)
 				.map(|id| Channel {
 					topic: String::new(),
+					nsfw: false,
 					user_limit: None,
 					bitrate: None,
 					slowmode: 0,
@@ -866,6 +867,7 @@ mod tests {
 			for event in [
 				Event::ChannelChanged(model::ChannelPatch {
 					topic: model::Patch::Absent,
+					nsfw: model::Patch::Absent,
 					user_limit: Patch::Absent,
 					bitrate: Patch::Absent,
 					slowmode: Patch::Absent,

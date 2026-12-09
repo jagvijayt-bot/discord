@@ -5681,3 +5681,9 @@ message-peek-time-now = たった今
 message-peek-time-minutes = { $count } 分
 message-peek-time-hours = { $count } 時間
 message-peek-time-days = { $count } 日
+## 1.4.0 blur nsfw
+blur-nsfw-reveal-on-hover = ホバーで表示
+blur-nsfw-reveal-on-hover-description = ポインターを合わせている間、年齢制限のあるメディアを表示します。オフの場合、クリックしたときだけ表示されます。
+blur-nsfw-hidden = NSFW メディアは非表示です。クリックで表示します。
+blur-nsfw-plugin-name = BlurNSFW
+blur-nsfw-plugin-description = 年齢制限のあるチャンネルで、ホバーまたはクリックするまで画像、GIF、スタンプ、動画のサムネイルをピクセル化します。

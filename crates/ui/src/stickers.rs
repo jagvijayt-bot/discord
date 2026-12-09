@@ -386,7 +386,14 @@ pub(crate) fn message(
 	let mut response = avatars
 		.sticker_image(ui, sticker, egui::Vec2::splat(edge), state.demo)
 		.on_hover_cursor(egui::CursorIcon::PointingHand);
-	if response.hovered() {
+	let reveal_key = crate::nsfw::sticker_key(sticker.id);
+	let concealed = crate::nsfw::cover(
+		ui,
+		reveal_key,
+		response.rect,
+		avatars.sticker_texture_id(ui.ctx(), sticker, state.demo),
+	);
+	if !concealed && response.hovered() {
 		let art = avatars.share_image(
 			ui.ctx(),
 			model::ImageShare::Sticker {
@@ -399,7 +406,11 @@ pub(crate) fn message(
 		response = crate::emoji_details::hover_card(response, art, &sticker.name, true);
 	}
 	if response.clicked() {
-		*request = Some(sticker.id);
+		if concealed {
+			crate::nsfw::reveal(ui.ctx(), reveal_key);
+		} else {
+			*request = Some(sticker.id);
+		}
 	}
 	let colors = design::palette(ui);
 	let width = 340.0_f32.min((ui.ctx().content_rect().width() - 40.0).max(160.0));

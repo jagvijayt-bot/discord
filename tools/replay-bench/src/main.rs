@@ -98,6 +98,7 @@ fn navigation(conversations: u64, padding: u64) {
 		.map(Id)
 		.map(|id| model::Channel {
 			topic: String::new(),
+			nsfw: false,
 			user_limit: None,
 			bitrate: None,
 			slowmode: 0,
@@ -204,6 +205,7 @@ fn hover_navigation() {
 	state.channels = (100..140)
 		.map(|id| model::Channel {
 			topic: String::new(),
+			nsfw: false,
 			user_limit: None,
 			bitrate: None,
 			slowmode: 0,

@@ -613,6 +613,7 @@ mod tests {
 				guild: Some(Id(2)),
 				name: "general".into(),
 				topic: String::new(),
+				nsfw: false,
 				kind: 0,
 				parent_id: None,
 				position: 0,

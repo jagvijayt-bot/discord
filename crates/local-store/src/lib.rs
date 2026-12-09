@@ -223,6 +223,10 @@ pub struct AppPreferences {
 	/// the mute guard on and have nothing to rejoin.
 	#[serde(default)]
 	pub voice_rejoin: VoiceRejoinPreferences,
+	/// BlurNSFW: reveal age-restricted media on hover instead of requiring a click. Absent in
+	/// older preferences, which reveal on hover.
+	#[serde(default)]
+	pub blur_nsfw_reveal_on_hover: Option<bool>,
 }
 
 /// Persisted state for the built-in VoiceRejoin plugin.
@@ -497,6 +501,7 @@ impl Default for AppPreferences {
 			background: BackgroundPreferences::default(),
 			translate_target_language: None,
 			voice_rejoin: VoiceRejoinPreferences::default(),
+			blur_nsfw_reveal_on_hover: None,
 		}
 	}
 }

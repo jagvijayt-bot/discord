@@ -222,6 +222,10 @@ pub struct ChannelDto {
 	/// Documented topic text; bounded to [`model::MAX_CHANNEL_TOPIC`] bytes when read.
 	#[serde(default)]
 	pub topic: Option<String>,
+	/// Age-restricted channel; missing in older payloads and always false for threads that
+	/// omit it, which inherit the parent's flag in client state instead.
+	#[serde(default, deserialize_with = "lossy::null_default")]
+	pub nsfw: bool,
 	#[serde(rename = "type")]
 	pub kind: u8,
 	/// An unreadable recipient is dropped without losing the conversation.
@@ -334,6 +338,7 @@ impl ChannelDto {
 				},
 			),
 			topic: topic(self.topic),
+			nsfw: self.nsfw,
 			kind: self.kind,
 			recipients,
 			member_list_id: None,
@@ -391,6 +396,8 @@ pub struct ChannelPatchDto {
 	pub name: Patch<String>,
 	#[serde(default)]
 	pub topic: Patch<String>,
+	#[serde(default)]
+	pub nsfw: Patch<bool>,
 	#[serde(default)]
 	pub parent_id: Patch<Id>,
 	#[serde(default)]
@@ -496,6 +503,7 @@ impl ChannelPatchDto {
 			id: self.id,
 			name: self.name,
 			topic: patched_topic(self.topic),
+			nsfw: self.nsfw,
 			parent_id: self.parent_id,
 			position: self.position,
 			tags: forum::patched_tags(
@@ -533,6 +541,29 @@ impl ChannelPatchDto {
 #[cfg(test)]
 mod channel_tests {
 	use super::*;
+	#[test]
+	fn nsfw_reads_present_flags_and_defaults_missing_ones() {
+		for (json, expected) in [
+			(&br#"{"id":"3","type":0,"nsfw":true}"#[..], true),
+			(br#"{"id":"3","type":0,"nsfw":false}"#, false),
+			(br#"{"id":"3","type":0}"#, false),
+			(br#"{"id":"3","type":0,"nsfw":null}"#, false),
+		] {
+			assert_eq!(
+				decode::<ChannelDto>(json).unwrap().into_model().nsfw,
+				expected,
+				"{}",
+				String::from_utf8_lossy(json)
+			);
+		}
+		let patch = |json: &[u8]| decode::<ChannelPatchDto>(json).unwrap().into_model().nsfw;
+		assert!(matches!(patch(br#"{"id":"3"}"#), Patch::Absent));
+		assert!(matches!(
+			patch(br#"{"id":"3","nsfw":true}"#),
+			Patch::Value(true)
+		));
+		assert!(matches!(patch(br#"{"id":"3","nsfw":null}"#), Patch::Null));
+	}
 	#[test]
 	fn voice_bitrate_is_read_and_patched() {
 		let voice = decode::<ChannelDto>(br#"{"id":"3","type":2,"bitrate":96000}"#)

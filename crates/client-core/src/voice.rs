@@ -1494,6 +1494,7 @@ mod tests {
 			}],
 			channels: vec![Channel {
 				topic: String::new(),
+				nsfw: false,
 				user_limit: None,
 				bitrate: None,
 				slowmode: 0,
@@ -1712,6 +1713,7 @@ mod tests {
 		let mut state = ClientState {
 			channels: vec![Channel {
 				topic: String::new(),
+				nsfw: false,
 				user_limit: None,
 				bitrate: Some(64_000),
 				slowmode: 0,
@@ -1733,6 +1735,7 @@ mod tests {
 		let patch = |bitrate| {
 			CoreEvent::ChannelChanged(model::ChannelPatch {
 				topic: model::Patch::Absent,
+				nsfw: model::Patch::Absent,
 				user_limit: model::Patch::Absent,
 				bitrate,
 				slowmode: model::Patch::Absent,
@@ -1790,6 +1793,7 @@ mod tests {
 					.into_iter()
 					.map(|id| Channel {
 						topic: String::new(),
+						nsfw: false,
 						user_limit: None,
 						bitrate: None,
 						slowmode: 0,
@@ -2078,6 +2082,7 @@ mod tests {
 					.into_iter()
 					.map(|id| Channel {
 						topic: String::new(),
+						nsfw: false,
 						user_limit: None,
 						bitrate: None,
 						slowmode: 0,
@@ -2251,6 +2256,7 @@ mod tests {
 			}),
 			channels: vec![Channel {
 				topic: String::new(),
+				nsfw: false,
 				user_limit: None,
 				bitrate: None,
 				slowmode: 0,
@@ -2548,6 +2554,7 @@ mod tests {
 				}),
 				channels: vec![Channel {
 					topic: String::new(),
+					nsfw: false,
 					user_limit: None,
 					bitrate: None,
 					slowmode: 0,

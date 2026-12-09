@@ -15,6 +15,7 @@ use std::{collections::BTreeSet, sync::Arc};
 const KEY: &str = "built-in-plugins";
 
 pub const ANIMATIONS: &str = "animations";
+pub const BLUR_NSFW: &str = "blur-nsfw";
 pub const FAKE_NITRO: &str = "fake-nitro";
 pub const MARKDOWN_TABLES: &str = "markdown-tables";
 pub const MESSAGE_LOGGER: &str = "message-logger";
@@ -83,14 +84,34 @@ impl Plugin {
 	fn has_settings(&self) -> bool {
 		matches!(
 			self.id,
-			ANIMATIONS | SPOTIFY_ISLAND | TRANSLATE | VOICE_REJOIN | TIMEZONES
+			ANIMATIONS | BLUR_NSFW | SPOTIFY_ISLAND | TRANSLATE | VOICE_REJOIN | TIMEZONES
 		)
+	}
+
+	/// Card and search text. Brand names stay as written; the BlurNSFW copy is translated.
+	fn display_name(&self) -> std::borrow::Cow<'static, str> {
+		if self.id == BLUR_NSFW {
+			std::borrow::Cow::Owned(crate::i18n::translate("blur-nsfw-plugin-name"))
+		} else {
+			std::borrow::Cow::Borrowed(self.name)
+		}
+	}
+
+	fn display_description(&self) -> std::borrow::Cow<'static, str> {
+		if self.id == BLUR_NSFW {
+			std::borrow::Cow::Owned(crate::i18n::translate("blur-nsfw-plugin-description"))
+		} else {
+			std::borrow::Cow::Borrowed(self.description)
+		}
 	}
 
 	fn icon(&self) -> Option<icons::Icon> {
 		use icons::Icon;
 		Some(match self.id {
 			ALWAYS_ANIMATE | ANIMATIONS => Icon::Sparkle,
+			BLUR_NSFW | "no-blocked-messages" | REVEAL_ALL_SPOILERS | "silent-typing" => {
+				Icon::EyeSlash
+			}
 			"always-expand-roles" | "role-color-everywhere" => Icon::Crown,
 			"friends-since" => Icon::People,
 			"anonymise-file-names" => Icon::File,
@@ -109,7 +130,6 @@ impl Plugin {
 			"message-click-actions" | NO_REPLY_MENTION => Icon::Reply,
 			MESSAGE_LOGGER => Icon::Inbox,
 			MESSAGE_PEEK => Icon::Inbox,
-			"no-blocked-messages" | REVEAL_ALL_SPOILERS | "silent-typing" => Icon::EyeSlash,
 			NO_NITRO_UPSELL => Icon::Star,
 			"no-pending-count" => Icon::AddPeople,
 			"no-typing-animation" => Icon::More,
@@ -229,6 +249,12 @@ const PLUGINS: &[Plugin] = &[
 		name: "BiggerStreamPreview",
 		description: "Hovering someone who is streaming shows a preview twice as large.",
 		kind: Kind::Tweak(T::LargeStreamPreview),
+	},
+	Plugin {
+		id: BLUR_NSFW,
+		name: "BlurNSFW",
+		description: "Pixelate images, GIFs, stickers and video thumbnails in age-restricted channels until you hover or click them.",
+		kind: Kind::Native,
 	},
 	Plugin {
 		id: "clear-urls",
@@ -659,8 +685,8 @@ impl MessagingUi {
 					continue;
 				}
 				if query.is_empty()
-					|| plugin.name.to_lowercase().contains(&query)
-					|| plugin.description.to_lowercase().contains(&query)
+					|| plugin.display_name().to_lowercase().contains(&query)
+					|| plugin.display_description().to_lowercase().contains(&query)
 					|| "melon".contains(&query)
 				{
 					items.push(PluginItem::BuiltIn(plugin));
@@ -837,14 +863,16 @@ impl MessagingUi {
 		);
 		let origin_label = crate::i18n::translate("plugins-filter-built-in");
 		let has_settings = plugin.has_settings();
+		let name = plugin.display_name();
+		let description = plugin.display_description();
 		let outcome = paint_plugin_card(
 			ui,
 			colors,
 			width,
 			&PluginCard {
-				name: plugin.name,
+				name: &name,
 				author_line: &author_line,
-				description: plugin.description,
+				description: &description,
 				description_muted: false,
 				icon: plugin
 					.icon()
@@ -893,6 +921,7 @@ impl MessagingUi {
 			.flatten();
 		let close = match open {
 			Some(ANIMATIONS) => self.animations_settings_dialog(ctx),
+			Some(BLUR_NSFW) => self.blur_nsfw_settings_dialog(ctx),
 			Some(SPOTIFY_ISLAND) => self.spotify_island_settings_dialog(ctx),
 			Some(TRANSLATE) => self.translate_settings_dialog(ctx),
 			Some(VOICE_REJOIN) => self.voice_rejoin_settings_dialog(ctx),
@@ -1122,6 +1151,50 @@ impl MessagingUi {
 								};
 							}
 							crate::spotify_lyrics::settings_ui(ui, lyrics);
+						});
+				});
+			});
+			d.footer(|ui| {
+				close = crate::dialog::action(
+					ui,
+					"extensions-ui-show-result-close",
+					crate::dialog::Action::Neutral,
+				)
+				.clicked();
+			});
+		});
+		close || response.close
+	}
+
+	fn blur_nsfw_settings_dialog(&mut self, ctx: &egui::Context) -> bool {
+		let enabled = self.built_in_on(BLUR_NSFW);
+		let colors = design::palette_for(ctx);
+		let mut close = false;
+		let response = crate::dialog::Dialog::new(
+			"blur-nsfw-plugin-settings",
+			crate::i18n::translate_args("extensions-ui-settings-title", &[("name", "BlurNSFW")]),
+		)
+		.subtitle(format!(
+			"{} Melon",
+			crate::i18n::translate("extensions-ui-card-body-by")
+		))
+		.width(520.0)
+		.show(ctx, |d| {
+			d.scroll(220.0, |ui| {
+				ui.add_enabled_ui(enabled, |ui| {
+					egui::Frame::new()
+						.fill(colors.raised)
+						.stroke(egui::Stroke::new(1.0, colors.border))
+						.corner_radius(10)
+						.inner_margin(egui::Margin::symmetric(14, 10))
+						.show(ui, |ui| {
+							ui.set_width(ui.available_width());
+							design::switch(
+								ui,
+								"blur-nsfw-reveal-on-hover",
+								Some("blur-nsfw-reveal-on-hover-description"),
+								&mut self.nsfw.reveal_on_hover,
+							);
 						});
 				});
 			});

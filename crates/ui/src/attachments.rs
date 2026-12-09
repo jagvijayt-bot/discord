@@ -577,65 +577,87 @@ pub(crate) fn show_subset(
 					ui.horizontal_top(|ui| {
 						for attachment in row {
 							ui.push_id(("attachment", attachment.id), |ui| {
-								let image = images
-									.show_media(
-										ui,
-										&attachment.media,
-										artwork_size(attachment, size),
-										demo,
-										if columns == 3 {
-											Surface::Banner
-										} else {
-											Surface::Inline
-										},
-									)
-									.response;
+								let shown = images.show_media(
+									ui,
+									&attachment.media,
+									artwork_size(attachment, size),
+									demo,
+									if columns == 3 {
+										Surface::Banner
+									} else {
+										Surface::Inline
+									},
+								);
+								let concealed = shown.concealed;
+								let image = shown.response;
 								let response =
 									ui.interact(image.rect, image.id.with("media"), Sense::click());
 								response.widget_info(|| {
 									egui::WidgetInfo::labeled(
 										egui::Role::Button,
 										ui.is_enabled(),
-										format!("View image {}", attachment.filename),
+										if concealed {
+											format!("Hidden NSFW image {}", attachment.filename)
+										} else {
+											format!("View image {}", attachment.filename)
+										},
 									)
 								});
-								media_context_menu(&response, attachment, download, opening, demo);
-								// A GIF is one by name, but a webp attachment may be a still: only its
-								// decoded frames say, so the media library answers for those.
-								let mime = attachment
-									.content_type
-									.as_deref()
-									.map(|mime| mime.split(';').next().unwrap_or(mime).trim());
-								let is_gif =
-									ends_with_ignore_ascii_case(&attachment.filename, ".gif")
-										|| mime.is_some_and(|mime| {
-											mime.eq_ignore_ascii_case("image/gif")
-										});
-								let is_webp =
-									ends_with_ignore_ascii_case(&attachment.filename, ".webp")
-										|| mime.is_some_and(|mime| {
-											mime.eq_ignore_ascii_case("image/webp")
-										});
-								let animated =
-									is_gif || (is_webp && images.media_animates(&attachment.media));
-								let gif =
-									crate::embeds::gif_for_media(&attachment.media, None, animated);
-								let star = gif.map(|gif| {
-									let favorite = download.gif_favorites.contains(&gif.url);
-									let star = crate::embeds::favorite_star(
-										ui,
-										&response,
-										favorite,
-										images.gifs_playing(ui.ctx()),
+								// A concealed picture claims the click for its own reveal, and
+								// leaves downloads, favorites and the viewer alone until then.
+								let star = if concealed {
+									None
+								} else {
+									media_context_menu(
+										&response, attachment, download, opening, demo,
 									);
-									if star.clicked() {
-										download.gif_favorite_request = Some(gif);
-									}
-									star
-								});
+									// A GIF is one by name, but a webp attachment may be a still: only its
+									// decoded frames say, so the media library answers for those.
+									let mime = attachment
+										.content_type
+										.as_deref()
+										.map(|mime| mime.split(';').next().unwrap_or(mime).trim());
+									let is_gif =
+										ends_with_ignore_ascii_case(&attachment.filename, ".gif")
+											|| mime.is_some_and(|mime| {
+												mime.eq_ignore_ascii_case("image/gif")
+											});
+									let is_webp =
+										ends_with_ignore_ascii_case(&attachment.filename, ".webp")
+											|| mime.is_some_and(|mime| {
+												mime.eq_ignore_ascii_case("image/webp")
+											});
+									let animated = is_gif
+										|| (is_webp && images.media_animates(&attachment.media));
+									let gif = crate::embeds::gif_for_media(
+										&attachment.media,
+										None,
+										animated,
+									);
+									gif.map(|gif| {
+										let favorite = download.gif_favorites.contains(&gif.url);
+										let star = crate::embeds::favorite_star(
+											ui,
+											&response,
+											favorite,
+											images.gifs_playing(ui.ctx()),
+										);
+										if star.clicked() {
+											download.gif_favorite_request = Some(gif);
+										}
+										star
+									})
+								};
 								surface.keep(&response);
 								let thumb = response.rect;
-								if !star
+								if concealed {
+									if response.clicked() {
+										crate::nsfw::reveal(
+											ui.ctx(),
+											crate::nsfw::media_key(&attachment.media),
+										);
+									}
+								} else if !star
 									.as_ref()
 									.is_some_and(|star| star.hovered() || star.clicked())
 									&& response

@@ -5719,3 +5719,9 @@ message-peek-time-now = 방금
 message-peek-time-minutes = { $count }분
 message-peek-time-hours = { $count }시간
 message-peek-time-days = { $count }일
+## 1.4.0 blur nsfw
+blur-nsfw-reveal-on-hover = 마우스를 올리면 표시
+blur-nsfw-reveal-on-hover-description = 포인터가 위에 있는 동안 연령 제한 미디어를 표시합니다. 끄면 클릭해야만 표시됩니다.
+blur-nsfw-hidden = NSFW 미디어가 가려져 있습니다. 클릭하여 표시하세요.
+blur-nsfw-plugin-name = BlurNSFW
+blur-nsfw-plugin-description = 연령 제한 채널에서 마우스를 올리거나 클릭할 때까지 이미지, GIF, 스티커, 동영상 썸네일을 픽셀화합니다.

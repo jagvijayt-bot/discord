@@ -1292,6 +1292,21 @@ impl Avatars {
 		}
 	}
 
+	/// The decoded sticker texture, for an age-restricted cover that samples it without
+	/// decoding or downloading anything again.
+	pub(crate) fn sticker_texture_id(
+		&mut self,
+		ctx: &egui::Context,
+		sticker: &model::Sticker,
+		demo: bool,
+	) -> Option<egui::TextureId> {
+		let key = self.sticker_key(ctx, sticker.id, sticker.format_type, demo);
+		self.textures
+			.get(&key)
+			.or_else(|| self.emoji_textures.get(&key))
+			.map(|(_, texture)| texture.id())
+	}
+
 	/// Transparent, clickable sticker artwork using the shared bounded media working set.
 	pub(crate) fn sticker_image(
 		&mut self,

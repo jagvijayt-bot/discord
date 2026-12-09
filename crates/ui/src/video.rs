@@ -382,6 +382,7 @@ impl VideoUi {
 		});
 		let painter = ui.painter().with_clip_rect(stage);
 		painter.rect_filled(stage, CORNER, egui::Color32::BLACK);
+		let mut still_texture = None;
 		if self.texture.as_ref().filter(|_| active).is_none() {
 			if let Some((poster, _)) = self.posters.get(&attachment.id) {
 				let size = poster.resolution_vec2();
@@ -394,6 +395,7 @@ impl VideoUi {
 					egui::Image::new(egui::load::SizedTexture::new(poster.id(), rect.size()))
 						.corner_radius(CORNER)
 						.paint_at(ui, rect);
+					still_texture = Some(poster.id());
 					self.touch_poster(&attachment.id);
 				}
 			} else if state == VideoState::Idle
@@ -417,6 +419,22 @@ impl VideoUi {
 			egui::Image::new(egui::load::SizedTexture::new(texture.id, image_rect.size()))
 				.corner_radius(CORNER)
 				.paint_at(ui, image_rect);
+			still_texture = Some(texture.id);
+		}
+		let reveal_key = crate::nsfw::attachment_key(attachment.id);
+		if crate::nsfw::cover(ui, reveal_key, stage, still_texture) {
+			let action = ui.interact(stage, response.id.with("nsfw-reveal"), egui::Sense::click());
+			action.widget_info(|| {
+				egui::WidgetInfo::labeled(
+					egui::Role::Button,
+					ui.is_enabled(),
+					format!("Hidden NSFW video {}", attachment.filename),
+				)
+			});
+			if action.clicked() {
+				crate::nsfw::reveal(ui.ctx(), reveal_key);
+			}
+			return action | response;
 		}
 		let hovered = response.hovered() || ui.rect_contains_pointer(stage);
 		let show_controls = active

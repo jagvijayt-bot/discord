@@ -365,6 +365,7 @@ pub fn demo_state() -> State {
 			channels: vec![
 				Channel {
 					topic: String::new(),
+					nsfw: false,
 					user_limit: None,
 					bitrate: None,
 					slowmode: 0,
@@ -383,6 +384,7 @@ pub fn demo_state() -> State {
 				},
 				Channel {
 					topic: String::new(),
+					nsfw: false,
 					user_limit: None,
 					bitrate: None,
 					slowmode: 0,
@@ -401,6 +403,7 @@ pub fn demo_state() -> State {
 				},
 				Channel {
 					topic: String::new(),
+					nsfw: false,
 					user_limit: None,
 					bitrate: None,
 					slowmode: 0,
@@ -419,6 +422,7 @@ pub fn demo_state() -> State {
 				},
 				Channel {
 					topic: String::new(),
+					nsfw: false,
 					user_limit: None,
 					bitrate: None,
 					slowmode: 0,
@@ -437,6 +441,7 @@ pub fn demo_state() -> State {
 				},
 				Channel {
 					topic: String::new(),
+					nsfw: false,
 					user_limit: None,
 					bitrate: None,
 					slowmode: 0,
@@ -465,6 +470,7 @@ pub fn demo_state() -> State {
 				},
 				Channel {
 					topic: String::new(),
+					nsfw: false,
 					user_limit: None,
 					bitrate: None,
 					slowmode: 0,
@@ -493,6 +499,7 @@ pub fn demo_state() -> State {
 				},
 				Channel {
 					topic: String::new(),
+					nsfw: false,
 					user_limit: None,
 					bitrate: None,
 					slowmode: 0,
@@ -524,6 +531,7 @@ pub fn demo_state() -> State {
 				},
 				Channel {
 					topic: String::new(),
+					nsfw: false,
 					user_limit: None,
 					bitrate: None,
 					slowmode: 0,
@@ -542,6 +550,7 @@ pub fn demo_state() -> State {
 				},
 				Channel {
 					topic: String::new(),
+					nsfw: false,
 					user_limit: None,
 					bitrate: None,
 					slowmode: 0,
@@ -560,6 +569,7 @@ pub fn demo_state() -> State {
 				},
 				Channel {
 					topic: String::new(),
+					nsfw: false,
 					user_limit: None,
 					bitrate: None,
 					slowmode: 0,
@@ -578,6 +588,7 @@ pub fn demo_state() -> State {
 				},
 				Channel {
 					topic: String::new(),
+					nsfw: false,
 					user_limit: None,
 					bitrate: None,
 					slowmode: 0,
@@ -599,6 +610,7 @@ pub fn demo_state() -> State {
 				},
 				Channel {
 					topic: String::new(),
+					nsfw: false,
 					user_limit: None,
 					bitrate: None,
 					slowmode: 0,
@@ -620,6 +632,7 @@ pub fn demo_state() -> State {
 				},
 				Channel {
 					topic: String::new(),
+					nsfw: false,
 					user_limit: None,
 					bitrate: None,
 					slowmode: 0,
@@ -641,6 +654,7 @@ pub fn demo_state() -> State {
 				},
 				Channel {
 					topic: String::new(),
+					nsfw: false,
 					user_limit: None,
 					bitrate: None,
 					slowmode: 0,
@@ -836,6 +850,7 @@ pub fn voice_demo_state() -> State {
 	// A full two-person room shows the user-limit pill and refuses joins.
 	state.channels.push(Channel {
 		topic: String::new(),
+		nsfw: false,
 		user_limit: Some(2),
 		bitrate: None,
 		slowmode: 0,
@@ -1070,6 +1085,7 @@ pub fn seed_access_marks(state: &mut State) {
 	const ACCESS: Id = Id(60);
 	let channel = |id, kind, parent, position, name: &str| Channel {
 		topic: String::new(),
+		nsfw: false,
 		user_limit: None,
 		bitrate: None,
 		slowmode: 0,

@@ -5736,3 +5736,9 @@ message-peek-time-now = teď
 message-peek-time-minutes = { $count } min
 message-peek-time-hours = { $count } h
 message-peek-time-days = { $count } d
+## 1.4.0 blur nsfw
+blur-nsfw-reveal-on-hover = Zobrazit při najetí
+blur-nsfw-reveal-on-hover-description = Zobrazuje věkově omezený obsah, dokud je na něm ukazatel. Pokud je vypnuto, odhalí ho až kliknutí.
+blur-nsfw-hidden = Obsah NSFW je skrytý. Kliknutím ho zobrazíte.
+blur-nsfw-plugin-name = BlurNSFW
+blur-nsfw-plugin-description = Pixelizuje obrázky, GIFy, samolepky a náhledy videí ve věkově omezených kanálech, dokud na ně nenajedete nebo nekliknete.

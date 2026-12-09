@@ -3892,6 +3892,8 @@ impl TimelineView {
 				{
 					let response = ui
 						.scope_builder(egui::UiBuilder::new().scope_id(row_id), |ui| {
+							let _nsfw =
+								crate::nsfw::scope(ui.ctx(), state.channel_nsfw(starter.channel));
 							starter_row(ui, starter, state, avatars, width);
 						})
 						.response;
@@ -4004,6 +4006,9 @@ impl TimelineView {
 				};
 				let arrival_mark = crate::motion::paint_mark(ui);
 				let response = ui.scope_builder(egui::UiBuilder::new().scope_id(row_id), |ui| {
+					// BlurNSFW: media in an age-restricted channel, including a thread under one,
+					// stays pixelated until this row's viewer reveals it.
+					let _nsfw = crate::nsfw::scope(ui.ctx(), state.channel_nsfw(message.channel));
 					if arrived < 1.0 {
 						ui.multiply_opacity(egui::lerp(0.3..=1.0, arrived));
 					}
@@ -7691,6 +7696,7 @@ mod tests {
 			selected: Some(Id(20)),
 			channels: vec![model::Channel {
 				topic: String::new(),
+				nsfw: false,
 				user_limit: None,
 				bitrate: None,
 				slowmode: 0,
@@ -7964,6 +7970,7 @@ mod tests {
 			state.older_exhausted = true;
 			state.channels = vec![model::Channel {
 				topic: String::new(),
+				nsfw: false,
 				user_limit: None,
 				bitrate: None,
 				slowmode: 0,
@@ -9090,6 +9097,7 @@ mod tests {
 				result: Ok(Box::new(client_core::thread_previews::Loaded {
 					channel: Some(model::Channel {
 						topic: String::new(),
+						nsfw: false,
 						user_limit: None,
 						bitrate: None,
 						slowmode: 0,
@@ -9918,6 +9926,7 @@ mod tests {
 				search_target: Some(Id(19)),
 				channels: vec![model::Channel {
 					topic: String::new(),
+					nsfw: false,
 					user_limit: None,
 					bitrate: None,
 					slowmode: 0,
@@ -10055,6 +10064,7 @@ mod tests {
 			.into_iter()
 			.map(|(id, guild)| model::Channel {
 				topic: String::new(),
+				nsfw: false,
 				user_limit: None,
 				bitrate: None,
 				slowmode: 0,
@@ -10338,6 +10348,7 @@ mod tests {
 				selected: Some(Id(20)),
 				channels: vec![model::Channel {
 					topic: String::new(),
+					nsfw: false,
 					user_limit: None,
 					bitrate: None,
 					slowmode: 0,
@@ -10442,6 +10453,7 @@ mod tests {
 			selected: Some(Id(20)),
 			channels: vec![model::Channel {
 				topic: String::new(),
+				nsfw: false,
 				user_limit: None,
 				bitrate: None,
 				slowmode: 0,
@@ -10553,6 +10565,7 @@ mod tests {
 			selected: Some(Id(20)),
 			channels: vec![model::Channel {
 				topic: String::new(),
+				nsfw: false,
 				user_limit: None,
 				bitrate: None,
 				slowmode: 0,
@@ -10797,6 +10810,7 @@ mod tests {
 			selected: Some(Id(20)),
 			channels: vec![model::Channel {
 				topic: String::new(),
+				nsfw: false,
 				user_limit: None,
 				bitrate: None,
 				slowmode: 0,
@@ -12105,6 +12119,7 @@ mod tests {
 		};
 		state.channels.push(model::Channel {
 			topic: String::new(),
+			nsfw: false,
 			user_limit: None,
 			bitrate: None,
 			slowmode: 0,
@@ -12201,6 +12216,7 @@ mod tests {
 			generation: state.generation,
 			event: client_core::Event::ChannelChanged(model::ChannelPatch {
 				topic: model::Patch::Absent,
+				nsfw: model::Patch::Absent,
 				user_limit: model::Patch::Absent,
 				bitrate: model::Patch::Absent,
 				slowmode: model::Patch::Absent,
@@ -12824,6 +12840,7 @@ mod tests {
 			freshness: model::Freshness::Fresh,
 			channels: vec![model::Channel {
 				topic: String::new(),
+				nsfw: false,
 				user_limit: None,
 				bitrate: None,
 				slowmode: 0,

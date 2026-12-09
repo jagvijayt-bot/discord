@@ -282,6 +282,7 @@ mod tests {
 	fn channel(id: u64, parent: Option<Id>, kind: u8) -> Channel {
 		Channel {
 			topic: String::new(),
+			nsfw: false,
 			user_limit: None,
 			bitrate: None,
 			slowmode: 0,
@@ -577,6 +578,7 @@ mod tests {
 							guild: Id(guild),
 							patch: model::ChannelPatch {
 								topic: model::Patch::Absent,
+								nsfw: model::Patch::Absent,
 								user_limit: model::Patch::Absent,
 								bitrate: model::Patch::Absent,
 								slowmode: model::Patch::Absent,

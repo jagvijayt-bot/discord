@@ -5195,6 +5195,7 @@ mod tests {
 		{
 			let mut channel = model::Channel {
 				topic: String::new(),
+				nsfw: false,
 				user_limit: None,
 				bitrate: None,
 				slowmode: 0,
@@ -6198,6 +6199,7 @@ mod tests {
 		.into_iter()
 		.map(|(id, kind, guild)| model::Channel {
 			topic: String::new(),
+			nsfw: false,
 			user_limit: None,
 			bitrate: None,
 			slowmode: 0,
@@ -7699,6 +7701,7 @@ mod tests {
 				crate::fonts::install(&ctx);
 				let channels = [model::Channel {
 					topic: String::new(),
+					nsfw: false,
 					user_limit: None,
 					bitrate: None,
 					slowmode: 0,
@@ -8098,6 +8101,7 @@ mod tests {
 		));
 		let channels = [model::Channel {
 			topic: String::new(),
+			nsfw: false,
 			user_limit: None,
 			bitrate: None,
 			slowmode: 0,

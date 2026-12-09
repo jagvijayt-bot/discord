@@ -5791,3 +5791,9 @@ message-peek-time-now = now
 message-peek-time-minutes = { $count }m
 message-peek-time-hours = { $count }h
 message-peek-time-days = { $count }d
+## 1.4.0 blur nsfw
+blur-nsfw-reveal-on-hover = Reveal on hover
+blur-nsfw-reveal-on-hover-description = Show age-restricted media while the pointer is over it. With this off, only a click reveals it.
+blur-nsfw-hidden = NSFW media hidden. Click to reveal.
+blur-nsfw-plugin-name = BlurNSFW
+blur-nsfw-plugin-description = Pixelate images, GIFs, stickers and video thumbnails in age-restricted channels until you hover or click them.
