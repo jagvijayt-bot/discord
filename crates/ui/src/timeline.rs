@@ -205,10 +205,6 @@ pub struct TimelineView {
 	/// Row whose menu Shift+F10 opened; it stays anchored to the row until it closes, even
 	/// after Shift is released and the More button returns.
 	keyboard_menu_row: Option<Id>,
-	/// The message menu's selection Copy row: the menu it was decided for, and whether it
-	/// shows. Pressing any row clears the chat selection, so deciding every pass would drop
-	/// the row between the press and the release and move the rows below it under the click.
-	menu_copy: Option<(egui::Id, bool)>,
 	/// RevealAllSpoilers: draws every text and media spoiler already open.
 	reveal_all_spoilers: bool,
 	text_size: f32,
@@ -2975,22 +2971,6 @@ impl TimelineView {
 		self.reveal_scroll = None;
 		self.present_scroll = None;
 		self.pending_reveal = None;
-	}
-	/// Whether the message menu shows its selection Copy row. The answer is taken once when the
-	/// menu opens: pressing a row clears the chat selection, and a row that vanished mid-click
-	/// would move every row below it, so the click would land on another action or none.
-	fn menu_copy_row(&mut self, ctx: &egui::Context, popup: egui::Id) -> bool {
-		// While the menu is closed the answer is decided again every pass, so Escape or another
-		// message's menu never inherits the previous one. Only one message menu can be open.
-		if let Some((decided, show)) = self.menu_copy
-			&& decided == popup
-			&& egui::Popup::is_id_open(ctx, popup)
-		{
-			return show;
-		}
-		let show = crate::select::has_selection(ctx);
-		self.menu_copy = Some((popup, show));
-		show
 	}
 	/// Opens the folded run holding `id` for the rest of this visit.
 	fn expand_fold(&mut self, id: Id) {
@@ -5995,7 +5975,13 @@ impl TimelineView {
 							{
 								popup = popup.at_pointer_fixed();
 							}
-							let copy_row = self.menu_copy_row(toolbar.ctx(), popup_id);
+							// The selection Copy row belongs to text selected in this message, and
+							// a plain click's collapsed cursor does not count as selected text.
+							let copy_row = crate::select::menu_copy(
+								toolbar.ctx(),
+								popup_id,
+								crate::select::has_selection_in(toolbar.ctx(), rect),
+							);
 							message_actions(
 								popup,
 								(
@@ -7365,14 +7351,16 @@ mod tests {
 		state
 	}
 
+	type Labels = Vec<(String, egui::Rect)>;
+
 	fn message_menu_frame(
 		ctx: &egui::Context,
 		view: &mut TimelineView,
 		state: &mut State,
 		deleting: &mut Option<(Id, Id)>,
 		events: Vec<egui::Event>,
-	) -> Vec<(String, egui::Rect)> {
-		fn collect(shape: &egui::Shape, labels: &mut Vec<(String, egui::Rect)>) {
+	) -> (Labels, Vec<String>) {
+		fn collect(shape: &egui::Shape, labels: &mut Labels) {
 			match shape {
 				egui::Shape::Text(text) => {
 					labels.push((text.galley.job.text.clone(), text.visual_bounding_rect()));
@@ -7409,8 +7397,40 @@ mod tests {
 		for shape in &output.shapes {
 			collect(&shape.shape, &mut labels);
 		}
+		let mut copied = vec![];
+		for command in &output.platform_output.commands {
+			if let egui::OutputCommand::CopyText(text) = command {
+				copied.push(text.clone());
+			}
+		}
 		output.drop_without_applying_deltas();
-		labels
+		(labels, copied)
+	}
+
+	/// Drag across all of a message's text to select it.
+	fn select_text(
+		ctx: &egui::Context,
+		view: &mut TimelineView,
+		state: &mut State,
+		deleting: &mut Option<(Id, Id)>,
+		text: egui::Rect,
+	) {
+		let button = |pos, pressed| egui::Event::PointerButton {
+			pos,
+			button: egui::PointerButton::Primary,
+			pressed,
+			modifiers: egui::Modifiers::NONE,
+		};
+		let start = text.left_center() + egui::vec2(1.0, 0.0);
+		let end = text.right_center();
+		for events in [
+			vec![egui::Event::PointerMoved(start), button(start, true)],
+			vec![egui::Event::PointerMoved(text.center())],
+			vec![egui::Event::PointerMoved(end), button(end, false)],
+			vec![],
+		] {
+			message_menu_frame(ctx, view, state, deleting, events);
+		}
 	}
 
 	fn menu_click_at(
@@ -7450,32 +7470,25 @@ mod tests {
 		for _ in 0..3 {
 			message_menu_frame(&ctx, &mut view, &mut state, &mut deleting, vec![]);
 		}
-		let labels = message_menu_frame(&ctx, &mut view, &mut state, &mut deleting, vec![]);
+		let (labels, _) = message_menu_frame(&ctx, &mut view, &mut state, &mut deleting, vec![]);
 		let text = labels
 			.iter()
 			.find(|(label, _)| label.starts_with("Synthetic text"))
-			.map(|(_, rect)| rect.center())
+			.map(|(_, rect)| *rect)
 			.unwrap();
-		// Clicking message text leaves a selection, so the menu gains its Copy row above the
-		// other actions. Pressing a row clears that selection.
-		menu_click_at(
-			&ctx,
-			&mut view,
-			&mut state,
-			&mut deleting,
-			text,
-			egui::PointerButton::Primary,
-		);
+		// A real drag selection gives the menu its Copy row above the other actions. Pressing a
+		// row clears that selection.
+		select_text(&ctx, &mut view, &mut state, &mut deleting, text);
 		assert!(crate::select::has_selection(&ctx));
 		menu_click_at(
 			&ctx,
 			&mut view,
 			&mut state,
 			&mut deleting,
-			text,
+			text.center(),
 			egui::PointerButton::Secondary,
 		);
-		let rows = message_menu_frame(&ctx, &mut view, &mut state, &mut deleting, vec![]);
+		let (rows, _) = message_menu_frame(&ctx, &mut view, &mut state, &mut deleting, vec![]);
 		assert!(rows.iter().any(|(label, _)| label == "Copy"));
 		let delete = rows
 			.iter()
@@ -7501,13 +7514,124 @@ mod tests {
 			&mut view,
 			&mut state,
 			&mut deleting,
-			text,
+			text.center(),
 			egui::PointerButton::Secondary,
 		);
-		let rows = message_menu_frame(&ctx, &mut view, &mut state, &mut deleting, vec![]);
+		let (rows, _) = message_menu_frame(&ctx, &mut view, &mut state, &mut deleting, vec![]);
 		assert!(
 			rows.iter().all(|(label, _)| label != "Copy"),
 			"a closed menu's Copy row does not carry over to the next one"
+		);
+	}
+
+	/// A plain click leaves egui's empty, collapsed label selection. The message menu used to
+	/// treat that as selected text and copy whatever was copied last (#1366).
+	#[test]
+	fn message_menu_copy_ignores_a_collapsed_click_and_copies_the_selection() {
+		let ctx = egui::Context::default();
+		crate::design::apply(&ctx);
+		let mut state = own_message_channel();
+		let mut view = TimelineView::default();
+		let mut deleting = None;
+		for _ in 0..3 {
+			message_menu_frame(&ctx, &mut view, &mut state, &mut deleting, vec![]);
+		}
+		let (labels, _) = message_menu_frame(&ctx, &mut view, &mut state, &mut deleting, vec![]);
+		let text = labels
+			.iter()
+			.find(|(label, _)| label.starts_with("Synthetic text"))
+			.map(|(_, rect)| *rect)
+			.unwrap();
+		// An earlier copy leaves text in the cache the selection Copy reads.
+		ctx.copy_text("stale cached text".to_owned());
+		message_menu_frame(&ctx, &mut view, &mut state, &mut deleting, vec![]);
+
+		// A plain click leaves a collapsed selection, which has nothing to copy.
+		menu_click_at(
+			&ctx,
+			&mut view,
+			&mut state,
+			&mut deleting,
+			text.center(),
+			egui::PointerButton::Primary,
+		);
+		assert!(crate::select::has_selection(&ctx));
+		menu_click_at(
+			&ctx,
+			&mut view,
+			&mut state,
+			&mut deleting,
+			text.center(),
+			egui::PointerButton::Secondary,
+		);
+		let (rows, copied) = message_menu_frame(&ctx, &mut view, &mut state, &mut deleting, vec![]);
+		assert!(
+			rows.iter().all(|(label, _)| label != "Copy"),
+			"a collapsed click is not a selection: {rows:?}"
+		);
+		assert!(
+			copied.is_empty(),
+			"opening the menu must not copy the stale text"
+		);
+		// Close it, then select real text with a drag.
+		message_menu_frame(
+			&ctx,
+			&mut view,
+			&mut state,
+			&mut deleting,
+			vec![egui::Event::Key {
+				key: egui::Key::Escape,
+				physical_key: None,
+				pressed: true,
+				repeat: false,
+				modifiers: egui::Modifiers::NONE,
+			}],
+		);
+		egui::Popup::close_all(&ctx);
+		message_menu_frame(&ctx, &mut view, &mut state, &mut deleting, vec![]);
+		assert!(!crate::select::has_selection(&ctx));
+		select_text(&ctx, &mut view, &mut state, &mut deleting, text);
+		assert!(crate::select::has_selection(&ctx));
+		menu_click_at(
+			&ctx,
+			&mut view,
+			&mut state,
+			&mut deleting,
+			text.center(),
+			egui::PointerButton::Secondary,
+		);
+		let (rows, _) = message_menu_frame(&ctx, &mut view, &mut state, &mut deleting, vec![]);
+		let copy = rows
+			.iter()
+			.find(|(label, _)| label == "Copy")
+			.expect("selected text offers Copy")
+			.1
+			.center();
+		let mut copied = vec![];
+		for pressed in [true, false] {
+			copied.extend(
+				message_menu_frame(
+					&ctx,
+					&mut view,
+					&mut state,
+					&mut deleting,
+					vec![
+						egui::Event::PointerMoved(copy),
+						egui::Event::PointerButton {
+							pos: copy,
+							button: egui::PointerButton::Primary,
+							pressed,
+							modifiers: egui::Modifiers::NONE,
+						},
+					],
+				)
+				.1,
+			);
+		}
+		assert_eq!(
+			copied,
+			[text_message(1).content],
+			"Copy takes the settled selection, not the stale cached text"
 		);
 	}
 

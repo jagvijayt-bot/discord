@@ -427,6 +427,8 @@ struct Pointer {
 	/// tell whether the active selection belongs to the item it was opened on.
 	selection_start: Option<egui::Pos2>,
 	selection_secondary: bool,
+	/// The latest pass showed selected text, not just the empty selection a click leaves.
+	text_shown: bool,
 	#[cfg(target_os = "macos")]
 	control_primary: bool,
 }
@@ -553,12 +555,18 @@ impl egui::Plugin for Pointer {
 	}
 
 	fn output_hook(&mut self, ctx: &egui::Context, output: &mut FullOutput) {
+		// A menu's Copy row reads the chat selection from here once the menu is open, because
+		// pressing the row clears the selection and an open menu stops chat text registering it.
+		// A focused draft with selected text reports that selection instead, so skip it then.
+		let drafting = selecting_draft(ctx);
 		if let Some(text) = output
 			.platform_output
 			.commands
 			.iter()
+			.rev()
 			.find_map(|command| match command {
 				egui::OutputCommand::CopyText(text) => Some(text),
+				egui::OutputCommand::TextSelectionSettled(text) if !drafting => Some(text),
 				_ => None,
 			}) {
 			self.cached = if text.len() <= mapped::COPY_BYTES {
@@ -577,6 +585,11 @@ impl egui::Plugin for Pointer {
 				.retain(|command| !matches!(command, egui::OutputCommand::CopyText(_)));
 		}
 		self.silent = false;
+		self.text_shown = ctx
+			.plugin::<LabelSelectionState>()
+			.lock()
+			.selection_rect()
+			.is_positive();
 		if output.platform_output.cursor_icon == CursorIcon::Text && !hovering_edit(ctx) {
 			output.platform_output.cursor_icon = CursorIcon::Default;
 		}
@@ -610,6 +623,15 @@ pub(crate) fn show_menu(ctx: &egui::Context) {
 			ui.close();
 		}
 	});
+}
+
+/// A focused text field has text selected.
+fn selecting_draft(ctx: &egui::Context) -> bool {
+	ctx.memory(|memory| memory.focused()).is_some_and(|id| {
+		egui::text_edit::TextEditState::load(ctx, id)
+			.and_then(|state| state.cursor.char_range())
+			.is_some_and(|range| !range.is_empty())
+	})
 }
 
 fn hovering_edit(ctx: &egui::Context) -> bool {
@@ -687,6 +709,29 @@ pub fn has_selection_in(ctx: &egui::Context, rect: Rect) -> bool {
 			.plugin_opt::<Pointer>()
 			.and_then(|plugin| plugin.lock().selection_start)
 			.is_some_and(|start| rect.contains(start))
+}
+
+/// Whether the popup `menu` shows its selection Copy row, for a selection the caller `offered`
+/// that has text in it. Call it before showing the popup: it decides while the menu is closed,
+/// so also on the pass it opens, and keeps that answer while it stays open. Pressing any row
+/// clears the selection, and a Copy row vanishing mid-click would move the next row under the
+/// pointer (#1366).
+pub(crate) fn menu_copy(ctx: &egui::Context, menu: Id, offered: bool) -> bool {
+	// All menus share one kept answer. It is the latest menu's and stays while that menu is open.
+	let key = Id::unique("menu-selection-copy");
+	let kept = ctx.data(|data| data.get_temp::<(Id, bool)>(key));
+	if Popup::is_id_open(ctx, menu) {
+		return kept == Some((menu, true));
+	}
+	let shown = offered
+		&& (ctx
+			.plugin_opt::<Pointer>()
+			.is_some_and(|plugin| plugin.lock().text_shown)
+			|| ctx.plugin_or_default::<mapped::Selection>().lock().active());
+	if !kept.is_some_and(|(open, _)| Popup::is_id_open(ctx, open)) {
+		ctx.data_mut(|data| data.insert_temp(key, (menu, shown)));
+	}
+	shown
 }
 
 /// Wheel-like scroll for this frame, positive upwards, while a selection that began in `area`

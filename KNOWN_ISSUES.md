@@ -8,13 +8,11 @@ The 1.5× / 2× voice-message playback rates resample faster (chipmunk-style pit
 pitch-preserving time-stretch. A WSOLA/granular shifter would be a separate change in the same
 output loop (`apps/desktop/src/audio/streaming.rs`).
 
-### KI-012 — Message-menu Copy can grab stale text with a collapsed selection
+### KI-012 — Message-menu Copy can grab stale text with a collapsed selection (fixed in 1.4.0)
 
-A plain click on message text leaves egui's *collapsed* label selection; the menu's Copy row
-(decided once at menu-open) can copy that cached text even though nothing is visibly selected.
-Upstream Serein #1366/#1394 fixes this with a settled-text snapshot at menu-open time plus an
-egui change; the 1.3.0 fix stopped the row from moving under the click but did not port that
-snapshot.
+The 1.4.0 fix keeps the settled selection text from when the menu opens and offers Copy only for
+a real, non-collapsed range inside that message. A plain click's collapsed cursor no longer counts
+as a selection, and Copy writes that snapshot instead of whatever egui holds later.
 
 ### KI-013 — Spotify control platform limits
 
